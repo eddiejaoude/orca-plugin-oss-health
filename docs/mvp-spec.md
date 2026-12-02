@@ -1,9 +1,16 @@
 # Open Source Health — MVP specification (Phase 1)
 
 This is the build spec for the first release. [The brief](project-brief.md) describes the long-term product.
-Where they differ for Phase 1, this document is the plan of record. It incorporates the review on
+Where they differ for Phase 1, this document is the plan of record. It incorporates the reviews on
 [#1](https://github.com/eddiejaoude/orca-plugin-oss-health/pull/1) and was checked against Orca 1.4.282
 (host API 1.10) on 2026-12-02.
+
+**Identity:** manifest id `oss-health`, installed as `eddiejaoude.oss-health` from
+`github.com/eddiejaoude/orca-plugin-oss-health`. The repository stays under this owner. Moving it later counts
+as a different repository, which asks every user to approve the plugin again. **Minimum Orca:**
+`engines.orca >=1.4.260` (host API 1.10), because the worker relies on `workspaceId` in `workspace.readContext`
+(1.7) and `agents.list({ workspaceId })` (1.10). The committed `types/orca` snapshot is refreshed
+(`pnpm run orca:types`) whenever `engines.orca` changes.
 
 ## 1. Scope
 
@@ -12,26 +19,41 @@ The MVP is one panel that, for the repository in the focused Orca workspace:
 1. Runs 23 deterministic checks (section 4) over local files and a handful of public GitHub API requests.
 2. Shows a transparent score with coverage, a level, a per-category breakdown and the result of every check.
 3. Lists prioritised recommendations, with quick wins marked.
-4. Lets the user ignore a check with a reason, or mark it not applicable for this repository.
-5. Exports the audit as Markdown.
+4. Lets the user exclude a check, with a reason, for one repository (section 5).
+5. Exports the audit as Markdown (section 8).
 6. Hands one file-change recommendation at a time to an Orca coding agent, after the user previews the prompt,
    or copies the prompt.
-7. Re-audits on demand and shows the change from the previous audit.
+7. Re-audits on demand and shows the change from the previous audit of the same workspace.
 
 Private repositories are in scope (this repository is one), with explicit authentication (section 7).
 
-**Out of the MVP:** community engagement metrics in the score, admin-only repository settings, history beyond
-the previous audit, achievements, share cards, badges, the Scorecard API, multiple-repository views,
-language and project-type detection, external link and badge checking, GitHub Enterprise Server, and the
-browser client (`orca serve`). The panel is desktop-only and English-only.
+**Out of the MVP:**
+
+- community engagement metrics in the score;
+- admin-only repository settings;
+- history beyond the previous audit;
+- achievements, share cards and badges;
+- the Scorecard API;
+- multiple-repository views;
+- language and project-type detection;
+- external link and badge checking;
+- GitHub Enterprise Server;
+- the browser client (`orca serve`).
+
+The panel is desktop-only and English-only.
 
 ## 2. Platform constraints (Orca 1.4.282, host API 1.10)
 
 1. **Profile and approval.** The plugin is `trusted-worker`. The worker is a normal Node process with the user's
-   access to the machine; it is not sandboxed. Orca asks for approval again when an update adds a
-   capability, panel, command, event subscription or status bar item, or raises the profile. While an update
-   waits for that approval it is not installed automatically. Section 9 fixes the capability set for each
-   phase, so approvals happen rarely.
+   access to the machine; it is not sandboxed. Orca asks for approval again when an update:
+   - adds a capability;
+   - raises the execution profile;
+   - adds a command, shortcut, panel or event subscription;
+   - ships virtual machine recipes;
+   - comes from a different repository.
+
+   While an update waits for that approval it is not installed automatically. Section 9 fixes the
+   capability set for each phase, so approvals happen rarely.
 2. **Panel frame.** The panel is an HTML page in an isolated `orca-plugin-frame://` origin. The session denies
    all network requests. The panel reaches the worker only through `plugin.request` (input up to 64 KiB,
    answer up to 1 MiB, 30 s default timeout, 120 s maximum). The worker pushes with `orca.panels.post`
@@ -51,74 +73,122 @@ browser client (`orca serve`). The panel is desktop-only and English-only.
    (never a shell), a timeout and a bounded output size. The worker can stop when idle, so state that must
    survive lives in `storage`.
 5. **Workspace detection.** The worker calls `workspace.readContext` for the focused workspace, then
-   `workspace.list` to get its `path` and `hostId`. It handles a `null` context, a missing `workspaceId`,
-   a truncated list and `kind: "folder"` rows. A workspace is local when `hostId` is `local` or `null`.
-   A path starting with `\\wsl.localhost\`, `\\wsl$\` or `//wsl.localhost/` is a WSL path: read it
-   through the path, and carry on without `git` if `git` fails. `ssh:` and `runtime:` hosts are remote
-   (section 6).
-6. **Agents.** `agent.launch` takes a known agent id (`claude`, `codex`, `opencode`, `copilot`, `cursor`,
-   `devin`, `omp` and others), so a setting picks one. Launch prompts are capped at 4,096 characters.
-   `agent.status.changed` is experimental, so the panel subscribes to it to offer "Re-audit" and doesn't
-   depend on it. **`terminal.sendText` is never used:** it types into whatever the terminal runs, a
-   shell included.
-7. **Storage.** Each value is at most 256 KiB, with 5 MiB and 1,024 keys per plugin. Keys:
-   `audit:<owner>/<repo>` (the latest report and the previous summary), `prefs:<owner>/<repo>`
-   (exceptions, the fork choice, the `owner/repo` override) and `cache:<url>` (ETag and body, evicted
-   oldest-first above 2 MiB in total). `secrets.set` fails when `secrets.protection` is `unavailable`. Declared
-   settings are scalars only.
+   `workspace.list` to get its `path` and `hostId`. It handles a `null` context, a missing `workspaceId`
+   and a truncated list. A `kind: "folder"` row is audited when its path holds a Git repository.
+   - A workspace is local when `hostId` is `local` or `null`.
+   - A path starting with `\\wsl.localhost\`, `\\wsl$\` or `//wsl.localhost/` is a WSL path: read it
+     through the path, and carry on without `git` if `git` fails.
+   - `ssh:` and `runtime:` hosts are remote (section 6).
+
+   The **workspace key** identifies a workspace in storage in every state. It is the first 16 hex
+   characters of FNV-1a 64 over `hostId + "\n" + path`.
+6. **Agents.** `agent.launch` takes a known agent id, so the `agent` setting picks one (section 9). Launch
+   prompts are capped at 4,096 characters. `agent.status.changed` is experimental, so the panel subscribes to
+   it to offer **Re-audit** and doesn't depend on it. **`terminal.sendText` is never used:** it types into
+   whatever the terminal runs, a shell included.
+7. **Storage.** Each value is at most 256 KiB, with 5 MiB and 1,024 keys per plugin. Raw API responses are
+   never stored; storage is an unencrypted file. Keys:
+
+   | Key | Value | Per |
+   | --- | --- | --- |
+   | `audit:<workspace key>` | `{ latest, previous }` reports, plus the workspace path for display | workspace |
+   | `target:<workspace key>` | the `owner/name` override | workspace |
+   | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
+   | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
+   | `auth` | `{ ghCli: boolean }` | global |
+
+   - **Eviction.** Before each write, the worker counts keys and size. Above 900 keys or 4 MiB, it deletes the
+     oldest `gh:` entries first, then the oldest `audit:` entries, until it is under 800 keys and 3.5 MiB.
+     `prefs:`, `target:` and `auth` are never evicted.
+   - **A refused write** (`storage.set` rejects) never loses the audit on screen. The panel shows "Couldn't
+     save this audit; it will be lost when Orca restarts."
+   - `secrets.set` fails when `secrets.protection` is `unavailable`.
+   - Declared settings are scalars only.
 8. **Gestures.** `shell.openExternal` and `files.saveAs` need a click in the frame. `navigator.clipboard` is
    refused in frames, so copying uses `document.execCommand('copy')` inside the click handler. Confirmations
    are drawn in the panel, never with `window.confirm`.
-9. **Theme.** The frame gets `--orca-*` variables (background, foreground, card, muted, primary, accent,
-   destructive, border, ring, radius, sans and mono fonts) and a `light`/`dark` class on `<html>`, updated
-   live.
-10. **Verification.** `orca plugin validate`, `orca plugin shot` and `orca plugin test` need Orca. CI runs
-    typecheck (against the committed `types/orca` snapshot), lint, the boundary check and the unit tests. The
-    Orca commands run locally before each release (section 10).
+9. **Theme.** The frame gets `--orca-*` variables and a `light`/`dark` class on `<html>`, updated live. The
+   variables are background, foreground, card, muted, primary, accent, destructive, border, ring, radius,
+   and the sans and mono fonts. There is no success or warning token.
+10. **Verification.** `orca plugin shot` and `orca plugin test` need Orca. CI runs:
+    - typecheck, against the committed `types/orca` snapshot;
+    - lint;
+    - the boundary and vendor checks;
+    - validation of `orca-plugin.json` against Orca's published JSON Schema;
+    - the unit tests.
+
+    `orca plugin validate`, `test` and `shot` run locally before each release (section 10).
 
 ## 3. Evidence model
 
 Collectors build a `RepoSnapshot`. Every piece of evidence is a `Fact`: either a value, or a typed reason it
 could not be collected (`unauthenticated`, `forbidden`, `not_found`, `rate_limited`, `network`,
-`remote_workspace`, `not_github`, `error`). A check never treats unavailable evidence as absent: the runner
-reports it as `not_verified`.
+`remote_workspace`, `not_github`, `error`). A check never treats unavailable evidence as absent:
 
-**File evidence** is three path listings, searched in this order by one shared matcher:
+- an unavailable fact makes the check `not_verified`;
+- `not_github` makes it `not_applicable` instead.
+
+### File evidence
+
+File evidence is up to three path listings, searched in this order by one shared matcher. Each listing holds
+only the places the checks read:
+
+- files at the root;
+- everything under `.github/`;
+- files directly in `docs/`;
+- `.circleci/config.yml`;
+- `LICENSES/`.
 
 | Listing | Source | Provenance shown to the user |
 | --- | --- | --- |
-| Worktree | `git ls-files --cached --others --exclude-standard` in the local workspace, with `git status` for uncommitted files | "in your working tree, not committed" for uncommitted files; "committed on `<branch>`" otherwise |
-| Repository tree | `GET /repos/{o}/{r}/git/trees/{default}?recursive=1`, fetched only when there is no local checkout | "on `<default branch>`" |
-| Owner defaults | `GET /repos/{owner}/.github/git/trees/HEAD?recursive=1`, cached per owner | "inherited from `<owner>/.github`" |
+| Worktree | Local workspace: `git ls-files --cached --others --exclude-standard`, minus `git ls-files --deleted`, with `git status --porcelain` for uncommitted files. Without `git`: a bounded `readdir` of the same places, 5,000 entries at most | "in your working tree, not committed" for uncommitted files; "committed on `<branch>`" otherwise; "in your working tree" when read without `git` |
+| Repository tree | Remote workspace, or the fork's parent: `GET /repos/{o}/{r}/git/trees/{default}` (root, not recursive), then the `.github` subtree (recursive) and the `docs` subtree (not recursive) when they exist | "on `<default branch>`" |
+| Owner defaults | `GET /repos/{owner}/.github/git/trees/HEAD?recursive=1`, filtered to the same places | "inherited from `<owner>/.github`" |
+
+When a listing is truncated (more than 5,000 entries, or `truncated: true` from GitHub) and a file is not
+found in it, the check is `not_verified`, never `fail`.
 
 Only CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue templates and pull request templates can be inherited.
 README and LICENSE never are. The matcher follows GitHub: case-insensitive names, any extension,
-`-`/`_` variants, searched in `.github/`, then the root, then `docs/`. When an inheritable file is missing
-locally and the owner defaults could not be read, the check is `not_verified`, not `failed`.
+`-`/`_` variants, searched in `.github/`, then the root, then `docs/`. An inheritable file missing from the
+primary listing is looked up in the owner defaults. When the owner defaults are unavailable (rate limit,
+network, error), the check is `not_verified`.
 
 The community profile endpoint is not used at runtime. It returns `null` for YAML issue forms and 404 for
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
-**File contents** are read only from the worktree, for README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and
-CHANGELOG, at most 256 KiB each. Checks that need contents are `not_verified` for remote workspaces.
+**File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
+CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree files have no
+contents. Section 4 says what each check does without them.
 
-**GitHub requests per audit.** First `GET /rate_limit`, which does not count against the limit. Then 4–7
-counted requests:
+### GitHub requests
 
-| Request | Used for |
-| --- | --- |
-| `GET /repos/{o}/{r}` | description, topics, homepage, licence, visibility, archived, fork, default branch, issues and discussions enabled |
-| `GET /repos/{o}/{r}/branches/{default}` | `protected`, last commit date |
-| `GET /repos/{o}/{r}/private-vulnerability-reporting` | `enabled` |
-| `GET /repos/{o}/{r}/issues?state=open&labels=good%20first%20issue&per_page=5` | open good first issues (entries with a `pull_request` key are ignored) |
-| `GET /repos/{o}/{r}/releases/latest` | latest release (404 means none) |
-| owner `.github` tree | inherited files (cached per owner) |
-| repository tree | file listing when there is no local checkout |
+Each audit first calls `GET /rate_limit`, which doesn't count against the limit. Then it makes 4–7 counted
+requests (up to 9 for a remote workspace). What a 404 or 409 means is fixed per request:
 
-Without a token (60 requests an hour), responses are cached with a 10-minute TTL. A 304 and a failed request
-still count against the limit. Before making requests, the audit compares the remaining budget with
-the requests it plans to make. When the budget is short, it uses cached evidence and labels its age.
-There are no automatic retries and no background audits.
+| Request | Used for | 404 / 409 means |
+| --- | --- | --- |
+| `GET /repos/{o}/{r}` | description, topics, homepage, licence, visibility, archived, fork, parent, default branch, issues and discussions enabled | unavailable (`not_found`): a private repository without access, or a wrong name |
+| `GET /repos/{o}/{r}/branches/{default}` | `protected`, last commit date | 404 or 409 (empty repository): unavailable (`not_found`) |
+| `GET /repos/{o}/{r}/private-vulnerability-reporting` | `enabled` | unavailable (`not_found`) |
+| `GET /repos/{o}/{r}/issues?state=open&labels=good%20first%20issue&per_page=5` | open good first issues; entries with a `pull_request` key are ignored | unavailable (`not_found`) |
+| `GET /repos/{o}/{r}/releases/latest` | latest release | the value "no release" |
+| owner `.github` tree | inherited files, shared by the owner's repositories | the value "this owner has no defaults" (an empty listing). Most owners have no public `.github` repository |
+| repository tree (remote workspace or fork parent) | file listing | 409 (empty repository): an empty listing; 404: unavailable (`not_found`) |
+
+### Freshness
+
+- **Without a token** (60 requests an hour), each request's fact is reused for 10 minutes. A 304 and a
+  failed request still count against the limit.
+- **With a token**, every audit revalidates with `If-None-Match`. A 304 doesn't count against an
+  authenticated limit.
+- **A Re-audit the user presses** ignores the 10-minute reuse when the remaining budget covers the planned
+  requests plus 10.
+- **Budget.** Before making requests, the audit compares the remaining budget with the requests it plans.
+  When the budget is short, it uses stored facts. Requests it can't make and has nothing stored for are
+  `rate_limited`.
+- **Labels.** Every reused fact carries its fetch time, and the panel labels it ("from 8 min ago").
+- There are no automatic retries and no background audits.
 
 ## 4. Check catalogue (23 scored checks)
 
@@ -130,38 +200,78 @@ Impact fixes the weight: critical 5, high 3, medium 2, low 1. Effort is `low`, `
 
 - `file`: a file change in the worktree, which can go to an agent.
 - `setting`: a GitHub setting, done by the user through a deep link.
-- `manual`: maintainer work, such as triaging issues.
+- `manual`: maintainer work, such as triaging issues or merging a change.
+
+The **Result** column is the only source of each check's outcomes.
 
 | # | id | Category | Impact (w) | Effort | Fix | Evidence | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `docs.readme` | Documentation | critical (5) | medium | file | README in `.github/`, root or `docs/` (never inherited) | pass / fail |
-| 2 | `docs.readme-install` | Documentation | medium (2) | low | file | README heading matching install, getting started, quick start or setup, outside code fences | pass / warn; N/A for a non-Markdown README |
-| 3 | `docs.readme-usage` | Documentation | medium (2) | low | file | README heading matching usage or example, or a fenced code block | pass / warn; N/A for a non-Markdown README |
-| 4 | `docs.license-file` | Documentation | critical (5) | low | file | `LICENSE*`, `LICENCE*`, `COPYING*`, `UNLICENSE*` in the root, or `LICENSES/` (never inherited) | pass / fail |
-| 5 | `contrib.contributing` | Contributor experience | high (3) | low | file | CONTRIBUTING (inheritable) | pass / fail; warn when under 200 characters |
-| 6 | `contrib.code-of-conduct` | Contributor experience | medium (2) | low | file | CODE_OF_CONDUCT (inheritable) | pass / fail; warn while a template placeholder such as `[INSERT CONTACT METHOD]` remains |
-| 7 | `contrib.issue-templates` | Contributor experience | medium (2) | low | file | `.github/ISSUE_TEMPLATE/*.{md,yml,yaml}` except `config.yml`, or legacy `ISSUE_TEMPLATE*` (inheritable) | pass / fail; N/A when issues are disabled |
-| 8 | `contrib.pr-template` | Contributor experience | low (1) | low | file | `PULL_REQUEST_TEMPLATE*` file or directory (inheritable) | pass / fail |
-| 9 | `contrib.good-first-issues` | Contributor experience | medium (2) | medium | manual | open issues labelled `good first issue` | pass at 1 or more / warn at 0; N/A when issues are disabled or archived |
+| 1 | `docs.readme` | Documentation | critical (5) | medium | file | README in `.github/`, root or `docs/` (never inherited) | pass / fail; warn when readable and under 300 characters |
+| 2 | `docs.readme-install` | Documentation | medium (2) | low | file | README heading matching `install`, `getting started`, `quick start`, `quickstart` or `setup`, outside code fences | pass / warn; N/A when there is no README or it isn't Markdown; not verified when the README can't be read |
+| 3 | `docs.readme-usage` | Documentation | medium (2) | low | file | README heading matching `usage`, `example` or `examples`, or a fenced code block | pass / warn; N/A, not verified as for 2 |
+| 4 | `docs.license-file` | Documentation | critical (5) | low | file | `LICENSE*`, `LICENCE*`, `COPYING*`, `UNLICENSE*` in the root, or a `LICENSES/` directory (never inherited) | pass / fail |
+| 5 | `contrib.contributing` | Contributor experience | high (3) | low | file | CONTRIBUTING (inheritable) | pass / fail; warn when readable and under 200 characters or containing a placeholder |
+| 6 | `contrib.code-of-conduct` | Contributor experience | medium (2) | low | file | CODE_OF_CONDUCT (inheritable) | pass / fail; warn when readable and containing a placeholder |
+| 7 | `contrib.issue-templates` | Contributor experience | medium (2) | low | file | `.github/ISSUE_TEMPLATE/*.{md,yml,yaml}` except `config.yml`, or a legacy `ISSUE_TEMPLATE.md` in a community location (inheritable) | pass / fail; N/A when issues are disabled |
+| 8 | `contrib.pr-template` | Contributor experience | low (1) | low | file | `PULL_REQUEST_TEMPLATE*` file, or a `PULL_REQUEST_TEMPLATE/` directory with a file, in a community location (inheritable) | pass / fail |
+| 9 | `contrib.good-first-issues` | Contributor experience | medium (2) | medium | manual | open issues labelled `good first issue` | pass at 1 or more / warn at 0; N/A when issues are disabled or the repository is archived |
 | 10 | `contrib.feedback-channel` | Contributor experience | high (3) | low | setting | `has_issues` or `has_discussions` | pass / fail |
 | 11 | `discover.description` | Discoverability | high (3) | low | setting | `description` not empty | pass / fail |
 | 12 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
 | 13 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |
-| 14 | `discover.license-detected` | Discoverability | medium (2) | low | file | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when check 4 fails |
-| 15 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn while a template placeholder remains |
+| 14 | `discover.license-detected` | Discoverability | medium (2) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
+| 15 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn when readable and containing a placeholder |
 | 16 | `security.private-reporting` | Security and maintenance | medium (2) | low | setting | private vulnerability reporting `enabled` | pass / fail; N/A while private |
-| 17 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A with no dependency manifest and no workflow |
+| 17 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A when there is no dependency manifest and no workflow |
 | 18 | `security.ci` | Security and maintenance | high (3) | medium | file | `.github/workflows/*.{yml,yaml}`, `.circleci/config.yml`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile` | pass / fail |
 | 19 | `security.default-branch-protected` | Security and maintenance | high (3) | low | setting | default branch `protected` (classic protection or rulesets) | pass / fail; N/A while private |
 | 20 | `maintenance.recent-commit` | Security and maintenance | medium (2) | high | manual | last commit date on the default branch | pass within 6 months / warn within 12 / fail beyond; N/A when archived |
-| 21 | `release.published` | Release management | medium (2) | medium | manual | latest release | pass / fail; N/A unless a publishable package manifest is found or a release exists |
-| 22 | `release.changelog` | Release management | medium (2) | low | file | `CHANGELOG*`, `HISTORY*`, `RELEASES*`, `NEWS*`, or a non-empty body on the latest release | pass / fail; same applicability as 21 |
+| 21 | `release.published` | Release management | medium (2) | medium | manual | latest release | pass / fail; N/A unless a publishable package manifest exists or a release exists |
+| 22 | `release.changelog` | Release management | medium (2) | low | file | `CHANGELOG*`, `HISTORY*`, `RELEASES*`, `NEWS*` in a community location, or a non-empty body on the latest release | pass / fail; same applicability as 21 |
 | 23 | `release.recency` | Release management | low (1) | medium | manual | latest release date compared with the last default-branch commit | pass / warn when over 12 months old and the default branch has moved since; N/A with no release |
 
-Total weight 55: Documentation 14, Contributor experience 13, Discoverability 8, Security and maintenance 15,
-Release management 5. Community engagement and Repository configuration are not
-scored in the MVP. Community engagement shows two unscored signals that come from requests the audit
-already makes: open good first issues, and days since the last commit.
+The weights total 55:
+
+| Category | Weight |
+| --- | --- |
+| Documentation | 14 |
+| Contributor experience | 13 |
+| Discoverability | 8 |
+| Security and maintenance | 15 |
+| Release management | 5 |
+
+Community engagement and Repository configuration are not scored in the MVP. Community engagement shows
+two unscored signals that come from requests the audit already makes: open good first issues, and days since
+the last commit.
+
+**Constants** (part of each check and of `rulesetVersion`):
+
+- **Placeholder patterns:**
+  - `[INSERT ` (case-insensitive);
+  - `{{` … `}}`;
+  - `<your` / `<project` (case-insensitive);
+  - `TODO:` on a line of its own;
+  - a body that is only HTML comments and headings.
+- **Publishable package manifests**, in the root:
+  - `package.json` without `"private": true`;
+  - `pyproject.toml`, `setup.py` and `setup.cfg`;
+  - `Cargo.toml` and `go.mod`;
+  - `*.gemspec`;
+  - `composer.json`, `pom.xml` and `build.gradle`/`build.gradle.kts`;
+  - `*.csproj`, `mix.exs` and `pubspec.yaml`.
+
+  When `package.json` can't be read, it counts as publishable.
+- **Dependency manifests**: the publishable list plus `requirements*.txt`, `Gemfile`, `Pipfile`,
+  `environment.yml`, and any lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock*`,
+  `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`).
+
+**Content rules.**
+
+- Existence decides `pass` or `fail`.
+- Content can only lower `pass` to `warn`, and only where the file is readable (a local worktree file).
+- An inherited or remote file that exists passes, with "content not checked" in its evidence.
+- Only checks 2 and 3 need contents, so only they are `not_verified` without them.
+- Heuristic checks (2, 3) never fail, so a non-English or non-Markdown README is never failed.
 
 These are left out on purpose, because REST cannot verify them without admin rights or many requests:
 
@@ -179,11 +289,6 @@ These are left out on purpose, because REST cannot verify them without admin rig
 
 Lockfiles and CODEOWNERS are left out because many healthy projects legitimately have neither.
 
-**Content-quality rules.** Presence is not quality. A file check needs real content (more than a template
-stub) and no unfilled template placeholder, and returns `warn` otherwise. Heuristic checks (2, 3) return only
-`pass` or `warn`, and `not_applicable` for formats they cannot read, so a non-English or non-Markdown README
-is never failed.
-
 ## 5. Scoring
 
 **Statuses and credit:**
@@ -193,38 +298,44 @@ is never failed.
 | `pass` | 1 | The repository meets the check |
 | `warn` | 0.5 | Partly met, or met with a known weakness |
 | `fail` | 0 | Not met |
-| `not_applicable` | — | The rule doesn't apply, by its own criteria or a user exception |
-| `not_verified` | — | Evidence could not be collected (auth, rate limit, network, remote workspace) |
-| `ignored` | — | The user chose to exclude it, with a reason |
+| `not_applicable` | — | The check's own rule says it doesn't apply. Rule-derived only |
+| `not_verified` | — | Evidence could not be collected (auth, rate limit, network, remote workspace, truncated listing) |
+| `ignored` | — | The user excluded it for this repository, with a reason kind (`not_applicable` or `wont_fix`) and a note |
 | `error` | — | The check threw: a bug in the check, never the repository's fault |
+
+**User exceptions.** The user excludes a check in one way only: it becomes `ignored`, with a reason kind and a
+note. Critical checks can't be ignored. If a check is both ignored and not applicable by its own rule, it is
+`not_applicable`, and the exception has no effect on the score.
 
 **Sets**, with `w` the weight and `W(X)` the sum of weights over `X`:
 
-- `A`: applicable checks, which is every check except `not_applicable` ones.
-- `E`: evaluated checks, the checks in `A` whose result is `pass`, `warn` or `fail`. Ignored checks count
-  here by their underlying result.
-- `I`: ignored checks. Critical checks can't be ignored.
+- `A`: applicable checks, which is every check except the rule-derived `not_applicable` ones.
+- `E`: evaluated checks, the checks in `A` whose result (underlying result, for ignored ones) is `pass`, `warn`
+  or `fail`.
+- `I`: ignored checks, a subset of `A`. An ignored check whose evidence is unavailable is in `I` and not in
+  `E`.
 - `S = E − I`: the scored checks.
 
 **Formulas:**
 
-- `raw = 100 × Σ(w × credit over S) / W(S)`
-- `score = round(raw)`, capped at 39 while any critical check fails. A repository without a README or a
-  licence never reads as healthy.
-- `coverage = W(E) / W(A)`
+- `raw = 100 × Σ(w × credit over S) / W(S)`.
+- `capped(raw) = min(raw, 39)` while any critical check in `S` fails, else `raw`.
+- `score = round(capped(raw))`.
+- `coverage = W(E) / W(A)`.
 - `ignoredShare = W(I) / W(A)`, always shown when above 0.
-- Category score: the same `raw` over that category's scored checks, for display only. Shown as "–" when
+- Category score: `raw` over that category's scored checks, for display only, with no cap. Shown as "–" when
   fewer than two checks in it were scored. The overall score uses per-check weights, never category weights.
-- Gain on a recommendation: `raw` with that check set to `pass`, minus `raw` now, unrounded. It is shown as
-  "up to +N" because gains don't add up.
+- Gain on a recommendation: `capped(raw)` with that check set to `pass`, minus `capped(raw)` now, both
+  unrounded. It is shown as "up to +N" because gains don't add up. Fixing a failing critical check therefore
+  shows its true effect, including lifting the cap.
 
 **Gates:**
 
 | Condition | Shown |
 | --- | --- |
 | `coverage ≥ 0.90` and at least 8 scored checks | Score and level |
-| `0.60 ≤ coverage < 0.90` | Score labelled "Partial audit · N% verified"; no level |
-| `coverage < 0.60` or fewer than 8 scored checks | No overall number: "x of y checks verified" and the per-check results |
+| `0.60 ≤ coverage < 0.90` and at least 8 scored checks | Score labelled "Partial audit · N% verified"; no level |
+| `coverage < 0.60` or fewer than 8 scored checks | No overall number: "x of y checks verified", and the per-check results |
 
 **Levels:**
 
@@ -236,13 +347,17 @@ is never failed.
 | 75–89 | Thriving |
 | 90–100 | Exemplary |
 
-**Priority.** Recommendations come from `fail` and `warn` results. They are sorted by gain divided by effort
-cost (low 1, medium 2, high 4), with ties broken by impact and then id. A quick win has critical or high impact
-and low effort.
+**Priority.** Recommendations come from `fail` and `warn` results:
 
-**Ruleset version.** `rulesetVersion` is a hash of every check's id, version, weight and thresholds, plus the
-scoring constants. Every stored audit and export records it. The previous-audit comparison applies only
-within one ruleset version. Across versions, the older audit is re-scored over the check ids both versions
+1. Failing critical checks come first.
+2. Then the rest, sorted by gain divided by effort cost (low 1, medium 2, high 4).
+3. Ties are broken by impact, then by id.
+
+A quick win has critical or high impact and low effort.
+
+**Ruleset version.** `rulesetVersion` is a short FNV-1a hash of every check's id, version, impact and fix,
+plus all scoring constants. Every stored audit and export records it. The previous-audit comparison applies
+only within one ruleset version. Across versions, the older audit is re-scored over the check ids both versions
 share, and the panel says the rules changed.
 
 **Invariants (tested):**
@@ -260,37 +375,47 @@ lands above 85. The fixtures stay in `src/core/__fixtures__` as regression tests
 ## 6. First-run states
 
 Local results render before any network request or credential prompt. Every state names one next action, and
-labels say exactly where the evidence came from.
+labels say exactly where the evidence came from. The "Gate" column assumes no other failures. It is the outcome
+a test asserts.
 
-| State | Detected by | Shown | Score |
+| State | Detected by | Shown | Gate |
 | --- | --- | --- | --- |
-| No workspace, or not a Git repository | `readContext()` is `null`; a folder row; no `.git` | "Open a Git repository in Orca to audit it." | none |
-| Public GitHub repository, no credential | remote parses to github.com | Local results first, then GitHub checks as they arrive. Footer: "Not connected · 60 requests an hour · N left" and **Connect GitHub** | full |
-| Private repository, no credential | 404 from `GET /repos/{o}/{r}` | "GitHub answered 404. The repository may be private, or the name may be wrong. Local checks ran." with **Connect GitHub** | partial |
-| Credential without access (fine-grained scope, SAML SSO) | 403 or 404 with a token; `X-GitHub-SSO` header | The cause by name. Never falls through to another credential silently | partial |
-| Remote not on GitHub, no remote, unparsable host alias | host is not github.com | "This repository isn't on GitHub, so GitHub checks are skipped." Manual `owner/repo` override | local only; GitHub checks `not_applicable` |
-| Fork | `fork: true` | "Fork of `X`. Audit this fork or `X`?" The choice is remembered per repository | the chosen repository |
-| SSH or `runtime:` workspace | `hostId` starts with `ssh:` or `runtime:` | "These files are on another machine. Auditing `<default branch>` on GitHub." | remote evidence; content checks `not_verified` |
-| Rate-limited | `x-ratelimit-remaining: 0`, 403 or 429, `retry-after` | Cached GitHub results with their age, "Resets at HH:MM", and fresh local checks | cached, labelled |
-| Offline, proxy or DNS failure | `fetch` rejects | "Can't reach api.github.com." GitHub checks show as `not_verified`, never as failed | local only |
-| Archived repository | `archived: true` | Banner. Activity and issue checks are `not_applicable` | reduced set |
-| GitHub Enterprise or `ghe.com` remote | GitHub-like host other than github.com | "GitHub Enterprise isn't supported yet." No token is ever sent there | local only |
+| No workspace, or no Git repository | `readContext()` is `null`; the path has no `.git` (a folder row with a `.git` is audited normally) | "Open a Git repository in Orca to audit it." | no audit |
+| Public GitHub repository, no credential | remote parses to github.com | Local results first, then GitHub checks as they arrive. Footer: "Not connected · 60 requests an hour · N left" and **Connect GitHub** | score and level |
+| Private repository, no credential | 404 from `GET /repos/{o}/{r}` | "GitHub answered 404. The repository may be private, or the name may be wrong. Local checks ran." with **Connect GitHub** | no overall number (at most 32 of 55 weight verified, coverage ≤ 0.58) |
+| Credential without access (fine-grained scope, SAML SSO) | 403 or 404 with a token; `X-GitHub-SSO` header | The cause by name. Never falls through to another credential silently | no overall number |
+| Remote not on GitHub, no remote, unparsable host alias | host is not github.com | "This repository isn't on GitHub, so GitHub checks are skipped." Plus a manual `owner/repo` override | GitHub-only checks are `not_applicable`; the score comes from local checks when at least 8 are scored |
+| GitHub Enterprise or `ghe.com` remote | GitHub-like host other than github.com | "GitHub Enterprise isn't supported yet." No token is ever sent there | as "not on GitHub" |
+| Fork | `fork: true` | "Fork of `X`. Audit this fork or `X`?" The choice is remembered per repository. Choosing `X` audits `X`'s GitHub evidence and `X`'s repository tree, not the local worktree | the chosen repository |
+| SSH or `runtime:` workspace, no `owner/repo` yet | `hostId` starts with `ssh:` or `runtime:` | "These files are on another machine. Which GitHub repository is this?" with an `owner/repo` field (section 8 patterns), stored under `target:<workspace key>`. No checks run until it is set | no audit |
+| SSH or `runtime:` workspace, `owner/repo` set | as above | "Auditing `<default branch>` on GitHub." Files come from the repository tree | checks 2 and 3 `not_verified`; score and level otherwise |
+| Rate-limited | `x-ratelimit-remaining: 0`, 403 or 429, `retry-after` | Stored GitHub results with their age, "Resets at HH:MM", and fresh local checks | from the evidence available |
+| Offline, proxy or DNS failure | `fetch` rejects | "Can't reach api.github.com." GitHub checks show as `not_verified`, never as failed | no overall number without stored facts |
+| Archived repository | `archived: true` | Banner. Checks 9 and 20 are `not_applicable` | score and level |
+| Empty repository (no commits) | `branches/{default}` answers 404 or 409 | "This repository has no commits yet." | no overall number |
 
-**Triggers.** The panel shows the stored audit at once. The worker audits when the panel opens or the focused
-workspace changes, and on **Re-audit**. Local evidence is always fresh. GitHub evidence uses the cache TTL.
+**Triggers.** The panel shows the stored audit for the workspace at once. With the `autoAudit` setting on
+(the default), the worker audits:
+
+- when the panel opens and the stored audit is older than 10 minutes;
+- when the focused workspace changes.
+
+With `autoAudit` off, it audits only on **Re-audit**. Local evidence is always collected fresh. GitHub
+evidence follows section 3.
 
 ## 7. Authentication and network
 
 - **Default: no credential.** Public repositories work fully.
 - **Connect GitHub** offers two choices. Both are explicit, and neither happens silently.
-  - **Paste a token.** Recommended: a fine-grained token with read-only "Metadata" and "Contents" access to the
-    repositories you choose. It is saved with `secrets.set`. When `secrets.protection` is `unavailable`, this
-    option is disabled, with the reason shown.
-  - **Use my GitHub CLI login.** One click, with the warning that this token can also write. The worker runs
-    `gh auth token` for each audit and never stores the result. If `gh` is missing or logged out, the panel
-    says so.
-- A saved token takes precedence over the GitHub CLI. If the chosen credential is refused, the audit reports
-  it and does not try another.
+  - **Paste a token.** Recommended: a fine-grained token with read-only "Metadata", "Contents" and "Issues"
+    access to the repositories you choose. It is saved with `secrets.set` under `githubToken`. When
+    `secrets.protection` is `unavailable`, this option is disabled, with the reason shown.
+  - **Use my GitHub CLI login.** One click, with the warning that this token can also write. The opt-in is
+    stored in `auth` (global). The worker runs `gh auth token --hostname github.com` for each audit and never
+    stores the result. If `gh` is missing or logged out, the panel says so.
+- **Disconnect** is available for each: deleting the secret, or clearing the opt-in.
+- A saved token takes precedence over the GitHub CLI login. If the chosen credential is refused, the audit
+  reports it and does not try another.
 - Tokens live only in worker memory for the length of an audit. They never go to the panel, storage,
   logs, reports or prompts. All errors pass through one redaction function.
 - One GitHub client, pinned to `https://api.github.com`, sends only `GET` requests. It sends no token to any
@@ -298,54 +423,96 @@ workspace changes, and on **Re-audit**. Local evidence is always fresh. GitHub e
 - The panel never renders repository text as HTML. Preact escapes text, and nothing uses `dangerouslySetInnerHTML`.
 - There is no telemetry or analytics. The only network host is `api.github.com`.
 
-## 8. Agent hand-off
+## 8. Agent hand-off and export
+
+### Hand-off
 
 - Only `fix: 'file'` recommendations can be delegated. `setting` recommendations open a deep link to the
   GitHub settings page. `manual` recommendations explain the steps.
 - **One recommendation at a time, one launch path:** `agent.launch` in the focused workspace, with the agent
-  from the `agent` setting (default `claude`).
-- **The prompt is a static template per check plus allow-listed, typed parameters:** the repository
-  `owner/name`, the default branch, the file paths the check names, and the check's own steps. No repository
-  text and no API text goes into a prompt: no README excerpts, no issue titles, no descriptions. Values are
-  checked against strict patterns before they go into the template, and the check fails closed if one
-  doesn't match.
+  from the `agent` setting. A second hand-off in the same workspace is refused while the first agent is still
+  working.
+- **The prompt is a static template per check plus three typed parameters.** No other repository text and no
+  API text goes into a prompt: no README excerpts, issue titles or descriptions.
+  - **Repository:** owner `^[A-Za-z0-9-]{1,39}$` and name `^[A-Za-z0-9._-]{1,100}$`, joined by `/`.
+  - **Branch:** the worktree's current branch, matching `^[A-Za-z0-9._/-]{1,100}$` with no `..`. When it
+    doesn't match, the prompt says "the current branch" instead.
+  - **Paths:** chosen only from the check's own constant list (such as `CONTRIBUTING.md`,
+    `.github/ISSUE_TEMPLATE/bug_report.yml`), never from a file name found in the repository.
+- When a parameter fails its pattern, or the prompt would exceed 4,096 characters, **the hand-off is refused**.
+  No prompt is built, and **Start agent** and **Copy prompt** are disabled with the reason.
 - Templates ask the agent to request facts from the maintainer instead of inventing them: no made-up contact
   addresses, licences or support policies. Placeholders the agent cannot fill must stay visible, and the next
   audit flags them (section 4).
-- **Preview and confirm in the panel:** the full prompt, its length (at most 4,096 characters), the agent and the
-  workspace. **Start agent** launches it. **Copy prompt** is always available.
+- **Preview and confirm in the panel:** the full prompt, its length, the agent and the workspace, then
+  **Start agent** or **Copy prompt**.
+- When `agent.launch` rejects (the agent's CLI is missing, or the workspace is gone), the sheet shows the
+  reason and keeps **Copy prompt** available.
 - The agent runs in the user's workspace, under the user's agent account and quota. Re-auditing afterwards
   sees the uncommitted changes, labelled "in your working tree, not committed".
-- Prompt templates have hostile-input tests: names and paths containing backticks, newlines,
-  instruction-like text and over-long values are all rejected.
+- Prompt templates have hostile-input tests: names, branches and paths containing backticks, `$(…)`, newlines,
+  instruction-like text, Unicode lookalikes and over-long values are all refused.
 
-## 9. Capabilities by phase
+### Markdown export
+
+The export is `oss-health-<owner>-<repo>-<yyyy-mm-dd>.md`, saved with `files.saveAs`. It contains:
+
+1. The repository, the date, `rulesetVersion` and "Self-assessed by Open Source Health".
+2. The score under the same gates as the panel: no number below the coverage gate, the "Partial audit"
+   label in the middle band, and coverage and `ignoredShare` always.
+3. The change since the previous audit, if there was one.
+4. The category table.
+5. The recommendations, in priority order.
+6. Every check's status with provenance, and ignored checks with their reason kind and note.
+7. The count of passing checks whose evidence isn't on the default branch yet.
+
+It contains structured facts only. Evidence sentences are generated by checks from structured values, and no
+free repository or API text appears (no description, issue titles or file contents). Everything is escaped
+for Markdown, and it never contains tokens or absolute local paths.
+
+## 9. Capabilities and settings by phase
 
 | Phase | Capabilities | Contributions |
 | --- | --- | --- |
-| MVP | `workspace:read`, `storage:own`, `secrets:own`, `settings:own`, `agent:launch`, `agent:read` | one panel; settings `agent` and `autoAudit` |
+| MVP | `workspace:read`, `storage:own`, `secrets:own`, `settings:own`, `agent:launch`, `agent:read` | one panel; settings `agent` and `autoAudit`; the `workspace.changed` event |
 | Phase 2 | + `workspace:create` (new worktree per fix), if added | — |
 
 The MVP requests its full set from the first release, so later phases need as few new approvals as possible.
 
+Settings:
+
+| Key | Type | Default | Values |
+| --- | --- | --- | --- |
+| `agent` | string | `claude` | `claude`, `codex`, `copilot`, `cursor`, `devin`, `opencode`, `omp`, `pi` (labelled Claude Code, Codex, GitHub Copilot, Cursor, Devin, OpenCode, omp, Pi) |
+| `autoAudit` | boolean | `true` | on: the triggers in section 6. Off: only **Re-audit** |
+
 ## 10. Quality bar
 
-**UI.** The quality bar is "feels like Apple and Vercel". These are the checks that make it testable:
+### UI
 
-- One scrolling view: score header, category bars, recommendations, all checks, and a footer with the
-  source and auth state. Settings live in a sheet. It works from 320 to 640 px wide.
-- A type scale of 11, 12, 13, 15, 20 and 32 px; a 4 px spacing grid; colours only from `--orca-*` tokens; one
-  accent; status colours that are never the only signal (icon plus text).
-- WCAG 2.2 AA contrast in both themes. Every control is reachable by keyboard with a visible focus ring.
-  Respect `prefers-reduced-motion`. Landmarks and labels for screen readers.
-- No layout shift while an audit runs: skeletons and progress in place. Every number explains itself
-  on hover or expand.
-- Each release is checked with `orca plugin shot` in light and dark, at 320 and 480 px.
+The quality bar is "feels like Apple and Vercel". These are the checks that make it testable:
 
-**Engine.** 100% of checks have tests for pass, fail, `not_applicable` and `not_verified`. Scoring invariants
-are tested. The prompt builder has hostile-input tests.
+- **Layout.** One scrolling view: score header, category bars, recommendations, all checks, and a footer
+  with the source and auth state. Settings live in a sheet. It works from 320 to 640 px wide.
+- **Scales.** A type scale of 11, 12, 13, 15, 20 and 32 px, and a 4 px spacing grid.
+- **Colour.** Colours come from the `--orca-*` tokens and one accent, with one exception: the status palette.
+  Frames get no success or warning token, so pass and warn use fixed colours, with separate light and dark
+  values, and fail uses `--orca-destructive`. Each status colour pairs with an icon and text, never colour
+  alone.
+- **Accessibility.** WCAG 2.2 AA contrast for text and status colours against `--orca-background` and
+  `--orca-card` in Orca's default light and default dark themes. Every control is reachable by keyboard,
+  with a visible focus ring. Respect `prefers-reduced-motion`. Landmarks and labels for screen readers.
+- **Stability.** No layout shift while an audit runs: skeletons and progress in place. Every number explains
+  itself on hover or expand.
+- **Review.** Each release is checked with `orca plugin shot` in light and dark, at 320 and 480 px.
 
-**Release procedure.**
+### Engine
+
+- Every check has tests for pass, fail or warn, `not_applicable`, and `not_verified`.
+- Scoring invariants are tested.
+- The prompt builder has hostile-input tests.
+
+### Release procedure
 
 1. `pnpm run check`, `orca plugin validate .` and `orca plugin test` pass.
 2. Shots are reviewed.
@@ -368,9 +535,13 @@ review finding is fixed or answered on the thread.
 
 Vendored code is a runtime dependency and is treated as one:
 
-- It lives in `src/ui/vendor/<name>/` with its `LICENSE` and `VERSION`.
-- A script regenerates it from a pinned devDependency.
-- `pnpm run check` fails when the vendored version and the devDependency differ.
+- It lives in `src/ui/vendor/<name>/` with its `LICENSE` and a `VERSION` file. `VERSION` records the npm
+  package name, version and tarball integrity hash from `pnpm-lock.yaml`.
+- The files are the package's published ESM builds, copied byte for byte. The only change is rewriting the
+  bare `preact` import to a relative one. Orca's listing policy allows built output whose source is public,
+  and the integrity hash identifies the exact published tarball.
+- A script regenerates them from the pinned devDependency.
+- `pnpm run check` regenerates them in memory and fails if any byte differs from the committed files.
 
 Currently vendored: Preact (MIT, about 17 KB).
 

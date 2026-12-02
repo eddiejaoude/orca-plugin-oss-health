@@ -353,7 +353,6 @@ Users should be able to:
 - View quick wins.
 - Mark recommendations as intentionally ignored.
 - Give a reason for an exception.
-- Re-run individual checks.
 - Re-run the entire audit.
 - Copy recommendations.
 - Export recommendations as Markdown.
@@ -562,15 +561,16 @@ Check statuses: passed, failed, warning, not applicable, not verified, ignored, 
 Distinguish a check that failed from one that could not be completed because of missing permissions, rate
 limits or unavailable data.
 
-The health score is calculated only from applicable, successfully evaluated checks. Audit coverage is shown
-separately so incomplete audits do not look misleadingly healthy.
+The health score comes only from applicable, evaluated checks. Coverage is shown beside it, and gates hide or
+label the score when coverage is low, so an incomplete audit never looks healthy. The
+[MVP specification](mvp-spec.md) §5 gives the formula and the gates.
 
 Checks should be easy for external contributors to write.
 
 # Authentication and security
 
 - Support unauthenticated public repository audits where practical.
-- Prefer existing GitHub CLI authentication where technically supported and appropriate.
+- Use the GitHub CLI login only after an explicit opt-in.
 - Request the minimum required permissions; read-only by default.
 - Support private repositories only after explicit authentication.
 - Never request unnecessary repository write permissions.
