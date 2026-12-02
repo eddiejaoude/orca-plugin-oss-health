@@ -1,7 +1,7 @@
 // The engine's contract (docs/mvp-spec.md §3–§5). Collectors (src/github, src/local) produce a
 // RepoSnapshot; checks (src/core/checks) read it and return outcomes; the runner and scoring turn
-// outcomes into an AuditReport. Everything here is plain JSON so snapshots and reports can be
-// stored, diffed and exported.
+// outcomes into an AuditReport. Everything here is plain JSON. Reports and narrowed facts are
+// stored (docs/mvp-spec.md §2.7); a snapshot, which holds the worktree path and file contents, never is.
 
 export type CategoryId =
   | 'documentation'
@@ -30,22 +30,24 @@ export type OutcomeStatus = 'pass' | 'warn' | 'fail' | 'not_applicable'
 
 /**
  * Every status a result can have. The runner adds:
- * - `not_verified`: the evidence could not be collected (auth, rate limit, network, remote workspace).
+ * - `not_verified`: the evidence could not be collected (auth, rate limit, network, remote
+ *   workspace, truncated listing).
  * - `ignored`: the user excluded the check, with a reason.
  * - `error`: the check threw; a bug in the check, never the repository's fault.
  */
 export type CheckStatus = OutcomeStatus | 'not_verified' | 'ignored' | 'error'
 
-/** Why a piece of evidence could not be collected. */
+/** Why a piece of evidence could not be collected. The panel picks its copy and next action by it. */
 export type UnavailableReason =
   | 'unauthenticated' // needs a credential the user has not given
   | 'forbidden' // the credential lacks access (fine-grained scope, SAML SSO)
   | 'not_found'
   | 'rate_limited'
   | 'network' // offline, proxy or DNS failure
-  | 'remote_workspace' // SSH or runtime host: the files are not on this machine
+  | 'remote_workspace' // the files are not in a local worktree (SSH or runtime host, or a fork's parent)
   | 'not_github' // the repository is not on github.com; GitHub checks are not applicable
-  | 'error'
+  | 'truncated' // a listing was truncated and the file was not in it; set by the matcher only
+  | 'error' // a collector failed
 
 /**
  * One piece of collected evidence. A check never treats unavailable evidence as absent: reading
@@ -71,8 +73,11 @@ export interface RepoRef {
   fullName: string
 }
 
+/** The listing file checks search first: the local worktree, or the default branch's tree on GitHub. */
+export type PrimarySource = 'worktree' | 'repo-tree'
+
 /** Where a file listing came from, which decides the provenance shown to the user. */
-export type FileSource = 'worktree' | 'repo-tree' | 'owner-defaults'
+export type FileSource = PrimarySource | 'owner-defaults'
 
 export interface FileEntry {
   /** Repository-relative POSIX path. */
@@ -90,8 +95,13 @@ export interface FileListing {
   /** False for a worktree read without `git` (readdir fallback): `committed` is then meaningless. */
   tracked: boolean
   /**
-   * Only root files, `.github/**`, files directly in `docs/`, `.circleci/config.yml` and `LICENSES/`
-   * are listed (docs/mvp-spec.md §3).
+   * Only the places the checks read are listed (docs/mvp-spec.md §3):
+   * - files at the root;
+   * - everything under `.github/`;
+   * - files in `docs/`, and in `docs/PULL_REQUEST_TEMPLATE/`;
+   * - files in a root `PULL_REQUEST_TEMPLATE/`;
+   * - `.circleci/config.yml`;
+   * - `LICENSES/`.
    */
   files: FileEntry[]
   /** Entries were dropped; a file not found here is `not_verified`, never absent. */
@@ -108,23 +118,36 @@ export interface Worktree {
   listing: FileListing
   /**
    * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and CHANGELOG files found in
-   * the listing, and the root `package.json`, keyed by path, each capped at 256 KiB.
+   * the listing, and the root `package.json`, keyed by path, each capped at 256 KiB. A file that
+   * could not be read is missing here.
    */
   contents: Record<string, string>
 }
 
-export interface RepoSnapshot {
+interface SnapshotEvidence {
   /** Null when the repository is not on github.com. */
   repo: RepoRef | null
   /** ISO 8601 */
   collectedAt: string
   worktree: Fact<Worktree>
-  /** The default branch's tree on GitHub; null when not needed (a local checkout exists). */
-  repoTree: Fact<FileListing> | null
-  /** The owner's `.github` repository tree, for inherited community files. */
+  /**
+   * The owner's `.github` repository tree, for inherited community files. An available empty
+   * listing when the owner has none; `not_github` off GitHub, which the matcher also treats as an
+   * empty listing (docs/mvp-spec.md §3).
+   */
   ownerDefaults: Fact<FileListing>
   github: GitHubEvidence
 }
+
+/**
+ * The collector decides where file checks read (docs/mvp-spec.md §3, §6):
+ * - `worktree`: a local workspace's files.
+ * - `repo-tree`: the default branch's tree on GitHub, for a remote workspace, or when the user
+ *   chose to audit a fork's parent. The local worktree is then not read, even when it is available.
+ */
+export type RepoSnapshot =
+  | (SnapshotEvidence & { fileSource: 'worktree' })
+  | (SnapshotEvidence & { fileSource: 'repo-tree'; repoTree: Fact<FileListing> })
 
 export type AuthMode = 'token' | 'gh-cli' | 'anonymous'
 
@@ -138,7 +161,13 @@ export interface RateLimit {
 export interface GitHubEvidence {
   auth: AuthMode
   repo: Fact<GitHubRepo>
+  /** Unavailable (`not_found`) when the repository has no commits. */
   defaultBranch: Fact<BranchInfo>
+  /**
+   * The repository has no commits: `branches/{default}` answered 404 or 409 after the repository
+   * request succeeded (docs/mvp-spec.md §6). Scoring then shows no overall number (§5).
+   */
+  empty: boolean
   privateVulnerabilityReporting: Fact<boolean>
   /** Open issues labelled `good first issue`, counted up to 5. */
   goodFirstIssues: Fact<number>
@@ -161,10 +190,6 @@ export interface GitHubRepo {
   defaultBranch: string
   hasIssues: boolean
   hasDiscussions: boolean
-  stars: number
-  forks: number
-  /** ISO 8601 */
-  pushedAt: string
 }
 
 export interface BranchInfo {
@@ -190,12 +215,40 @@ export interface DocLink {
   url: string
 }
 
+/**
+ * A file a check found, with its provenance as data (docs/mvp-spec.md §3, §8). The panel and the
+ * export phrase it with `provenance()` in `files.ts`, and count the passing checks whose evidence
+ * isn't on the default branch yet from it.
+ */
+export interface FileEvidence {
+  /** Repository-relative POSIX path. Repository text: never sent to an agent. */
+  path: string
+  source: FileSource
+  /** The worktree's branch, or the default branch for a GitHub listing; null when unknown. */
+  ref: string | null
+  /** For `owner-defaults`: the `owner/.github` repository it is inherited from. */
+  repository: string | null
+  /**
+   * Committed on `ref`. False for a new or modified worktree file, null for a worktree read
+   * without `git`, always true for a GitHub listing.
+   */
+  committed: boolean | null
+}
+
 /** What a check's `evaluate` returns. */
 export interface CheckOutcome {
   status: OutcomeStatus
-  /** Facts that justify the status, as short sentences shown to the user. Never sent to agents. */
+  /**
+   * Short sentences shown to the user, generated from structured values. Never sent to agents. A
+   * file that exists but whose content wasn't read says "content not checked".
+   */
   evidence: string[]
-  /** Repository paths the check is about (the file found, or where to create it). */
+  /** The files the check found. */
+  files?: FileEvidence[]
+  /**
+   * Repository paths the result is about, for display: the file found, or where it would go.
+   * Repository text: never sent to an agent, whose prompt uses the check's `agentPaths`.
+   */
   paths?: string[]
 }
 
@@ -208,7 +261,7 @@ export interface Recommendation {
   steps: string[]
 }
 
-export interface CheckDefinition {
+interface CheckBase {
   /** Stable dotted id, e.g. `docs.readme`. A public contract: never renamed or reused. */
   id: string
   /** Bump when evaluation or thresholds change; it feeds `rulesetVersion`. */
@@ -218,17 +271,8 @@ export interface CheckDefinition {
   category: CategoryId
   impact: Impact
   effort: Effort
-  fix: FixKind
   docs: DocLink[]
   recommendation: Recommendation
-  /**
-   * For `fix: 'file'` only: the static instruction an agent receives. It may use the placeholders
-   * `{repo}`, `{branch}` and `{paths}`, which the prompt builder fills from validated values. It
-   * must never contain repository text.
-   */
-  agentTask?: string
-  /** For `fix: 'setting'`: GitHub settings URL with `{repo}` placeholder. */
-  settingsUrl?: string
   /**
    * Pure and synchronous, no I/O. Read facts through `ctx.need(fact)`, which throws when the fact
    * is unavailable; the runner turns that into `not_verified`.
@@ -236,13 +280,45 @@ export interface CheckDefinition {
   evaluate(ctx: CheckContext): CheckOutcome
 }
 
+/** A file change in the worktree, which can be handed to an agent (docs/mvp-spec.md §8). */
+export interface FileCheck extends CheckBase {
+  fix: 'file'
+  /**
+   * The static instruction an agent receives. Its only placeholders are `{repo}`, `{branch}` and
+   * `{paths}`; the prompt builder fills them with the validated repository, the validated branch
+   * and `agentPaths`. It never contains repository text.
+   */
+  agentTask: string
+  /**
+   * The paths `{paths}` names: constants of the check, such as `CONTRIBUTING.md` or
+   * `.github/ISSUE_TEMPLATE/bug_report.yml`. A file name found in the repository never reaches a
+   * prompt (docs/mvp-spec.md §8).
+   */
+  agentPaths: readonly string[]
+}
+
+/** A GitHub setting the user changes through a deep link. */
+export interface SettingCheck extends CheckBase {
+  fix: 'setting'
+  /** GitHub settings URL with a `{repo}` placeholder. */
+  settingsUrl: string
+}
+
+/** Maintainer work, such as triaging issues or merging a change. */
+export interface ManualCheck extends CheckBase {
+  fix: 'manual'
+}
+
+export type CheckDefinition = FileCheck | SettingCheck | ManualCheck
+
 export interface CheckContext {
   snapshot: RepoSnapshot
   /** The fact's value, or throws `NotVerifiedError` carrying its reason. */
   need<T>(fact: Fact<T>): T
   /**
-   * For a GitHub fact a check uses only for applicability or as an alternative source: the value,
-   * or `undefined` when the repository is not on GitHub; throws like `need` for any other reason.
+   * For a GitHub fact a check uses only for applicability or as an alternative source, and for the
+   * owner defaults: the value, or `undefined` when the repository is not on GitHub; throws like
+   * `need` for any other reason.
    */
   optional<T>(fact: Fact<T>): T | undefined
   /** Audit time, for age calculations; checks never read the clock. */
@@ -272,12 +348,20 @@ export interface CheckResult {
   title: string
   category: CategoryId
   status: CheckStatus
-  /** For `ignored`: what the check found underneath. */
+  /** For `ignored`: what the check found underneath; absent when its evidence was unavailable. */
   underlying?: 'pass' | 'warn' | 'fail'
   evidence: string[]
+  /** The files the check found, with provenance (export items 6 and 7, docs/mvp-spec.md §8). */
+  files: FileEvidence[]
+  /** For display only, as `CheckOutcome.paths`; never sent to an agent. */
   paths: string[]
-  /** For `not_verified` and `error`: why. */
-  reason?: string
+  /**
+   * For `not_verified`, and `ignored` over unavailable evidence: why it was unavailable. For
+   * `not_applicable` because the repository isn't on GitHub: `not_github`.
+   */
+  reason?: UnavailableReason
+  /** With `reason`, and for `error`: one user-facing sentence, already redacted. */
+  message?: string
   /** For `ignored`: the user's exception. */
   exception?: CheckException
   impact: Impact
@@ -297,6 +381,7 @@ export interface PrioritisedRecommendation extends Recommendation {
   fix: FixKind
   gain: number
   evidence: string[]
+  /** For display only, as `CheckOutcome.paths`; the prompt uses the check's `agentPaths`. */
   paths: string[]
   docs: DocLink[]
   /** Critical or high impact, and low effort. */
@@ -323,7 +408,8 @@ export type HealthLevel = 'getting-started' | 'growing' | 'established' | 'thriv
  * How much of the score may be shown (docs/mvp-spec.md §5 gates):
  * - `full`: score and level.
  * - `partial`: score labelled "Partial audit", no level.
- * - `hidden`: no overall number, only "x of y checks verified".
+ * - `hidden`: no overall number, only "x of y checks verified". Also when the repository has no
+ *   commits (`AuditReport.repository.empty`).
  */
 export type ScoreDisplay = 'full' | 'partial' | 'hidden'
 
@@ -345,6 +431,14 @@ export interface ScoreSummary {
   evaluatedCount: number
 }
 
+/** Why a source of evidence was unavailable, as the footer shows it. */
+export interface SourceStatus {
+  available: boolean
+  reason?: UnavailableReason
+  /** With `reason`: one user-facing sentence, already redacted. */
+  message?: string
+}
+
 export interface AuditReport {
   schemaVersion: 1
   /** Hash of the check set, weights, thresholds and scoring constants. */
@@ -352,6 +446,17 @@ export interface AuditReport {
   repo: RepoRef | null
   /** ISO 8601 */
   generatedAt: string
+  /** The repository states the panel and the export show or gate on (docs/mvp-spec.md §5, §6). */
+  repository: {
+    /** Null when the repository isn't on GitHub or its evidence was unavailable. */
+    defaultBranch: string | null
+    /** Shows the archived banner; false when unknown. */
+    archived: boolean
+    /** No commits yet (`GitHubEvidence.empty`): no overall number is shown. */
+    empty: boolean
+    /** Where the file checks read (`RepoSnapshot.fileSource`). */
+    fileSource: PrimarySource
+  }
   score: ScoreSummary
   categories: CategoryScore[]
   results: CheckResult[]
@@ -359,11 +464,9 @@ export interface AuditReport {
   /** Unscored community signals from requests the audit already makes. */
   signals: { goodFirstIssues: number | null; daysSinceLastCommit: number | null }
   sources: {
-    worktree: { available: boolean; reason?: string; branch?: string | null; dirty?: boolean }
-    github: {
+    worktree: SourceStatus & { branch?: string | null; dirty?: boolean }
+    github: SourceStatus & {
       auth: AuthMode
-      available: boolean
-      reason?: string
       /** ISO 8601 of the oldest cached GitHub evidence used, if any. */
       cachedAt?: string
       rateLimit: RateLimit | null

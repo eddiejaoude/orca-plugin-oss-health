@@ -33,9 +33,6 @@ export function emptyRepo(overrides: Partial<GitHubRepo> = {}): GitHubRepo {
     defaultBranch: 'main',
     hasIssues: true,
     hasDiscussions: false,
-    stars: 0,
-    forks: 0,
-    pushedAt: '2026-05-30T12:00:00Z',
     ...overrides,
   }
 }
@@ -75,6 +72,7 @@ export function emptyGitHub(overrides: Partial<GitHubEvidence> = {}): GitHubEvid
     auth: 'anonymous',
     repo: available(emptyRepo()),
     defaultBranch: available({ name: 'main', protected: false, lastCommitAt: '2026-05-30T12:00:00Z' }),
+    empty: false,
     privateVulnerabilityReporting: available(false),
     goodFirstIssues: available(0),
     latestRelease: available(null),
@@ -83,20 +81,31 @@ export function emptyGitHub(overrides: Partial<GitHubEvidence> = {}): GitHubEvid
   }
 }
 
-/** A repository with nothing in it. `files` adds committed worktree files with their contents. */
+/**
+ * A repository with nothing in it. `files` adds committed worktree files with their contents.
+ * `repoTree` makes it a remote workspace instead: the worktree is unavailable and the file checks
+ * read the default branch's tree on GitHub, which lists `repoTree`.
+ */
 export function emptySnapshot(
   options: {
     files?: Record<string, string>
+    repoTree?: string[]
     github?: Partial<GitHubEvidence>
     ownerDefaults?: string[]
   } = {},
 ): RepoSnapshot {
-  return {
+  const evidence = {
     repo: { owner: 'acme', name: 'widget', fullName: 'acme/widget' },
     collectedAt: fixtureNow.toISOString(),
-    worktree: available(worktree(options.files)),
-    repoTree: null,
     ownerDefaults: available(listing('owner-defaults', options.ownerDefaults ?? [])),
     github: emptyGitHub(options.github),
+  }
+  if (!options.repoTree)
+    return { ...evidence, fileSource: 'worktree', worktree: available(worktree(options.files)) }
+  return {
+    ...evidence,
+    fileSource: 'repo-tree',
+    worktree: unavailable('remote_workspace'),
+    repoTree: available(listing('repo-tree', options.repoTree)),
   }
 }

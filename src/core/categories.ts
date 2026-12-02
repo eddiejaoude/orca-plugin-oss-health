@@ -38,6 +38,9 @@ export const gates = {
   minScored: 8,
 } as const
 
+/** Fewest scored checks for a category score; with fewer, `CategoryScore.score` is null. */
+export const categoryMinScored = 2
+
 export interface LevelInfo {
   id: HealthLevel
   title: string

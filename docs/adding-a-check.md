@@ -15,8 +15,8 @@ issue first. A good check is:
 ## 2. Write it
 
 ```ts
-// src/core/checks/contrib-contributing.ts
-import { findFile, provenance, readContent } from '../files.ts'
+// src/core/checks/contrib-contributing.ts: check 5, without its placeholder rule
+import { findFile, readContent } from '../files.ts'
 import type { CheckDefinition } from '../types.ts'
 
 export const contributing: CheckDefinition = {
@@ -41,36 +41,44 @@ export const contributing: CheckDefinition = {
   },
   agentTask:
     'Create {paths} for {repo} describing how to set up the project, run its tests and submit a pull request.',
+  agentPaths: ['CONTRIBUTING.md'],
   evaluate(ctx) {
     const file = findFile(ctx, ['CONTRIBUTING'], { inheritable: true })
     if (!file)
       return { status: 'fail', evidence: ['No CONTRIBUTING file found.'], paths: ['CONTRIBUTING.md'] }
+    const found = { files: [file], paths: [file.path] }
     const text = readContent(ctx, file)
-    if (text !== null && text.trim().length < 200) {
-      return {
-        status: 'warn',
-        evidence: [`${file.path} is very short (${provenance(file)}).`],
-        paths: [file.path],
-      }
+    if (text === null)
+      return { status: 'pass', evidence: [`Found ${file.path}; content not checked.`], ...found }
+    if (text.trim().length < 200) {
+      return { status: 'warn', evidence: [`${file.path} is under 200 characters.`], ...found }
     }
-    return { status: 'pass', evidence: [`${file.path}, ${provenance(file)}.`], paths: [file.path] }
+    return { status: 'pass', evidence: [`Found ${file.path}.`], ...found }
   },
 }
 ```
 
 Rules:
 
-- **Read evidence only through `ctx.need(fact)` and the helpers in `src/core/files.ts`.** When evidence is
-  missing they throw, and the runner reports the check as `not_verified`. Never treat missing evidence as
-  "absent".
+- **Read evidence only through `ctx.need(fact)` and the helpers in `src/core/files.ts`:** `findFile` for a
+  name (`prefix: true` for `LICENSE-MIT` style names, `extensions` to accept only some endings) and
+  `findFilesIn` for the files in a directory. They search the worktree or the repository tree, then the
+  owner defaults for inheritable files. When evidence is missing they throw, and the runner reports the check
+  as `not_verified`. Never treat missing evidence as "absent".
+- **Contents are a bonus.** `readContent` returns null for inherited and repository-tree files, and for a file
+  that couldn't be read: decide on existence and say "content not checked". Only checks 2 and 3 can't decide
+  without the text; they use `requireContent`, which makes them `not_verified` instead.
 - **Use `ctx.now` for dates**, never `Date.now()`.
 - **`impact` sets the weight** (critical 5, high 3, medium 2, low 1). Use `critical` only for checks whose
   failure means the project isn't usable as open source.
 - **Bump `version` whenever the logic or a threshold changes.** It feeds `rulesetVersion`, which keeps score
   history honest.
-- **`agentTask` is a fixed instruction.** It may use only the `{repo}`, `{branch}` and `{paths}` placeholders,
-  and must never include text from the repository.
-- **Evidence sentences are for people.** Short, specific, and with provenance where it helps.
+- **`agentTask` is a fixed instruction, and `agentPaths` its constant paths.** The task may use only the
+  `{repo}`, `{branch}` and `{paths}` placeholders, `{paths}` is filled only from `agentPaths`, and neither may
+  include text from the repository. A file name the check found never reaches a prompt: `paths` in an outcome
+  is for display only.
+- **Evidence sentences are for people:** short and specific. Return the files you found in `files`; the panel
+  and the export phrase their provenance from it.
 
 Add the check to its category group file in `src/core/checks/` (for example `docs-contrib.ts`), in catalogue order.
 
@@ -81,7 +89,7 @@ Every check tests `pass`, `fail` (or `warn`), `not_applicable` where it has one,
 ```ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createContext } from '../context.ts'
+import { createContext, NotVerifiedError } from '../context.ts'
 import { emptySnapshot, fixtureNow, unavailable } from '../fixtures.ts'
 import { contributing } from './contrib-contributing.ts'
 
@@ -91,12 +99,21 @@ test('passes with an inherited guide', () => {
   assert.equal(run(emptySnapshot({ ownerDefaults: ['CONTRIBUTING.md'] })).status, 'pass')
 })
 
+test('passes on a remote workspace, with the content not checked', () => {
+  const outcome = run(emptySnapshot({ repoTree: ['CONTRIBUTING.md'] }))
+  assert.equal(outcome.status, 'pass')
+  assert.match(outcome.evidence.join(' '), /content not checked/)
+})
+
 test('fails without one', () => {
   assert.equal(run().status, 'fail')
 })
 
 test('is not verified when the owner defaults could not be read', () => {
-  assert.throws(() => run({ ...emptySnapshot(), ownerDefaults: unavailable('rate_limited') }))
+  assert.throws(
+    () => run({ ...emptySnapshot(), ownerDefaults: unavailable('rate_limited') }),
+    NotVerifiedError,
+  )
 })
 ```
 
