@@ -406,7 +406,6 @@ These level names and thresholds are provisional.
 
 ## Achievement examples
 
-- **First Steps:** Complete your first repository audit.
 - **Documentation Hero:** Pass every applicable documentation check.
 - **Contributor Friendly:** Pass every applicable contributor experience check.
 - **Community Builder:** Establish appropriate contribution and community resources.
@@ -416,7 +415,6 @@ These level names and thresholds are provisional.
 - **Level Up:** Improve a repository's health level.
 - **Double Digits:** Improve a repository's score by 10 points.
 - **Open Source Champion:** Reach a health score of 90 or above with sufficient audit coverage.
-- **Portfolio Maintainer:** Audit five different repositories.
 
 Consider hidden achievements that reward genuinely beneficial maintainer behaviour.
 
@@ -629,8 +627,8 @@ date.
 - Organisation-level repository overview.
 - Standalone CLI.
 - GitHub Action.
-- Custom rule definitions.
-- Community-contributed rule packs.
+- Custom rule definitions and community-contributed rule packs, as data only (no code), because the worker
+  that would load them is not sandboxed.
 - Integration with established open-source auditing tools.
 
 All phases are free, open-source functionality.

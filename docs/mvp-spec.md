@@ -401,11 +401,15 @@ a test asserts.
 | Archived repository | `archived: true` | Banner. Checks 9 and 20 are `not_applicable` | score and level |
 | Empty repository (no commits) | `branches/{default}` answers 404 or 409 | "This repository has no commits yet." | no overall number (the no-commits gate in §5) |
 
-**Triggers.** The panel shows the stored audit for the workspace at once. With the `autoAudit` setting on
-(the default), the worker audits:
+**Triggers.** The panel shows the stored audit for the workspace at once, but only when its `repo` equals the
+current target. After a fork choice or an override, the other repository's stored audit is not shown. With
+the `autoAudit` setting on (the default), the worker audits:
 
 - when the panel opens and the stored audit is older than 10 minutes;
-- when the panel, while open, hears `workspace.changed` with a different `workspaceId` from the one it shows.
+- when the panel, while open, hears `workspace.changed` and asks for state, and the worker finds that the
+  focused workspace's key differs from the one it last answered for. The panel can't compare ids itself,
+  because Orca withholds path-embedding workspace ids from frames;
+- when the target changes (a fork choice or an override).
 
 The panel subscribes to `workspace.changed` itself; the worker lists no events, so nothing runs while the
 panel is closed.
