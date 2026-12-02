@@ -1,0 +1,3 @@
+#!/bin/sh
+# Same gate CI runs. Install with `pnpm install` (sets core.hooksPath).
+exec pnpm run check

@@ -1,0 +1,26 @@
+# Security policy
+
+## Supported versions
+
+Only the latest release of Open Source Health receives security fixes.
+
+## Reporting a vulnerability
+
+Please do not open a public issue.
+
+Report it privately with GitHub's [Report a vulnerability](https://github.com/eddiejaoude/orca-plugin-oss-health/security/advisories/new)
+form, or email eddie@jaoudestudios.com. Include the steps to reproduce, the impact, and the plugin and Orca
+versions.
+
+You will get an acknowledgement within 3 working days and a status update at least weekly until the issue is
+resolved. Once a fix ships, we credit you in the advisory unless you prefer not to be named.
+
+## Scope
+
+The plugin runs with your user account's access as an Orca `trusted-worker`. These are in scope:
+
+- Leaking a GitHub token: into logs, reports, storage outside Orca's encrypted secrets, or agent prompts.
+- Repository content (README text, issue titles, file names) that changes an agent prompt's instructions or
+  escapes its quoted evidence block.
+- The plugin writing to a repository, or to GitHub, without the user's explicit action.
+- Data sent anywhere other than `api.github.com`.

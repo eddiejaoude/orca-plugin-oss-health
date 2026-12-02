@@ -1,0 +1,33 @@
+{
+  "name": "oss-health",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Orca plugin that audits the open-source health of a GitHub repository.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run boundaries && pnpm run vendor:check && pnpm run manifest:check && pnpm run test",
+    "typecheck": "tsc -p .",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "boundaries": "node scripts/check-boundaries.ts",
+    "vendor:check": "node scripts/check-vendor.ts",
+    "manifest:check": "node scripts/validate-manifest.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "orca:types": "node scripts/sync-orca-types.ts",
+    "orca:validate": "orca plugin validate .",
+    "vendor:preact": "node scripts/vendor-preact.ts",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^24.19.4",
+    "ajv": "^8.20.0",
+    "preact": "11.2.0",
+    "typescript": "^7.0.2"
+  },
+  "packageManager": "pnpm@12.4.2"
+}

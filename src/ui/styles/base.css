@@ -1,0 +1,15 @@
+/* Base layer: follows Orca's theme through its --orca-* variables (light and dark). */
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--orca-background);
+  color: var(--orca-foreground);
+  font-family: var(--orca-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}

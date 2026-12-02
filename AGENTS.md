@@ -1,0 +1,76 @@
+# Agent and contributor house rules
+
+Read this before changing anything. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup;
+[docs/architecture.md](docs/architecture.md) covers the design.
+
+## What this is
+
+An Orca plugin (`orca-plugin.json` at the repository root, `trusted-worker`) that audits a GitHub repository's
+open-source health. Orca installs this folder as-is: **there is no build step and `node_modules` is never
+shipped.**
+
+## Layers
+
+| Folder       | Runs in            | May import                                                     |
+| ------------ | ------------------ | -------------------------------------------------------------- |
+| `src/core`   | anywhere           | `src/core` only; no `node:`                                    |
+| `src/report` | anywhere           | `src/core`; no `node:`                                         |
+| `src/github` | Node               | `src/core`, `node:`                                            |
+| `src/local`  | Node               | `src/core`, `node:`                                            |
+| `src/plugin` | Orca worker (Node) | all engine layers, `node:`, `orca/*` types                     |
+| `src/ui`     | Orca panel frame   | `src/core`, `src/report`, `src/plugin/protocol.ts`, `./vendor` |
+
+`pnpm run boundaries` enforces this. Never import a bare package at runtime: only relative files, `node:`
+built-ins and `import type` from `orca/*`.
+
+## Code rules
+
+- TypeScript that Node and Orca can run by stripping types: no `enum`, no parameter properties, no
+  namespaces (`erasableSyntaxOnly`). Relative imports carry the `.ts`/`.tsx` extension.
+- Panel JSX compiles to `orca/jsx-runtime`. `src/ui/index.html` maps that to the vendored Preact with an
+  import map. Import Preact from `./vendor/preact/src/index.js` and `./vendor/preact/hooks/src/index.js`, never `preact`.
+- The panel frame has no network and no Node. All GitHub calls, git commands and file reads run in the worker.
+  The panel reaches it only through `orca.plugin.request` with the names in `src/plugin/protocol.ts`.
+- UI colours, fonts and radii come from the design tokens in `src/ui/styles`, built on Orca's `--orca-*`
+  variables. Never hard-code a colour. Every view must work in light and dark themes.
+- User-facing copy is British English (licence, organisation, prioritise), sentence case, no exclamation marks.
+- Tests sit next to the code (`foo.test.ts`) and use `node:test` and `node:assert/strict`. Test behaviour a
+  user would notice, not wiring.
+
+## Security rules
+
+- Repository content (README text, issue titles, file names, labels) is untrusted. It never goes into an
+  agent prompt except inside the fenced evidence block built by `src/report/prompt.ts`.
+- Never log, store or export a GitHub token. Tokens live only in Orca's `secrets` store or come from
+  `gh auth token` at call time.
+- The plugin never writes to the audited repository or to GitHub. Agents it launches do that, after the user
+  asks them to.
+- The only network host is `api.github.com`.
+
+## Workflow
+
+- Every change has an issue and a pull request into `main` whose body says `Closes #<n>`.
+- Branches: `<type>/<issue>-<slug>` (`feat/12-scoring`). Commits: Conventional Commits with a scope
+  (`feat(core): …`); the body explains why.
+- Run `pnpm run check` before pushing; the pre-push hook runs it too. Never skip it, disable a lint rule,
+  or weaken a test to get green.
+- Changes to the panel: look at `orca plugin shot local.oss-health --theme light` and `--theme dark` before
+  opening the pull request, and say in it what you checked.
+- Update a branch from `main` with a merge commit. Never rebase a pushed branch, force-push or `--no-verify`.
+- Pull requests are squash-merged once CI is green and every review finding is fixed or answered.
+
+## Review
+
+- Reviewers post one review per round, pinned to the SHA they read, with `must-fix:`, `should-fix:` or
+  `consider:` on every finding, inline where a line is at fault.
+- Authors answer every finding on its thread: `Done in <sha>: <what changed>`, or the reason it was not
+  done, with evidence. Never resolve a thread you were asked to change; the reviewer resolves it after
+  checking the fix.
+- Round 2 and later review the delta since the previous round's SHA.
+
+## Attribution
+
+An agent that writes a commit, pull request, review or comment says so:
+
+- Commits: a trailer `Assisted-by: <model> (<role>)`, e.g. `Assisted-by: Claude Opus 5.5 via Devin (WORKER2)`.
+- GitHub bodies end with a footer line: `— <model> (<role>, <effort>)`.

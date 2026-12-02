@@ -1,0 +1,65 @@
+# Contributing to Open Source Health
+
+Thanks for helping. New contributors are welcome: issues labelled
+[`good first issue`](https://github.com/eddiejaoude/orca-plugin-oss-health/labels/good%20first%20issue) are a
+good place to start, and adding a health check is the easiest code contribution
+([guide](docs/adding-a-check.md)).
+
+By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Prerequisites
+
+- [Node.js](https://nodejs.org) 24 or newer (`.nvmrc` pins it; `nvm use` picks it up).
+- [pnpm](https://pnpm.io) (`corepack enable` installs the version in `package.json`).
+- [Orca](https://orca.dev) 1.4.260 or newer, to run the plugin. The engine's tests don't need it.
+
+## Set up
+
+```sh
+git clone git@github.com:eddiejaoude/orca-plugin-oss-health.git
+cd orca-plugin-oss-health
+pnpm install
+```
+
+`pnpm install` also installs a pre-push hook that runs the same checks as CI.
+
+## Run the plugin in Orca
+
+```sh
+orca plugin dev watch .
+```
+
+This loads the folder as a development plugin, prints its logs and reloads it on every save. The first load
+asks you to approve the plugin's access. Open the **Open Source Health** panel in Orca's right sidebar.
+
+To see the panel without switching windows:
+
+```sh
+orca plugin shot local.oss-health --theme dark
+```
+
+## Checks
+
+| Command                  | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `pnpm run check`         | Everything CI runs: typecheck, lint, boundaries and tests |
+| `pnpm run test`          | Unit tests (`node --test`)                                |
+| `pnpm run format`        | Format and fix lint issues with Biome                     |
+| `pnpm run boundaries`    | Checks that the engine never imports Orca code            |
+| `pnpm run orca:validate` | Validates the manifest the way Orca loads it (needs Orca) |
+
+## Making a change
+
+1. Find or open an issue first, so we can agree on the approach before you write code.
+2. Create a branch: `feat/<issue>-short-name`, `fix/<issue>-short-name` or `docs/<issue>-short-name`.
+3. Commit with [Conventional Commits](https://www.conventionalcommits.org) (`feat(checks): add CHANGELOG check`).
+4. Open a pull request that says `Closes #<issue>` and fill in the template.
+5. Every pull request is reviewed and squash-merged once CI passes.
+
+Read [the architecture](docs/architecture.md) before larger changes. The short version: `src/core`, `src/github`,
+`src/local` and `src/report` are the engine and never depend on Orca; `src/plugin` and `src/ui` are the Orca
+plugin.
+
+## Recognition
+
+Every contributor is credited in the release notes of the release that ships their work.

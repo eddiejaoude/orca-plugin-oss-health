@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "oss-health",
+  "name": "Open Source Health",
+  "version": "0.1.0",
+  "description": "Audit your repository's open-source health and get prioritised fixes you can hand to a coding agent.",
+  "author": {
+    "name": "Eddie Jaoude",
+    "url": "https://github.com/eddiejaoude"
+  },
+  "repository": "https://github.com/eddiejaoude/orca-plugin-oss-health",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.260"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/plugin/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "health",
+        "title": "Open Source Health",
+        "icon": "activity",
+        "entry": "src/ui/index.html",
+        "ui": "html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "agent",
+        "title": "Coding agent",
+        "description": "The agent that receives recommendations you hand off.",
+        "type": "string",
+        "default": "claude",
+        "enum": ["claude", "codex", "copilot", "cursor", "devin", "opencode", "omp", "pi"],
+        "enumLabels": ["Claude Code", "Codex", "GitHub Copilot", "Cursor", "Devin", "OpenCode", "omp", "Pi"]
+      },
+      {
+        "key": "autoAudit",
+        "title": "Audit automatically",
+        "description": "Audit when the panel opens or you switch workspace. Off: only when you press Re-audit.",
+        "type": "boolean",
+        "default": true
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    }
+  ]
+}

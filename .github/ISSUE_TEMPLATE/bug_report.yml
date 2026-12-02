@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in the plugin does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a repository in Orca
+        2. Open the Open Source Health panel
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Plugin version, Orca version (`orca --version`) and OS.
+      placeholder: oss-health 0.1.0, Orca 1.4.282, macOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Plugin logs
+      description: Output of `orca plugin logs eddiejaoude.oss-health`. Remove anything private first.
+      render: text

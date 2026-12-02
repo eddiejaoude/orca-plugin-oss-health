@@ -1,0 +1,43 @@
+name: New health check
+description: Propose a check the audit should run.
+labels: [enhancement, "area: checks"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Checks must be deterministic and explain why they matter. See [Adding a check](../blob/main/docs/adding-a-check.md).
+  - type: input
+    id: title
+    attributes:
+      label: Check title
+      placeholder: Repository has a CHANGELOG
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Documentation
+        - Contributor experience
+        - Discoverability
+        - Community engagement
+        - Security and maintenance
+        - Repository configuration
+        - Release management
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: How passing this check helps users or contributors. Link to sources.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How to detect it
+      description: The files or GitHub API fields it reads, and when it should be "not applicable".
+    validations:
+      required: true
