@@ -91,7 +91,7 @@ The panel is desktop-only and English-only.
 
    | Key | Value | Per |
    | --- | --- | --- |
-   | `audit:<workspace key>` | `{ latest, previous }` reports, plus the workspace path for display | workspace |
+   | `audit:<workspace key>` | `{ repo, latest, previous }`: the audited `owner/name` (or null), the reports, and the workspace path for display. When the audited repository changes (fork choice, override), `previous` is dropped, so audits of different repositories are never compared | workspace |
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
@@ -126,7 +126,9 @@ could not be collected (`unauthenticated`, `forbidden`, `not_found`, `rate_limit
 `remote_workspace`, `not_github`, `error`). A check never treats unavailable evidence as absent:
 
 - an unavailable fact makes the check `not_verified`;
-- `not_github` makes it `not_applicable` instead.
+- `not_github` makes it `not_applicable` instead, except where a check uses a GitHub fact only for its
+  applicability or as an alternative source (checks 7 and 22). Off GitHub, such a check ignores that fact
+  (`ctx.optional`) and evaluates on its local evidence.
 
 ### File evidence
 
@@ -135,14 +137,15 @@ only the places the checks read:
 
 - files at the root;
 - everything under `.github/`;
-- files directly in `docs/`;
+- files in `docs/`, and in `docs/PULL_REQUEST_TEMPLATE/`;
+- files in a root `PULL_REQUEST_TEMPLATE/`;
 - `.circleci/config.yml`;
 - `LICENSES/`.
 
 | Listing | Source | Provenance shown to the user |
 | --- | --- | --- |
 | Worktree | Local workspace: `git ls-files --cached --others --exclude-standard`, minus `git ls-files --deleted`, with `git status --porcelain` for uncommitted files. Without `git`: a bounded `readdir` of the same places, 5,000 entries at most | "in your working tree, not committed" for uncommitted files; "committed on `<branch>`" otherwise; "in your working tree" when read without `git` |
-| Repository tree | Remote workspace, or the fork's parent: `GET /repos/{o}/{r}/git/trees/{default}` (root, not recursive), then the `.github` subtree (recursive) and the `docs` subtree (not recursive) when they exist | "on `<default branch>`" |
+| Repository tree | Remote workspace, or the fork's parent: `GET /repos/{o}/{r}/git/trees/{default}` (root, not recursive), then, for each of `.github`, `docs`, `.circleci`, `LICENSES` and `PULL_REQUEST_TEMPLATE` that the root shows as a directory, its subtree (`.github` and `docs` recursive, the others not) | "on `<default branch>`" |
 | Owner defaults | `GET /repos/{owner}/.github/git/trees/HEAD?recursive=1`, filtered to the same places | "inherited from `<owner>/.github`" |
 
 When a listing is truncated (more than 5,000 entries, or `truncated: true` from GitHub) and a file is not
@@ -152,7 +155,8 @@ Only CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue templates and pull request t
 README and LICENSE never are. The matcher follows GitHub: case-insensitive names, any extension,
 `-`/`_` variants, searched in `.github/`, then the root, then `docs/`. An inheritable file missing from the
 primary listing is looked up in the owner defaults. When the owner defaults are unavailable (rate limit,
-network, error), the check is `not_verified`.
+network, error), the check is `not_verified`. Off GitHub there are no owner defaults: the listing is empty,
+so checks 5, 6, 7, 8 and 15 evaluate on local files and fail when the file is missing.
 
 The community profile endpoint is not used at runtime. It returns `null` for YAML issue forms and 404 for
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
@@ -164,7 +168,10 @@ contents. Section 4 says what each check does without them.
 ### GitHub requests
 
 Each audit first calls `GET /rate_limit`, which doesn't count against the limit. Then it makes 4–7 counted
-requests (up to 9 for a remote workspace). What a 404 or 409 means is fixed per request:
+requests (up to 12 for a remote workspace or a fork's parent). `GET /repos/{o}/{r}` goes first. **When it is
+unavailable, no other request for that repository is sent**, and their facts take its reason, so a private
+repository's 404 is never read as "no release". The owner `.github` tree is requested regardless, because it
+belongs to the owner. What a 404 or 409 means is fixed per request:
 
 | Request | Used for | 404 / 409 means |
 | --- | --- | --- |
@@ -188,7 +195,7 @@ requests (up to 9 for a remote workspace). What a 404 or 409 means is fixed per 
   When the budget is short, it uses stored facts. Requests it can't make and has nothing stored for are
   `rate_limited`.
 - **Labels.** Every reused fact carries its fetch time, and the panel labels it ("from 8 min ago").
-- There are no automatic retries and no background audits.
+- There are no automatic retries and no background audits: the worker audits only while the panel is open.
 
 ## 4. Check catalogue (23 scored checks)
 
@@ -335,7 +342,7 @@ note. Critical checks can't be ignored. If a check is both ignored and not appli
 | --- | --- |
 | `coverage ≥ 0.90` and at least 8 scored checks | Score and level |
 | `0.60 ≤ coverage < 0.90` and at least 8 scored checks | Score labelled "Partial audit · N% verified"; no level |
-| `coverage < 0.60` or fewer than 8 scored checks | No overall number: "x of y checks verified", and the per-check results |
+| `coverage < 0.60`, fewer than 8 scored checks, or the repository has no commits | No overall number: "x of y checks verified", and the per-check results |
 
 **Levels:**
 
@@ -392,13 +399,16 @@ a test asserts.
 | Rate-limited | `x-ratelimit-remaining: 0`, 403 or 429, `retry-after` | Stored GitHub results with their age, "Resets at HH:MM", and fresh local checks | from the evidence available |
 | Offline, proxy or DNS failure | `fetch` rejects | "Can't reach api.github.com." GitHub checks show as `not_verified`, never as failed | no overall number without stored facts |
 | Archived repository | `archived: true` | Banner. Checks 9 and 20 are `not_applicable` | score and level |
-| Empty repository (no commits) | `branches/{default}` answers 404 or 409 | "This repository has no commits yet." | no overall number |
+| Empty repository (no commits) | `branches/{default}` answers 404 or 409 | "This repository has no commits yet." | no overall number (the no-commits gate in §5) |
 
 **Triggers.** The panel shows the stored audit for the workspace at once. With the `autoAudit` setting on
 (the default), the worker audits:
 
 - when the panel opens and the stored audit is older than 10 minutes;
-- when the focused workspace changes.
+- when the panel, while open, hears `workspace.changed` with a different `workspaceId` from the one it shows.
+
+The panel subscribes to `workspace.changed` itself; the worker lists no events, so nothing runs while the
+panel is closed.
 
 With `autoAudit` off, it audits only on **Re-audit**. Local evidence is always collected fresh. GitHub
 evidence follows section 3.
@@ -434,13 +444,19 @@ evidence follows section 3.
   working.
 - **The prompt is a static template per check plus three typed parameters.** No other repository text and no
   API text goes into a prompt: no README excerpts, issue titles or descriptions.
-  - **Repository:** owner `^[A-Za-z0-9-]{1,39}$` and name `^[A-Za-z0-9._-]{1,100}$`, joined by `/`.
+  - **Repository:** owner `^[A-Za-z0-9-]{1,39}$` and name `^[A-Za-z0-9._-]{1,100}$`, joined by `/`. When there
+    is no GitHub repository, the prompt says "this repository" instead.
   - **Branch:** the worktree's current branch, matching `^[A-Za-z0-9._/-]{1,100}$` with no `..`. When it
-    doesn't match, the prompt says "the current branch" instead.
+    doesn't match, the prompt says "the current branch" instead. A branch is never a reason to refuse.
   - **Paths:** chosen only from the check's own constant list (such as `CONTRIBUTING.md`,
     `.github/ISSUE_TEMPLATE/bug_report.yml`), never from a file name found in the repository.
-- When a parameter fails its pattern, or the prompt would exceed 4,096 characters, **the hand-off is refused**.
-  No prompt is built, and **Start agent** and **Copy prompt** are disabled with the reason.
+- When the repository fails its pattern, or the prompt would exceed 4,096 characters, **the hand-off is
+  refused**. No prompt is built, and **Start agent** and **Copy prompt** are disabled with the reason.
+- **When the audit doesn't read the local worktree**, an agent's changes can't show in the next audit:
+  - Auditing a fork's parent: **Start agent** is disabled ("You're auditing `X`; an agent here would change
+    this fork"). **Copy prompt** stays available.
+  - A remote workspace: **Start agent** is available, and the sheet says the change shows in the audit
+    once it reaches `<default branch>`.
 - Templates ask the agent to request facts from the maintainer instead of inventing them: no made-up contact
   addresses, licences or support policies. Placeholders the agent cannot fill must stay visible, and the next
   audit flags them (section 4).
@@ -448,14 +464,17 @@ evidence follows section 3.
   **Start agent** or **Copy prompt**.
 - When `agent.launch` rejects (the agent's CLI is missing, or the workspace is gone), the sheet shows the
   reason and keeps **Copy prompt** available.
-- The agent runs in the user's workspace, under the user's agent account and quota. Re-auditing afterwards
-  sees the uncommitted changes, labelled "in your working tree, not committed".
-- Prompt templates have hostile-input tests: names, branches and paths containing backticks, `$(…)`, newlines,
-  instruction-like text, Unicode lookalikes and over-long values are all refused.
+- The agent runs in the user's workspace, under the user's agent account and quota. In a local worktree
+  audit, re-auditing afterwards sees the uncommitted changes, labelled "in your working tree, not committed".
+- Prompt templates have hostile-input tests: repository names and paths containing backticks, `$(…)`,
+  newlines, instruction-like text, Unicode lookalikes and over-long values are refused; such branches are
+  replaced.
 
 ### Markdown export
 
-The export is `oss-health-<owner>-<repo>-<yyyy-mm-dd>.md`, saved with `files.saveAs`. It contains:
+The export is `oss-health-<owner>-<repo>-<yyyy-mm-dd>.md`, or `oss-health-<workspace name>-<yyyy-mm-dd>.md`
+without a GitHub repository (the name lowercased, with anything outside `a-z0-9-` replaced by `-`). It is
+saved with `files.saveAs`, and contains:
 
 1. The repository, the date, `rulesetVersion` and "Self-assessed by Open Source Health".
 2. The score under the same gates as the panel: no number below the coverage gate, the "Partial audit"
@@ -474,7 +493,7 @@ for Markdown, and it never contains tokens or absolute local paths.
 
 | Phase | Capabilities | Contributions |
 | --- | --- | --- |
-| MVP | `workspace:read`, `storage:own`, `secrets:own`, `settings:own`, `agent:launch`, `agent:read` | one panel; settings `agent` and `autoAudit`; the `workspace.changed` event |
+| MVP | `workspace:read`, `storage:own`, `secrets:own`, `settings:own`, `agent:launch`, `agent:read` | one panel; settings `agent` and `autoAudit`; no events (the panel subscribes to `workspace.changed` while open) |
 | Phase 2 | + `workspace:create` (new worktree per fix), if added | — |
 
 The MVP requests its full set from the first release, so later phases need as few new approvals as possible.
@@ -537,13 +556,15 @@ Vendored code is a runtime dependency and is treated as one:
 
 - It lives in `src/ui/vendor/<name>/` with its `LICENSE` and a `VERSION` file. `VERSION` records the npm
   package name, version and tarball integrity hash from `pnpm-lock.yaml`.
-- The files are the package's published ESM builds, copied byte for byte. The only change is rewriting the
-  bare `preact` import to a relative one. Orca's listing policy allows built output whose source is public,
-  and the integrity hash identifies the exact published tarball.
+- The files are the package's unminified ES module sources (`src/`, `hooks/src/`, `jsx-runtime/src/`), as
+  published in the tarball. Two mechanical changes are made: the bare `preact` import becomes a relative
+  one, and extensionless relative imports get their `.js` or `/index.js`, which the frame needs (verified in
+  Orca 1.4.282). Orca's listing policy says "No obfuscated or minified-to-hide code. Bundled output is fine if
+  the source is in the repository"; vendoring the source, not the minified `dist/`, meets it directly.
 - A script regenerates them from the pinned devDependency.
 - `pnpm run check` regenerates them in memory and fails if any byte differs from the committed files.
 
-Currently vendored: Preact (MIT, about 17 KB).
+Currently vendored: Preact (MIT, about 90 KB of source in 16 files).
 
 Zero runtime dependencies has costs, and they are accepted:
 
