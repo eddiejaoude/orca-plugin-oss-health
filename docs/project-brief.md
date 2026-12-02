@@ -1,9 +1,9 @@
 # Open Source Health — Project Brief
 
-> **Status:** draft for review. This brief came out of a planning conversation. Appendix A records
-> constraints checked against Orca's plugin documentation (Orca 1.4.282, host API 1.10) on
-> 2026-12-02. Appendix B records the decisions taken so far. Where the brief and the appendices
-> disagree, the appendices win.
+> **Status:** product vision. It came out of a planning conversation and was reviewed in
+> [#1](https://github.com/eddiejaoude/orca-plugin-oss-health/pull/1). The build plan for the first release,
+> with the platform constraints, check catalogue, scoring formula and security rules, is the
+> [MVP specification](mvp-spec.md). This brief does not repeat them.
 
 - **Plugin ID:** `oss-health`
 - **Plugin name:** Open Source Health
@@ -103,19 +103,10 @@ Distinguish between committed repository content, remote GitHub configuration an
 
 Provide an overall repository health score out of 100, broken down into categories.
 
-Suggested initial categories and weights:
-
-| Category                 | Weight |
-| ------------------------ | -----: |
-| Documentation            |    20% |
-| Contributor experience   |    20% |
-| Discoverability          |    15% |
-| Community engagement     |    15% |
-| Security and maintenance |    15% |
-| Repository configuration |    10% |
-| Release management       |     5% |
-
-These weights are an initial proposal and should become configurable later.
+Categories: Documentation, Contributor experience, Discoverability, Community engagement, Security and
+maintenance, Repository configuration and Release management. The overall score weights individual checks,
+not categories, so a category with few checks cannot dominate. Category scores are for display. The MVP
+specification defines the weights and which categories are scored in the first release.
 
 Each category should display:
 
@@ -373,7 +364,6 @@ The plugin should take advantage of Orca's coding agents rather than being anoth
 
 Where the Orca plugin API supports it, allow users to:
 
-- Send a recommendation to an existing coding agent.
 - Create a structured implementation prompt.
 - Start a new agent session for a selected improvement.
 - Group related recommendations into a single task.
@@ -592,44 +582,40 @@ Checks should be easy for external contributors to write.
 - Treat repository content as untrusted input, particularly when generating prompts for coding agents.
 - Do not execute instructions found inside README files, issues or other repository content.
 
-No external analytics or telemetry by default.
+No analytics or telemetry of any kind.
 
 # Development roadmap
 
 ## Phase 1 — MVP
 
-- Orca plugin scaffolding.
-- Automatic GitHub repository detection.
-- Local repository file analysis.
-- Basic GitHub API integration.
-- About 15–25 deterministic health checks.
-- Overall health score and category breakdown.
-- Prioritised recommendations with impact and effort ratings.
-- Quick wins view.
-- Manual audit refresh.
-- Copyable agent implementation prompts.
-- Markdown report export.
-- Basic error and rate limit handling.
-- Automated tests.
-- Open-source documentation.
+Specified in full in the [MVP specification](mvp-spec.md). It covers:
+
+- detection of the focused workspace's repository;
+- 23 deterministic checks over local files and public GitHub evidence;
+- a gated score with coverage and levels;
+- prioritised recommendations with quick wins and per-repository exceptions;
+- Markdown export;
+- previewed hand-off of file fixes to an Orca agent;
+- comparison with the previous audit;
+- private repositories with explicit authentication.
 
 The MVP must be useful without an external backend or paid service.
 
 ## Phase 2 — Deeper Orca integration
 
-- Direct agent delegation where supported.
-- Worktree-aware analysis.
-- Before-and-after score comparison.
-- Local audit history.
-- Configurable checks and exceptions.
-- Improved repository configuration checks.
-- Private repository support.
-- Expanded community analysis.
-- Additional security checks.
+- A new worktree per fix (`workspace.create`), and grouping related fixes into one task.
+- Local audit history and trends.
+- Admin-scoped repository configuration checks, reported beside the public score.
+- Community engagement metrics, following the CHAOSS Starter Project Health model.
+- The OpenSSF Scorecard API as opt-in enrichment for public repositories, shown separately.
+- Auditing remote (SSH) workspaces from their files, not only through GitHub.
 
 ## Phase 3 — Gamification and sharing
 
-- Health levels.
+Achievements are defined over default-branch evidence within one ruleset version, with a capped ignored share.
+There are no run-count achievements. Anything shared is labelled "self-assessed" with the ruleset version and
+date.
+
 - Achievements.
 - Personal improvement milestones.
 - Shareable SVG or PNG cards.
@@ -663,7 +649,7 @@ Avoid overengineering the MVP.
 Orca plugin installations where public, GitHub stars as one adoption signal among others, external
 contributors, community-contributed checks, user feedback, repeat usage, recommendations users report
 completing, improvements in repository health, publicly shared reports and evidence of better contributor
-experience. None of these may require mandatory telemetry.
+experience. The plugin has no telemetry, so these come from public signals and what users tell us.
 
 # Open source strategy
 
@@ -671,66 +657,3 @@ This repository should demonstrate the practices the plugin recommends: an excel
 clear installation instructions, contributor and architecture documentation, issue and pull request templates,
 good first issues, automated tests, CI, a security policy, a code of conduct, a clear roadmap and an
 OSI-approved licence. Use the plugin to audit its own repository once it works.
-
----
-
-# Appendix A — Orca platform constraints (verified 2026-12-02)
-
-Checked against `plugin-authoring.md`, `plugin-manifest.md`, `plugin-host-api.md` and
-`plugin-declarative-ui.md` on `stablyai/orca@main`, with Orca 1.4.282 installed locally.
-
-1. **Execution profile.** Network access, git and file reads need a Node worker, so the plugin is
-   `trusted-worker`. The user approves it once on install, and again only when an update adds a
-   capability, panel, command or event.
-2. **Panel frames have no network.** An HTML panel runs in an isolated `orca-plugin-frame://` origin with
-   `connect-src` closed. Every GitHub request and every file read happens in the worker. The panel talks to the
-   worker only through `plugin.request` (JSON input up to 64 KiB, answer up to 1 MiB, default 30 s timeout,
-   120 s maximum) and `orca.panels.post` pushes (256 KiB each, at most 200 per 10 s).
-3. **No build step, no runtime dependencies.** Orca transpiles `.ts`/`.tsx` panel entries and `.ts` worker
-   mains on load. Catalog installs copy the repository at a pinned commit, so `node_modules` is never shipped:
-   runtime code may import only relative files and `node:` built-ins. A frame that uses JSX must ship its own
-   runtime as relative files. Limits: 2,000 files and 50 MiB per plugin, 1 MiB per transpiled file, 10 MiB per
-   panel entry. Manifest paths may not contain `..`.
-4. **Worker environment.** Tokens in Orca's environment (such as `GH_TOKEN`) are withheld. `PATH` and `HOME`
-   are kept, so the worker can run `git` and `gh auth token`. `GIT_TERMINAL_PROMPT=0` is set. The worker may be
-   stopped when idle; anything it must keep goes to `storage`.
-5. **Agent delegation is available now.**
-   - `agent.launch` (`agent:launch`) starts an agent CLI in a new terminal of a workspace with a prompt.
-   - `workspace.create` (`workspace:create`, plus `agent:launch` when it starts an agent) creates a branch and
-     worktree and can start an agent there.
-   - `agents.list` and `agent.status.changed` (`agent:read`) let the plugin notice when the agent is done and
-     offer a re-audit.
-   - `terminal.sendText` (`terminal:send`) can type into an existing agent's terminal.
-6. **Workspace detection.** `workspace.readContext` gives the focused workspace's id and branch, but not its
-   path. `workspace.list` (worker only) gives `path`, `branch`, `projectId` and `hostId`. The worker matches the
-   focused id to a row and reads the files at that path. Workspaces whose `hostId` is not `local` (SSH, WSL)
-   are not on the desktop's disk. For those, local file checks are reported as not verified.
-7. **Storage and secrets.** `storage:own` gives private JSON storage shared by the worker and panel.
-   `secrets:own` gives an encrypted store, backed by the OS keyring where `secrets.protection` reports
-   `os-keyring`. `settings:own` shows declared settings in Orca's Settings.
-8. **Gesture-gated calls.** `shell.openExternal` and `files.saveAs` need a click in the frame and work only in
-   the desktop app. Markdown export uses `files.saveAs`. Copying uses the frame's clipboard and needs a
-   fallback, because the clipboard may be blocked in the frame.
-9. **Theme.** An HTML frame gets Orca's colours as `--orca-*` CSS variables and a `light`/`dark` class on
-   `<html>`, both updated live. The plugin's design system must build on these variables so it looks native.
-10. **Testing.** `orca plugin test` runs `*.test.ts(x)` with `node:test` or the plugin's own vitest. `orca/testing`
-    has `mountWorker` and `mockHost` for the worker. `orca plugin check` validates the plugin and
-    `orca plugin shot` captures a panel as PNG. These commands need Orca installed, so CI on Linux runs
-    typecheck, lint and the engine's unit tests in plain Node. The Orca-specific checks run locally before
-    release.
-11. **Publishing.** The publisher comes from the repository owner (`eddiejaoude.oss-health`), so the manifest
-    leaves out `publisher` and needs `engines.orca >=1.4.246`. Listing needs a tagged release and the
-    `orca-plugin` repository topic.
-
-# Appendix B — Decisions
-
-| #   | Decision                                                                                                                                                                                                                                                                                                                                                   | Why                                                                                                                                                                       |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | **Single plugin at the repository root.** `src/core` (engine, checks, scoring), `src/github` (API client and collector), `src/local` (git and file evidence), `src/report` (Markdown, JSON, prompts) and `src/plugin` (worker and panel). `core`, `github`, `local` and `report` never import Orca; lint enforces it. Packages split out when a CLI or Action exists. | Orca installs one folder with no build. A monorepo would need a bundler and committed build output, with no consumer to justify it yet.                                      |
-| D2  | **HTML panel, TSX, vendored Preact** (ESM, about 10 KB, MIT) as relative files, plus our own small design system on `--orca-*` tokens.                                                                                                                                                                                                                         | The visual bar (Apple and Vercel quality) needs custom layout, an SVG score ring and charts, which the components UI cannot draw.                                         |
-| D3  | **Zero runtime dependencies.** `fetch`, `node:child_process` and `node:fs` only. Dev dependencies (TypeScript, test runner, linter) are fine.                                                                                                                                                                                                                       | Appendix A.3.                                                                                                                                                             |
-| D4  | **Authentication order:** a PAT the user saved in `secrets:own`, then `gh auth token`, then unauthenticated (public repositories only, 60 requests an hour). Auth is only ever read; the plugin never asks for write scopes.                                                                                                                                 | No mandatory account; reuses the gh login most maintainers already have.                                                                                                  |
-| D5  | **Direct agent delegation moves into the MVP** (`agent.launch`; optionally a new worktree with `workspace.create`), with copy-prompt as the fallback.                                                                                                                                                                                                        | The API exists (Appendix A.5), and delegation is the product's main difference from a static dashboard.                                                                   |
-| D6  | **OpenSSF Scorecard is not a runtime dependency in the MVP.** Its security checks overlap only partly, and it needs a Go binary or its hosted API. Our security checks cite the matching Scorecard check in their documentation links, and Phase 4 can import Scorecard results.                                                                                 | Zero dependencies (D3) and local-first.                                                                                                                                   |
-| D7  | **GitHub's community profile endpoint** (`GET /repos/{owner}/{repo}/community/profile`) is the source for community health files, including inherited organisation `.github` files. Local files from the worktree are used to tell committed content from uncommitted changes.                                                                                  | Reuse what GitHub already computes.                                                                                                                                       |
-| D8  | **PR workflow.** Every change goes through an issue and a pull request into `main`. Each PR is reviewed and merged with squash only when CI is green and every review finding is fixed or answered.                                                                                                                                                       | The repository will be made public and should show the process it recommends.                                                                                             |
