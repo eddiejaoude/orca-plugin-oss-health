@@ -1,10 +1,13 @@
 // Vendored runtime code (docs/mvp-spec.md §12). Panel frames can import only relative files, so
 // Preact's unminified ES module sources are copied into src/ui/vendor/preact from the pinned
 // devDependency, with two mechanical changes: the bare `preact` import becomes relative, and
-// extensionless relative imports get `.js` or `/index.js`. `pnpm run vendor:preact` writes them;
-// `pnpm run vendor:check` regenerates them in memory and fails on any difference.
+// extensionless relative imports get `.js` or `/index.js`. Every import form is found by parsing
+// (scripts/imports.ts), so a side-effect or dynamic import is rewritten too, and one that can't be
+// is an error. `pnpm run vendor:preact` writes them; `pnpm run vendor:check` regenerates them in
+// memory and fails on any difference.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, posix, relative } from 'node:path'
+import { type ModuleReference, moduleReferences } from './imports.ts'
 
 export const preactDir = 'src/ui/vendor/preact'
 const from = 'node_modules/preact'
@@ -27,36 +30,40 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-/** Rewrites one module's imports so a browser can load it from the vendored folder. */
-function rewrite(path: string, code: string): string {
-  return code.replaceAll(
-    /(from\s*)(['"])([^'"]+)\2/g,
-    (_match, keyword: string, quote: string, spec: string) => {
-      let target = spec
-      if (spec === 'preact') {
-        target = posix.relative(posix.dirname(path), 'src/index.js')
-        if (!target.startsWith('.')) target = `./${target}`
-      } else if (spec.startsWith('.') && !spec.endsWith('.js')) {
-        const base = join(from, dirname(path), spec)
-        if (existsSync(`${base}.js`)) target = `${spec}.js`
-        else if (existsSync(join(base, 'index.js'))) target = `${spec}/index.js`
-        else throw new Error(`${path}: cannot resolve ${spec}`)
-      } else if (!spec.startsWith('.')) {
-        throw new Error(`${path}: unexpected bare import ${spec}`)
-      }
-      return `${keyword}${quote}${target}${quote}`
-    },
-  )
+/** Where one import of a vendored module must point so a browser can load it from the vendored folder. */
+function vendoredSpecifier(path: string, spec: string): string {
+  if (spec === 'preact') {
+    const target = posix.relative(posix.dirname(path), 'src/index.js')
+    return target.startsWith('.') ? target : `./${target}`
+  }
+  if (!spec.startsWith('.')) throw new Error(`${path}: unexpected bare import ${spec}`)
+  if (spec.endsWith('.js')) return spec
+  const base = join(from, dirname(path), spec)
+  if (existsSync(`${base}.js`)) return `${spec}.js`
+  if (existsSync(join(base, 'index.js'))) return `${spec}/index.js`
+  throw new Error(`${path}: cannot resolve ${spec}`)
+}
+
+/** Rewrites every import of one module, from the last, so earlier offsets stay valid. */
+function rewrite(path: string, code: string, references: readonly ModuleReference[]): string {
+  let result = code
+  for (const { specifier, start, end } of references.toSorted((a, b) => b.start - a.start)) {
+    if (specifier === null) throw new Error(`${path}: an import with a computed specifier can't be vendored`)
+    result = `${result.slice(0, start)}${vendoredSpecifier(path, specifier)}${result.slice(end)}`
+  }
+  return result
 }
 
 /** The vendored files, by path relative to `preactDir`. */
 export function preactFiles(): Map<string, string> {
   const { version } = JSON.parse(readFileSync(`${from}/package.json`, 'utf8')) as { version: string }
-  const files = new Map<string, string>()
+  const sources = new Map<string, string>()
   for (const dir of sourceDirs) {
-    for (const path of sourceFiles(dir))
-      files.set(path, rewrite(path, readFileSync(join(from, path), 'utf8')))
+    for (const path of sourceFiles(dir)) sources.set(path, readFileSync(join(from, path), 'utf8'))
   }
+  const references = moduleReferences(sources)
+  const files = new Map<string, string>()
+  for (const [path, code] of sources) files.set(path, rewrite(path, code, references.get(path) ?? []))
   // Type shims so UI code imports the vendored entry points with the devDependency's types.
   files.set('src/index.d.ts', "export * from 'preact'\n")
   files.set('hooks/src/index.d.ts', "export * from 'preact/hooks'\n")
