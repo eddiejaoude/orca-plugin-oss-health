@@ -20,8 +20,10 @@ shipped.**
 | `src/plugin` | Orca worker (Node) | all engine layers, `node:`, `orca/*` types                     |
 | `src/ui`     | Orca panel frame   | `src/core`, `src/report`, `src/plugin/protocol.ts`, `./vendor` |
 
-`pnpm run boundaries` enforces this. Never import a bare package at runtime: only relative files, `node:`
-built-ins and `import type` from `orca/*`.
+`pnpm run boundaries` enforces this, parsing every script under `src` (`.ts`, `.tsx`, `.js`, `.jsx`,
+`.mjs`, `.cjs`) except the vendored Preact. Never import a bare package at runtime: only relative files,
+`node:` built-ins and `import type` from `orca/*` (`import { type X }` still loads the module). Every file
+under `src` lives in one of these folders, and test files are `*.test.ts`, the only ones `node --test` runs.
 
 ## Code rules
 
@@ -39,8 +41,10 @@ built-ins and `import type` from `orca/*`.
 
 ## Security rules
 
-- Repository content (README text, issue titles, file names, labels) is untrusted. It never goes into an
-  agent prompt except inside the fenced evidence block built by `src/report/prompt.ts`.
+- Repository and GitHub API text (README text, issue titles, descriptions, file names, labels) is untrusted
+  and never goes into an agent prompt. A prompt is the check's static template plus three validated values:
+  the repository, the branch and the check's constant `agentPaths`, never a file name found in the
+  repository (docs/mvp-spec.md §8). `src/report/prompt.ts` builds every prompt.
 - Never log, store or export a GitHub token. Tokens live only in Orca's `secrets` store or come from
   `gh auth token` at call time.
 - The plugin never writes to the audited repository or to GitHub. Agents it launches do that, after the user
@@ -49,7 +53,8 @@ built-ins and `import type` from `orca/*`.
 
 ## Workflow
 
-- Every change has an issue and a pull request into `main` whose body says `Closes #<n>`.
+- Every change has an issue and a pull request into `main` whose body says `Closes #<n>`. A trivial fix (a
+  typo, a dependency bump) may skip the issue (docs/mvp-spec.md §11); its branch then has no issue number.
 - Branches: `<type>/<issue>-<slug>` (`feat/12-scoring`). Commits: Conventional Commits with a scope
   (`feat(core): …`); the body explains why.
 - Run `pnpm run check` before pushing; the pre-push hook runs it too. Never skip it, disable a lint rule,

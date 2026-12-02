@@ -37,15 +37,17 @@ flowchart LR
 | `src/plugin` | Orca worker: lifecycle, audit jobs, storage, settings, secrets, agent launch | Orca worker | engine layers, `node:`, `orca/*` types             |
 | `src/ui`     | The panel                                                                    | Orca frame  | `src/core`, `src/report`, `src/plugin/protocol.ts` |
 
-`pnpm run boundaries` enforces the table. Runtime code imports only relative files and `node:` built-ins,
-because Orca installs the folder without `node_modules`.
+`pnpm run boundaries` enforces the table. Runtime code imports only relative files, `node:` built-ins and
+`import type` from `orca/*`, because Orca installs the folder without `node_modules`.
 
 ## An audit, step by step
 
 1. The worker resolves the focused workspace (`workspace.readContext`, then `workspace.list`) and its
    remote, and decides the audit target: the detected `owner/name`, the user's override, or the fork's
    parent.
-2. `src/local` lists the worktree (`git ls-files`, `git status`) and reads the documentation files.
+2. `src/local` lists the worktree (`git ls-files`, `git status`) and reads the documentation files. For a
+   remote workspace, or when the user audits a fork's parent, the files come from the default branch's tree
+   on GitHub instead (`RepoSnapshot.fileSource`).
 3. `src/github` checks `/rate_limit`, then makes 4–7 requests, using the cache when the budget is short.
 4. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
    reason it is missing.
@@ -55,17 +57,21 @@ because Orca installs the folder without `node_modules`.
    its `rulesetVersion`.
 7. The worker stores the report and posts `state.changed` to the panel.
 
+While the audit runs, `audit.progress` carries the results so far: the local checks first, before any network
+request, then the GitHub checks as their evidence arrives.
+
 ## Storage
 
-Keys and eviction are specified in [the MVP specification](mvp-spec.md) §2.7. In short:
+The keys, from [the MVP specification](mvp-spec.md) §2.7, which also sets the size limits and eviction. Raw
+API responses are never stored; storage is an unencrypted file.
 
-| Key                           | Value                                                                       | Per                               |
-| ----------------------------- | --------------------------------------------------------------------------- | --------------------------------- |
-| `audit:<workspace key>`       | `{ latest, previous }` reports                                              | workspace (hash of host and path) |
-| `target:<workspace key>`      | the `owner/name` override                                                   | workspace                         |
-| `prefs:<owner>/<repo>`        | exceptions and the fork choice                                              | repository                        |
-| `gh:<owner>/<repo>:<request>` | one narrowed GitHub fact with its ETag and fetch time; never a raw response | repository                        |
-| `auth`                        | whether the user opted in to the GitHub CLI login                           | global                            |
+| Key | Value | Per |
+| --- | --- | --- |
+| `audit:<workspace key>` | `{ repo, latest, previous }`: the audited `owner/name` (or null), the reports, and the workspace path for display. When the audited repository changes (fork choice, override), `previous` is dropped, so audits of different repositories are never compared | workspace |
+| `target:<workspace key>` | the `owner/name` override | workspace |
+| `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
+| `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
+| `auth` | `{ ghCli: boolean }` | global |
 
 The GitHub token is kept only in Orca's encrypted `secrets`, under `githubToken`.
 

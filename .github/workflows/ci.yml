@@ -23,9 +23,5 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
-      - run: pnpm run lint
-      - run: pnpm run boundaries
-      - run: pnpm run vendor:check
-      - run: pnpm run manifest:check
-      - run: pnpm run test
+      # The same gate as the pre-push hook: one list of checks, in package.json.
+      - run: pnpm run check

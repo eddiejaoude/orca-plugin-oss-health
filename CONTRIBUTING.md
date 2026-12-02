@@ -40,17 +40,20 @@ orca plugin shot local.oss-health --theme dark
 
 ## Checks
 
-| Command                  | What it does                                              |
-| ------------------------ | --------------------------------------------------------- |
-| `pnpm run check`         | Everything CI runs: typecheck, lint, boundaries and tests |
-| `pnpm run test`          | Unit tests (`node --test`)                                |
-| `pnpm run format`        | Format and fix lint issues with Biome                     |
-| `pnpm run boundaries`    | Checks that the engine never imports Orca code            |
-| `pnpm run orca:validate` | Validates the manifest the way Orca loads it (needs Orca) |
+| Command                   | What it does                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm run check`          | Everything CI runs: typecheck, lint, boundaries, vendor and manifest checks, tests      |
+| `pnpm run test`           | Unit tests (`node --test`)                                                              |
+| `pnpm run format`         | Format and fix lint issues with Biome                                                   |
+| `pnpm run boundaries`     | Checks the layer rules in AGENTS.md: no Orca in the engine, no packages at runtime      |
+| `pnpm run vendor:check`   | Checks `src/ui/vendor` matches the pinned Preact (`pnpm run vendor:preact` rewrites it) |
+| `pnpm run manifest:check` | Validates `orca-plugin.json` against Orca's schema in `types/orca`                      |
+| `pnpm run orca:validate`  | Validates the manifest the way Orca loads it (needs Orca)                               |
 
 ## Making a change
 
-1. Find or open an issue first, so we can agree on the approach before you write code.
+1. Find or open an issue first, so we can agree on the approach before you write code. A trivial fix, such as
+   a typo or a dependency bump, can skip the issue.
 2. Create a branch: `feat/<issue>-short-name`, `fix/<issue>-short-name` or `docs/<issue>-short-name`.
 3. Commit with [Conventional Commits](https://www.conventionalcommits.org) (`feat(checks): add CHANGELOG check`).
 4. Open a pull request that says `Closes #<issue>` and fill in the template.

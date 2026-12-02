@@ -20,7 +20,8 @@ resolved. Once a fix ships, we credit you in the advisory unless you prefer not 
 The plugin runs with your user account's access as an Orca `trusted-worker`. These are in scope:
 
 - Leaking a GitHub token: into logs, reports, storage outside Orca's encrypted secrets, or agent prompts.
-- Repository content (README text, issue titles, file names) that changes an agent prompt's instructions or
-  escapes its quoted evidence block.
+- Repository or GitHub API text (README text, issue titles, descriptions, file names) reaching an agent
+  prompt. A prompt holds only the check's fixed template, the validated repository and branch names, and the
+  check's own constant paths.
 - The plugin writing to a repository, or to GitHub, without the user's explicit action.
 - Data sent anywhere other than `api.github.com`.
