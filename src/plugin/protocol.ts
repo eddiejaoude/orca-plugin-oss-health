@@ -1,15 +1,18 @@
 // The contract between the panel (src/ui) and the worker (src/plugin/worker.ts). Both sides
 // type-check against these declarations; Orca carries the JSON between them. Requests answer
 // quickly; an audit runs as a worker job and reports through `audit.progress` and `state.changed`.
-import type { AuditReport, AuthMode, CheckException, RepoRef } from '../core/types.ts'
+import type { AuditReport, AuthMode, CheckException, CheckResult, RepoRef } from '../core/types.ts'
 
 export interface WorkspaceInfo {
-  /** Storage key for this workspace: FNV-1a 64 of `hostId` and `path` (docs/mvp-spec.md §2.5). */
+  /**
+   * Identifies the workspace in storage and in requests: FNV-1a 64 of `hostId` and `path`
+   * (docs/mvp-spec.md §2.5). Orca withholds path-embedding workspace ids from frames, so the panel
+   * only ever compares keys.
+   */
   key: string
-  workspaceId: string
   name: string
   branch: string | null
-  /** Absolute path on the host that runs it. */
+  /** Absolute path on the host that runs it, for display. */
   path: string
   /** `ssh:` and `runtime:` hosts: files are not on this machine (docs/mvp-spec.md §2.5). */
   remote: boolean
@@ -17,8 +20,6 @@ export interface WorkspaceInfo {
 
 export interface AuthStatus {
   mode: AuthMode
-  /** GitHub login the credential belongs to, when known. */
-  login: string | null
   /** The user turned on "Use my GitHub CLI login". */
   ghCliEnabled: boolean
   /** A token is saved in Orca's secrets. */
@@ -29,12 +30,25 @@ export interface AuthStatus {
   problem: string | null
 }
 
+/** The workspace's Git remote, as the worker classified it (docs/mvp-spec.md §6). */
+export interface RemoteInfo {
+  /**
+   * - `github`: github.com.
+   * - `enterprise`: GitHub Enterprise or a `ghe.com` host: "GitHub Enterprise isn't supported yet",
+   *   and no token is ever sent there.
+   * - `other`: any other host, such as `gitlab.com` or an SSH host alias: "This repository isn't on GitHub".
+   * - `none`: no remote, or one whose URL can't be parsed: shown as `other` is.
+   */
+  kind: 'github' | 'enterprise' | 'other' | 'none'
+  /** The remote's host name; null for `none`. */
+  host: string | null
+}
+
 /** What the panel audits: the repository behind the workspace's remote, or the user's override. */
 export interface AuditTarget {
   /** Null when the remote is not on github.com and there is no override. */
   repo: RepoRef | null
-  /** Remote host when it is not github.com (e.g. `gitlab.com`), else null. */
-  otherHost: string | null
+  remote: RemoteInfo
   /** `owner/name` the user typed in place of the detected one. */
   override: string | null
   /** Set when the repository is a fork: its parent and the user's choice, if made. */
@@ -52,11 +66,18 @@ export interface PreviousAudit {
 }
 
 export interface AuditProgress {
-  workspaceId: string
+  workspaceKey: string
   /** Short user-facing label, e.g. "Reading the working tree". */
   step: string
   done: number
   total: number
+  /**
+   * The checks evaluated so far, in catalogue order (docs/mvp-spec.md §6): the local checks
+   * first, before any network request, then the GitHub checks as their evidence arrives. A check
+   * missing from the list is still pending. The finished audit arrives as `state.changed` with
+   * the new `report`.
+   */
+  results: CheckResult[]
 }
 
 export type PanelState =
@@ -68,7 +89,7 @@ export type PanelState =
       kind: 'repo'
       workspace: WorkspaceInfo
       target: AuditTarget
-      /** Latest audit of this workspace, null before the first. */
+      /** Latest audit of this workspace's current target, null before the first. */
       report: AuditReport | null
       previous: PreviousAudit | null
       exceptions: CheckException[]
@@ -81,42 +102,95 @@ export type PanelState =
       auth: AuthStatus
     }
 
-export interface PromptPreview {
-  checkId: string
-  prompt: string
-  /** Characters, at most 4,096. */
-  length: number
-  /** Agent id from the `agent` setting. */
-  agent: string
-  workspaceName: string
+/** The hand-off sheet's content for one `file` recommendation (docs/mvp-spec.md §8). */
+export type PromptPreview =
+  | {
+      kind: 'ready'
+      /** Names this exact prompt, agent and workspace; `agent.start` launches only a previewed prompt. */
+      previewId: string
+      checkId: string
+      prompt: string
+      /** Characters, at most 4,096. */
+      length: number
+      /** Agent id from the `agent` setting. */
+      agent: string
+      workspaceName: string
+      /**
+       * Set when **Start agent** is disabled, with the reason the sheet shows: the audit is of a
+       * fork's parent, or an agent from an earlier hand-off still works in this workspace. **Copy
+       * prompt** stays available.
+       */
+      startDisabledReason?: string
+    }
+  | {
+      /**
+       * No prompt was built: the repository fails its pattern, or the prompt would exceed 4,096
+       * characters. **Start agent** and **Copy prompt** are disabled with `reason`.
+       */
+      kind: 'refused'
+      checkId: string
+      reason: string
+    }
+
+/**
+ * Every request that acts on a workspace names the one the panel shows. When the focused
+ * workspace has changed since, the worker changes nothing and rejects the request with the host
+ * error code `conflict`; the panel then asks for state again.
+ */
+export interface WorkspaceRequest {
+  /** `WorkspaceInfo.key` of the workspace the panel shows. */
+  workspaceKey: string
 }
 
 declare module 'orca' {
   interface PluginRequests {
-    /** Current state for the focused workspace; never starts an audit. */
+    /**
+     * Current state for the focused workspace. With `autoAudit` on, the worker applies the
+     * triggers in docs/mvp-spec.md §6 here, so this may start an audit (the answer then has
+     * `running: true`):
+     * - the request comes from a panel that just opened (a `panel.id` the worker hasn't answered
+     *   yet), and the stored audit is missing or older than 10 minutes;
+     * - the focused workspace's key differs from the one the worker last answered for.
+     */
     'state.get': { input: Record<string, never>; output: PanelState }
-    /** Starts an audit of the focused workspace; `started` is false when one is already running. */
-    'audit.run': { input: Record<string, never>; output: { started: boolean } }
-    /** Excludes a check for this repository; refused for critical checks. */
+    /**
+     * The **Re-audit** the user pressed: always audits, whatever `autoAudit` says, and ignores the
+     * 10-minute reuse when the budget allows (docs/mvp-spec.md §3). `started` is false when an
+     * audit is already running.
+     */
+    'audit.run': { input: WorkspaceRequest; output: { started: boolean } }
+    /** Excludes a check for this repository; rejected with `invalid_params` for critical checks. */
     'exception.set': {
-      input: { checkId: string; kind: CheckException['kind']; note: string }
+      input: WorkspaceRequest & { checkId: string; kind: CheckException['kind']; note: string }
       output: PanelState
     }
-    'exception.clear': { input: { checkId: string }; output: PanelState }
-    /** `owner/name` to audit instead of the detected repository; null clears it. */
-    'target.override': { input: { fullName: string | null }; output: PanelState }
-    'target.fork': { input: { choice: 'fork' | 'parent' }; output: PanelState }
+    'exception.clear': { input: WorkspaceRequest & { checkId: string }; output: PanelState }
+    /**
+     * `owner/name` to audit instead of the detected repository; null clears it. Rejected with
+     * `invalid_params` when it fails the patterns in docs/mvp-spec.md §8. With `autoAudit` on, a
+     * changed target starts an audit, as does `target.fork`.
+     */
+    'target.override': { input: WorkspaceRequest & { fullName: string | null }; output: PanelState }
+    'target.fork': { input: WorkspaceRequest & { choice: 'fork' | 'parent' }; output: PanelState }
     /** Builds the agent prompt for one `file` recommendation of the current report. */
-    'prompt.preview': { input: { checkId: string }; output: PromptPreview }
-    /** Launches the agent with the previewed prompt in the focused workspace. */
-    'agent.start': { input: { checkId: string }; output: { terminalId: string } }
-    'report.markdown': { input: Record<string, never>; output: { markdown: string; suggestedName: string } }
+    'prompt.preview': { input: WorkspaceRequest & { checkId: string }; output: PromptPreview }
+    /**
+     * Launches exactly the previewed prompt with the previewed agent. Rejected with `conflict`
+     * when the focus moved or `previewId` is unknown (a newer preview replaced it, or the worker
+     * restarted), and with the launch's own error when `agent.launch` rejects: the sheet shows its
+     * message and keeps **Copy prompt**.
+     */
+    'agent.start': { input: WorkspaceRequest & { previewId: string }; output: { terminalId: string } }
+    'report.markdown': { input: WorkspaceRequest; output: { markdown: string; suggestedName: string } }
     'auth.saveToken': { input: { token: string }; output: AuthStatus }
     'auth.clearToken': { input: Record<string, never>; output: AuthStatus }
     'auth.useGhCli': { input: { enabled: boolean }; output: AuthStatus }
   }
   interface PluginPanelEvents {
-    /** The focused workspace changed, or an audit started, progressed or finished. */
+    /**
+     * The state changed outside a request's answer: an audit started, finished or failed. The
+     * worker hears no Orca events; the panel subscribes to `workspace.changed` and asks for state.
+     */
     'state.changed': PanelState
     'audit.progress': AuditProgress
   }
