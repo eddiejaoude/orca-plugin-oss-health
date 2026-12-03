@@ -35,6 +35,7 @@ asks you to approve the plugin's access. Open the **Open Source Health** panel i
 To see the panel without switching windows:
 
 ```sh
+orca plugin open local.oss-health --panel health
 orca plugin shot local.oss-health --theme dark
 ```
 
@@ -49,6 +50,7 @@ orca plugin shot local.oss-health --theme dark
 | `pnpm run vendor:check`   | Checks `src/ui/vendor` matches the pinned Preact (`pnpm run vendor:preact` rewrites it) |
 | `pnpm run manifest:check` | Validates `orca-plugin.json` against Orca's schema in `types/orca`                      |
 | `pnpm run orca:validate`  | Validates the manifest the way Orca loads it (needs Orca)                               |
+| `pnpm run orca:test`      | Exercises the worker in Orca's host harness (needs Orca)                                 |
 
 ## Making a change
 

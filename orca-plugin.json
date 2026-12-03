@@ -11,6 +11,23 @@
   },
   "repository": "https://github.com/eddiejaoude/orca-plugin-oss-health",
   "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Open Source Health dashboard in light and dark mode"
+  },
+  "screenshots": [
+    {
+      "path": "assets/dark.png",
+      "alt": "Dark panel showing Toolkit's health score, category breakdown and next steps",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/light.png",
+      "alt": "Light panel showing Toolkit's health score, category breakdown and next steps",
+      "theme": "light"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.260"
   },
