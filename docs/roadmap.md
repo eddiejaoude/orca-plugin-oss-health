@@ -6,10 +6,12 @@ or telemetry. The [project brief](project-brief.md) has the reasoning behind eac
 
 ## Now: the MVP (v0.1.0 preview)
 
-- 24 deterministic checks over local files and public GitHub evidence, with a score, coverage and levels.
+- 23 deterministic checks over local files and public GitHub evidence, with a score, coverage and levels.
 - Prioritised next steps, quick wins and per-repository exclusions.
 - Markdown export, and implementation prompts you review before starting an Orca coding agent.
 - Private repositories with an explicit token or GitHub CLI opt-in.
+- Since v0.1.0, on `main` for the next release: the
+  [SUPPORT file check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/27).
 
 ## Next: more checks and deeper Orca integration
 
