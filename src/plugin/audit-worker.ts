@@ -3,7 +3,6 @@ import type { HostErrorCode, OrcaWorkerApi } from 'orca/worker'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { redactSecrets } from '../core/redaction.ts'
-import { rescore } from '../core/ruleset.ts'
 import { type EvaluatedCheck, runChecks } from '../core/runner.ts'
 import { prioritise, scoreResults } from '../core/scoring.ts'
 import type {
@@ -22,16 +21,24 @@ import { parseRepoRef } from '../local/remotes.ts'
 import { collectWorktree } from '../local/worktree.ts'
 import { reportFilename, toMarkdown } from '../report/markdown.ts'
 import { buildPrompt, PromptError } from '../report/prompt.ts'
+import { auditHistory, previousAudit } from './history.ts'
 import type {
   AuditProgress,
   AuditTarget,
   AuthStatus,
   PanelState,
-  PreviousAudit,
   PromptPreview,
   WorkspaceRequest,
 } from './protocol.ts'
-import { AuditStore, type Preferences, type StoredAudit } from './storage.ts'
+import {
+  AuditStore,
+  appendHistory,
+  type LegacyStoredAudit,
+  migrateAudit,
+  type Preferences,
+  type StoredAudit,
+  summarise,
+} from './storage.ts'
 import { preferenceKey, resolveWorkspace, sameRepo, selectTarget, type Workspace } from './workspace.ts'
 
 const recentMs = 10 * 60 * 1000
@@ -102,22 +109,9 @@ function reportId(record: StoredAudit): string {
   return (
     record.reportId ??
     createHash('sha256')
-      .update(JSON.stringify([record.latest, record.previous]))
+      .update(JSON.stringify([record.latest, record.history]))
       .digest('hex')
   )
-}
-
-function previousAudit(latest: AuditReport, previous: AuditReport | null): PreviousAudit | null {
-  if (!previous) return null
-  const rulesChanged = latest.rulesetVersion !== previous.rulesetVersion
-  return {
-    generatedAt: previous.generatedAt,
-    score: previous.score.value,
-    rulesChanged,
-    comparableScore: rulesChanged
-      ? rescore(previous.results, checks, { empty: previous.repository.empty })
-      : null,
-  }
 }
 
 function applyExceptions(report: AuditReport, exceptions: CheckException[]): AuditReport {
@@ -226,7 +220,8 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   }
 
   async function stored(key: string): Promise<StoredAudit | null> {
-    return memory.get(key) ?? storage.read<StoredAudit>(`audit:${key}`)
+    const record = memory.get(key) ?? (await storage.read<StoredAudit | LegacyStoredAudit>(`audit:${key}`))
+    return record && migrateAudit(record)
   }
 
   async function saveAudit(key: string, record: StoredAudit): Promise<void> {
@@ -253,7 +248,8 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       target,
       report,
       reportId: report && record ? reportId(record) : null,
-      previous: report ? previousAudit(report, record?.previous ?? null) : null,
+      previous: report ? previousAudit(report, record?.history.at(-1), checks) : null,
+      history: report && record ? auditHistory(report, record.history, checks) : null,
       exceptions: sel.prefs.exceptions,
       running: Boolean(progress),
       progress,
@@ -375,7 +371,10 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       const current = await stored(key)
       const exceptions = (await prefs(preferenceKey(target.repo, key))).exceptions
       const latest = buildReport(checks, snapshot, { now: collectedAt, exceptions })
-      const previous = current?.latest && sameRepo(current.latest.repo, target.repo) ? current.latest : null
+      const history =
+        current?.latest && sameRepo(current.latest.repo, target.repo)
+          ? appendHistory(current.history, summarise(current.latest))
+          : []
       if (jobs.get(key) !== job) return
       update(
         job,
@@ -386,7 +385,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       await saveAudit(key, {
         reportId: randomUUID(),
         latest,
-        previous,
+        history,
         savedAt: new Date(now()).toISOString(),
         ...(current?.handoff ? { handoff: current.handoff } : {}),
       })
@@ -570,7 +569,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     return {
       markdown: toMarkdown(record.latest, {
         workspaceName: name,
-        previous: previousAudit(record.latest, record.previous),
+        previous: previousAudit(record.latest, record.history.at(-1), checks),
       }),
       suggestedName: reportFilename(record.latest, name),
     }

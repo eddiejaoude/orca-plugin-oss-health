@@ -2,7 +2,7 @@ import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { available, emptyRepo, emptySnapshot, unavailable } from '../core/fixtures.ts'
 import type { AuditReport, RepoSnapshot, UnavailableReason } from '../core/types.ts'
-import type { PanelState } from '../plugin/protocol.ts'
+import type { AuditHistory, PanelState } from '../plugin/protocol.ts'
 
 const now = new Date('2026-06-01T12:00:00Z')
 const repo = { owner: 'northstar', name: 'Toolkit', fullName: 'northstar/Toolkit' }
@@ -27,6 +27,36 @@ const fixture = emptySnapshot({
 })
 const snapshot = { ...fixture, repo }
 const report = buildReport(checks, snapshot, { now })
+const audits = [
+  '2026-04-20T09:00:00Z',
+  '2026-05-04T09:00:00Z',
+  '2026-05-18T09:00:00Z',
+  '2026-05-30T12:00:00Z',
+]
+const earlier = [41, 48, 55, 62]
+const history: AuditHistory = {
+  points: [
+    ...audits.map((generatedAt, index) => ({ generatedAt, score: earlier[index] ?? null, rescored: false })),
+    { generatedAt: report.generatedAt, score: report.score.value, rescored: false },
+  ],
+  categories: report.categories
+    .filter(({ scored }) => scored)
+    .map(({ id, title, score }, index) => {
+      const latest = score === null ? null : Math.round(score)
+      const scores = [...audits, report.generatedAt].map((_, step) =>
+        latest === null ? null : Math.max(0, latest - (4 - step) * (3 + index * 2)),
+      )
+      return { id, title, scores, change: latest === null ? null : 3 + index * 2 }
+    }),
+  completed: report.results
+    .filter(({ status, impact }) => status === 'pass' && impact !== 'critical')
+    .slice(0, 3)
+    .map(({ id }, index) => ({
+      checkId: id,
+      title: checks.find((check) => check.id === id)?.recommendation.title ?? id,
+      completedAt: [report.generatedAt, audits[3], audits[2]][index] ?? report.generatedAt,
+    })),
+}
 const publicState = {
   kind: 'repo',
   workspace: { key: 'northstar', name: 'Toolkit', path: '/demo/toolkit', branch: 'main', remote: false },
@@ -34,6 +64,7 @@ const publicState = {
   report,
   reportId: 'toolkit-fixture',
   previous: { generatedAt: '2026-05-30T12:00:00Z', score: 62, comparableScore: null, rulesChanged: false },
+  history,
   exceptions: [],
   running: false,
   progress: null,
@@ -61,6 +92,17 @@ function unavailableReport(reason: UnavailableReason, message: string): AuditRep
 
 export const examples: { label: string; state: PanelState }[] = [
   { label: 'Public repository', state: publicState },
+  {
+    label: 'Scoring rules changed',
+    state: {
+      ...publicState,
+      previous: { generatedAt: '2026-05-30T12:00:00Z', score: 58, comparableScore: 62, rulesChanged: true },
+      history: {
+        ...history,
+        points: history.points.map((point, index) => ({ ...point, rescored: index < 4 })),
+      },
+    },
+  },
   {
     label: 'Partial audit',
     state: {

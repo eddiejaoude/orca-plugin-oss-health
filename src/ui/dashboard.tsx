@@ -9,6 +9,7 @@ import type {
 } from '../core/types.ts'
 import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
+import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { useState } from './vendor/preact/hooks/src/index.js'
 import type { ComponentChildren } from './vendor/preact/src/index.js'
@@ -885,6 +886,7 @@ export function Dashboard({
               <>
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
+                {state.history ? <History history={state.history} /> : null}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">
