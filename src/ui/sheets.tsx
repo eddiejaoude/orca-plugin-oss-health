@@ -1,0 +1,348 @@
+import type { CheckException } from '../core/types.ts'
+import type { AuthStatus, PromptPreview } from '../plugin/protocol.ts'
+import { Icon } from './icons.tsx'
+import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
+import type { ComponentChildren } from './vendor/preact/src/index.js'
+
+export function Sheet({
+  title,
+  detail,
+  close,
+  children,
+}: {
+  title: string
+  detail?: string
+  close: () => void
+  children: ComponentChildren
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      class="sheet"
+      aria-labelledby="sheet-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+    >
+      <header>
+        <div>
+          <div class="eyebrow">Open Source Health</div>
+          <h2 id="sheet-title">{title}</h2>
+        </div>
+        <button class="button icon-button" type="button" aria-label="Close" onClick={close}>
+          <Icon name="close" />
+        </button>
+      </header>
+      {detail ? <p class="sheet-detail">{detail}</p> : null}
+      {children}
+    </dialog>
+  )
+}
+
+interface SettingsProps {
+  auth: AuthStatus | null
+  override: string | null
+  problem: string
+  close: () => void
+  setTarget: (value: string | null) => void
+  save: (token: string) => Promise<boolean>
+  clear: () => Promise<boolean>
+  cli: (enabled: boolean) => Promise<boolean>
+}
+
+export function Settings({ auth, override, close, setTarget, save, clear, cli, problem }: SettingsProps) {
+  const [token, setToken] = useState('')
+  const [target, setRepo] = useState(override ?? '')
+  const [busy, setBusy] = useState(false)
+  async function change(callback: () => Promise<boolean>) {
+    setBusy(true)
+    try {
+      if (await callback()) setToken('')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet
+      title="Settings"
+      detail="Your repository data stays in Orca. GitHub access is read-only."
+      close={close}
+    >
+      {problem ? (
+        <p class="inline-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <section class="sheet-section">
+        <h3>GitHub connection</h3>
+        {auth?.problem ? <p class="inline-error">{auth.problem}</p> : null}
+        {auth?.tokenSaved ? (
+          <div class="action-row">
+            <span class="chip positive">
+              <Icon name="check" size={13} />
+              Token saved
+            </span>
+            <button class="button" type="button" disabled={busy} onClick={() => void change(clear)}>
+              Disconnect token
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void change(() => save(token.trim()))
+            }}
+          >
+            <label for="github-token">Personal access token</label>
+            <input
+              id="github-token"
+              type="password"
+              autocomplete="off"
+              value={token}
+              placeholder="github_pat_…"
+              onInput={(event) => setToken(event.currentTarget.value)}
+              disabled={!auth?.canSaveToken || busy}
+            />
+            <p class="hint">
+              Use a fine-grained token with read-only Metadata, Contents and Issues access for the
+              repositories you choose.
+            </p>
+            {!auth?.canSaveToken ? (
+              <p class="hint">
+                {auth ? 'Orca’s OS keyring is unavailable.' : 'Open a Git repository to connect.'}
+              </p>
+            ) : null}
+            <button
+              type="submit"
+              class="button primary"
+              disabled={!auth?.canSaveToken || !token.trim() || busy}
+            >
+              Save token
+            </button>
+          </form>
+        )}
+        <label class="checkbox-line">
+          <input
+            type="checkbox"
+            checked={auth?.ghCliEnabled ?? false}
+            disabled={busy || !auth}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked
+              void change(() => cli(checked))
+            }}
+          />
+          Use my GitHub CLI login
+        </label>
+        <p class="hint">
+          Your CLI token may have write access. Open Source Health only makes read-only requests and prefers a
+          saved token.
+        </p>
+      </section>
+      <section class="sheet-section">
+        <h3>Repository target</h3>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            setTarget(target.trim())
+          }}
+        >
+          <label for="override-repository">Use a GitHub repository instead of the detected target</label>
+          <input
+            id="override-repository"
+            value={target}
+            placeholder="owner/name"
+            onInput={(event) => setRepo(event.currentTarget.value)}
+            disabled={!auth}
+          />
+          <div class="action-row">
+            <button type="submit" class="button primary" disabled={!target.trim() || !auth}>
+              Save target
+            </button>
+            {override ? (
+              <button type="button" class="button" onClick={() => setTarget(null)}>
+                Use detected target
+              </button>
+            ) : null}
+          </div>
+        </form>
+      </section>
+      <section class="sheet-section">
+        <h3>Orca preferences</h3>
+        <p class="hint">
+          Change your coding agent and automatic audit preference in Orca Settings → Plugins → Open Source
+          Health.
+        </p>
+      </section>
+    </Sheet>
+  )
+}
+
+export function Exclusion({
+  close,
+  save,
+  problem,
+}: {
+  close: () => void
+  save: (kind: CheckException['kind'], note: string) => void
+  problem: string
+}) {
+  const [kind, setKind] = useState<CheckException['kind']>('not_applicable')
+  const [note, setNote] = useState('')
+  return (
+    <Sheet
+      title="Exclude a check"
+      detail="The check stays visible but no longer affects the score for this repository."
+      close={close}
+    >
+      {problem ? (
+        <p class="inline-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <form
+        class="sheet-section"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save(kind, note.trim())
+        }}
+      >
+        <label for="exclude-reason">Reason</label>
+        <select
+          id="exclude-reason"
+          value={kind}
+          onChange={(event) => setKind(event.currentTarget.value as CheckException['kind'])}
+        >
+          <option value="not_applicable">Does not apply to this project</option>
+          <option value="wont_fix">We have decided not to do this</option>
+        </select>
+        <label for="exclude-note">Note</label>
+        <textarea
+          id="exclude-note"
+          rows={3}
+          value={note}
+          maxLength={300}
+          placeholder="Explain the decision for future maintainers"
+          onInput={(event) => setNote(event.currentTarget.value)}
+        />
+        <div class="action-row">
+          <button type="button" class="button" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" class="button primary" disabled={!note.trim()}>
+            Exclude check
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  )
+}
+
+const agentNames: Record<string, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  copilot: 'GitHub Copilot',
+  cursor: 'Cursor',
+  devin: 'Devin',
+  opencode: 'OpenCode',
+  omp: 'omp',
+  pi: 'Pi',
+}
+
+export function Handoff({
+  preview,
+  remote,
+  close,
+  copy,
+  start,
+  error,
+  retry,
+}: {
+  preview: PromptPreview | null
+  remote: boolean
+  close: () => void
+  copy: (text: string) => boolean
+  start: (id: string) => Promise<boolean>
+  error?: string
+  retry: () => void
+}) {
+  const [starting, setStarting] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const ready = preview?.kind === 'ready' ? preview : null
+  return (
+    <Sheet
+      title="Review implementation prompt"
+      detail="Nothing starts until you choose Start agent. Review changes in your workspace before keeping them."
+      close={close}
+    >
+      {ready ? (
+        <>
+          <div class="preview-meta">
+            <span>{agentNames[ready.agent] ?? ready.agent}</span>
+            <span>{ready.workspaceName}</span>
+            <span>{ready.length.toLocaleString('en-GB')} characters</span>
+          </div>
+          <textarea class="prompt" readOnly aria-label="Implementation prompt" value={ready.prompt} />
+        </>
+      ) : preview?.kind === 'refused' ? (
+        <p class="inline-error">{preview.reason}</p>
+      ) : (
+        <div class="skeleton" aria-busy="true">
+          <span class="sr-only">Preparing prompt</span>
+        </div>
+      )}
+      {ready?.startDisabledReason ? (
+        <p class="hint">{ready.startDisabledReason}</p>
+      ) : remote && ready ? (
+        <p class="hint">Changes appear in the next audit after they reach the default branch.</p>
+      ) : null}
+      {error ? (
+        <p class="inline-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div class="action-row">
+        <button
+          class="button"
+          type="button"
+          disabled={!ready}
+          onClick={() => {
+            if (ready) setCopied(copy(ready.prompt))
+          }}
+        >
+          <Icon name={copied ? 'check' : 'copy'} size={14} />
+          {copied ? 'Copied' : 'Copy prompt'}
+        </button>
+        {error ? (
+          <button class="button" type="button" onClick={retry}>
+            Preview again
+          </button>
+        ) : (
+          <button
+            class="button primary"
+            type="button"
+            disabled={!ready || Boolean(ready.startDisabledReason) || starting}
+            onClick={async () => {
+              if (ready) {
+                setStarting(true)
+                try {
+                  await start(ready.previewId)
+                } finally {
+                  setStarting(false)
+                }
+              }
+            }}
+          >
+            Start agent <Icon name="arrow" size={13} />
+          </button>
+        )}
+      </div>
+    </Sheet>
+  )
+}

@@ -1,0 +1,10 @@
+.gallery-example + .gallery-example {
+  border-top: 1px solid var(--edge);
+}
+
+.gallery-label {
+  padding: 8px 16px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 11px;
+}

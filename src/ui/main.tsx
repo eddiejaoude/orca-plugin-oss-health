@@ -1,10 +1,288 @@
+import type {} from 'orca/frame'
+import { redactSecrets } from '../core/redaction.ts'
+import type { CheckException, PrioritisedRecommendation } from '../core/types.ts'
+import type { AuthStatus, PanelState, PromptPreview } from '../plugin/protocol.ts'
+import { Dashboard, type DashboardActions } from './dashboard.tsx'
+import { Exclusion, Handoff, Settings } from './sheets.tsx'
+import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
 import { render } from './vendor/preact/src/index.js'
 
+type Modal = { kind: 'settings' } | { kind: 'exclude'; id: string } | { kind: 'handoff'; id: string }
+
+function keyFor(state: PanelState | null): string | null {
+  return state && 'workspace' in state ? state.workspace.key : null
+}
+
+function problemText(error: unknown): string {
+  return error instanceof Error ? redactSecrets(error.message) : 'Please try again.'
+}
+
 function App() {
+  const [state, setState] = useState<PanelState | null>(null)
+  const [modal, setModal] = useState<Modal | null>(null)
+  const [preview, setPreview] = useState<PromptPreview | null>(null)
+  const [problem, setProblem] = useState('')
+  const [handoffError, setHandoffError] = useState('')
+  const [notice, setNotice] = useState('')
+  const live = useRef<PanelState | null>(null)
+  const sequence = useRef(0)
+  const previewSequence = useRef(0)
+  const terminal = useRef<string | null>(null)
+
+  function apply(next: PanelState) {
+    if (keyFor(live.current) !== keyFor(next)) {
+      setModal(null)
+      setPreview(null)
+      setHandoffError('')
+      previewSequence.current += 1
+    }
+    live.current = next
+    setState(next)
+  }
+
+  async function refresh() {
+    const turn = ++sequence.current
+    try {
+      const next = await orca.plugin.request('state.get', {})
+      if (turn === sequence.current) {
+        const current = live.current
+        // A very short local audit can post its result before the state.get answer paints.
+        if (
+          next.kind !== 'repo' ||
+          !next.running ||
+          current?.kind !== 'repo' ||
+          next.workspace.key !== current.workspace.key ||
+          !current.report ||
+          current.running ||
+          current.report.generatedAt === next.report?.generatedAt
+        )
+          apply(next)
+        setProblem('')
+      }
+    } catch (error) {
+      if (turn === sequence.current) setProblem(problemText(error))
+    }
+  }
+
+  useEffect(() => {
+    const subscriptions = [
+      orca.plugin.on('state.changed', (value) => {
+        if (keyFor(live.current) === keyFor(value) || live.current === null) apply(value)
+      }),
+      orca.plugin.on('audit.progress', (progress) => {
+        const current = live.current
+        if (current?.kind === 'repo' && current.workspace.key === progress.workspaceKey) {
+          apply({ ...current, progress, running: true })
+        }
+      }),
+      orca.on('workspace.changed', () => void refresh()),
+      orca.on('agent.status.changed', ({ terminalId, state }) => {
+        if (state === 'done' && terminalId && terminalId === terminal.current) {
+          terminal.current = null
+          setNotice('Agent finished. Review its changes, then Re-audit.')
+        }
+      }),
+    ]
+    void refresh()
+    return () => {
+      sequence.current += 1
+      for (const subscription of subscriptions) subscription.dispose()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!notice) return
+    const timeout = setTimeout(() => setNotice(''), 4500)
+    return () => clearTimeout(timeout)
+  }, [notice])
+
+  async function action(run: () => Promise<void>): Promise<boolean> {
+    setProblem('')
+    try {
+      await run()
+      return true
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'conflict') await refresh()
+      setProblem(problemText(error))
+      return false
+    }
+  }
+
+  function copy(text: string): boolean {
+    const input = document.createElement('textarea')
+    input.className = 'clipboard-buffer'
+    input.value = text
+    input.readOnly = true
+    const focused = document.activeElement
+    ;(document.querySelector('dialog[open]') ?? document.body).append(input)
+    input.select()
+    let copied = false
+    try {
+      copied = document.execCommand('copy')
+    } finally {
+      input.remove()
+      if (focused instanceof HTMLElement) focused.focus()
+    }
+    setNotice(copied ? 'Copied to clipboard' : 'Could not copy. Select the prompt text to copy it manually.')
+    return copied
+  }
+
+  async function openPreview(id: string) {
+    const workspaceKey = keyFor(live.current)
+    if (!workspaceKey) return
+    const turn = ++previewSequence.current
+    setPreview(null)
+    setHandoffError('')
+    setModal({ kind: 'handoff', id })
+    try {
+      const result = await orca.plugin.request('prompt.preview', { workspaceKey, checkId: id })
+      if (previewSequence.current === turn) setPreview(result)
+    } catch (error) {
+      if (previewSequence.current === turn)
+        setPreview({ kind: 'refused', checkId: id, reason: problemText(error) })
+    }
+  }
+
+  function closeModal() {
+    previewSequence.current += 1
+    setModal(null)
+  }
+
+  async function launch(previewId: string): Promise<boolean> {
+    const workspaceKey = keyFor(live.current)
+    if (!workspaceKey) return false
+    try {
+      const result = await orca.plugin.request('agent.start', { workspaceKey, previewId })
+      terminal.current = result.terminalId
+      setNotice('Agent started. Review its changes before keeping them.')
+      closeModal()
+      return true
+    } catch (error) {
+      setHandoffError(problemText(error))
+      return false
+    }
+  }
+
+  function setTarget(fullName: string | null) {
+    const workspaceKey = keyFor(live.current)
+    if (!workspaceKey) return
+    void action(async () => {
+      const next = await orca.plugin.request('target.override', { workspaceKey, fullName })
+      if (workspaceKey === keyFor(live.current)) {
+        apply(next)
+        closeModal()
+      }
+    })
+  }
+
+  function exclusion(id: string, kind: CheckException['kind'], note: string) {
+    const workspaceKey = keyFor(live.current)
+    if (!workspaceKey) return
+    void action(async () => {
+      const next = await orca.plugin.request('exception.set', { workspaceKey, checkId: id, kind, note })
+      if (workspaceKey === keyFor(live.current)) {
+        apply(next)
+        closeModal()
+      }
+    })
+  }
+
+  function updateAuth(run: () => Promise<AuthStatus>) {
+    return action(async () => {
+      const auth = await run()
+      const current = live.current
+      if (current?.kind === 'repo') {
+        apply({ ...current, auth })
+        await orca.plugin.request('audit.run', { workspaceKey: current.workspace.key })
+      }
+    })
+  }
+
+  const actions: DashboardActions = {
+    refresh: () => void refresh(),
+    audit: () =>
+      void action(async () => {
+        const workspaceKey = keyFor(live.current)
+        if (workspaceKey) await orca.plugin.request('audit.run', { workspaceKey })
+      }),
+    settings: () => setModal({ kind: 'settings' }),
+    target: setTarget,
+    fork: (choice) =>
+      void action(async () => {
+        const workspaceKey = keyFor(live.current)
+        if (!workspaceKey) return
+        const value = await orca.plugin.request('target.fork', { workspaceKey, choice })
+        if (keyFor(live.current) === workspaceKey) apply(value)
+      }),
+    review: (item: PrioritisedRecommendation) => void openPreview(item.checkId),
+    exclude: (id) => setModal({ kind: 'exclude', id }),
+    restore: (checkId) =>
+      void action(async () => {
+        const workspaceKey = keyFor(live.current)
+        if (!workspaceKey) return
+        const value = await orca.plugin.request('exception.clear', { workspaceKey, checkId })
+        if (keyFor(live.current) === workspaceKey) apply(value)
+      }),
+    external: (url) =>
+      void action(async () => {
+        if (!orca.shell) throw new Error('Opening links is only available in Orca desktop.')
+        await orca.shell.openExternal(url)
+      }),
+    copy,
+    exportReport: () =>
+      void action(async () => {
+        const workspaceKey = keyFor(live.current)
+        if (!workspaceKey) return
+        if (!orca.files) throw new Error('File export is only available in Orca desktop.')
+        const result = await orca.plugin.request('report.markdown', { workspaceKey })
+        const saved = await orca.files.saveAs({
+          data: result.markdown,
+          suggestedName: result.suggestedName,
+          mimeType: 'text/markdown',
+        })
+        if (saved.status === 'saved') setNotice('Markdown report saved')
+      }),
+  }
+
   return (
-    <main>
-      <h1>Open Source Health</h1>
-    </main>
+    <>
+      <Dashboard state={state} actions={actions} problem={modal ? undefined : problem || undefined} />
+      {modal?.kind === 'settings' ? (
+        <Settings
+          auth={state?.kind === 'repo' ? state.auth : null}
+          override={state?.kind === 'repo' ? state.target.override : null}
+          close={closeModal}
+          setTarget={setTarget}
+          problem={problem}
+          save={(token) => updateAuth(() => orca.plugin.request('auth.saveToken', { token }))}
+          clear={() => updateAuth(() => orca.plugin.request('auth.clearToken', {}))}
+          cli={(enabled) => updateAuth(() => orca.plugin.request('auth.useGhCli', { enabled }))}
+        />
+      ) : null}
+      {modal?.kind === 'exclude' ? (
+        <Exclusion
+          close={closeModal}
+          problem={problem}
+          save={(kind, note) => exclusion(modal.id, kind, note)}
+        />
+      ) : null}
+      {modal?.kind === 'handoff' ? (
+        <Handoff
+          preview={preview}
+          close={closeModal}
+          copy={copy}
+          start={launch}
+          error={handoffError || undefined}
+          retry={() => void openPreview(modal.id)}
+          remote={state?.kind === 'repo' && state.workspace.remote}
+        />
+      ) : null}
+      {notice ? (
+        <div class="toast" role="status">
+          {notice}
+        </div>
+      ) : null}
+    </>
   )
 }
 
