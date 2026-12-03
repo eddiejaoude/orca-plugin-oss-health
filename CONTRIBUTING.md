@@ -43,7 +43,7 @@ orca plugin shot local.oss-health --theme dark
 
 | Command                   | What it does                                                                            |
 | ------------------------- | --------------------------------------------------------------------------------------- |
-| `pnpm run check`          | Everything CI runs: typecheck, lint, boundaries, vendor and manifest checks, tests      |
+| `pnpm run check`          | Pre-push checks: typecheck, lint, boundaries, vendor and manifest checks, unit tests    |
 | `pnpm run test`           | Unit tests (`node --test`)                                                              |
 | `pnpm run format`         | Format and fix lint issues with Biome                                                   |
 | `pnpm run boundaries`     | Checks the layer rules in AGENTS.md: no Orca in the engine, no packages at runtime      |
@@ -51,6 +51,10 @@ orca plugin shot local.oss-health --theme dark
 | `pnpm run manifest:check` | Validates `orca-plugin.json` against Orca's schema in `types/orca`                      |
 | `pnpm run orca:validate`  | Validates the manifest the way Orca loads it (needs Orca)                               |
 | `pnpm run orca:test`      | Exercises the worker in Orca's host harness (needs Orca)                                 |
+
+GitHub's `check` job also runs the real worker harness via `orca-ide plugin test .` from a pinned Orca
+Linux release. The pre-push hook and plain `node --test` do not run the worker integration tests.
+Record the passing workflow and Orca version for the release candidate before tagging.
 
 ## Making a change
 

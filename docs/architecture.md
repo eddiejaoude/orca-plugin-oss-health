@@ -48,7 +48,8 @@ flowchart LR
 2. `src/local` lists the worktree (`git ls-files`, `git status`) and reads the documentation files. For a
    remote workspace, or when the user audits a fork's parent, the files come from the default branch's tree
    on GitHub instead (`RepoSnapshot.fileSource`).
-3. `src/github` checks `/rate_limit`, then makes 4–7 requests, using the cache when the budget is short.
+3. `src/github` checks `/rate_limit`, then collects repository evidence, using the cache when the budget
+   is short. It may read up to four pages of labelled issues to establish the count.
 4. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
    reason it is missing.
 5. The runner evaluates every check in `src/core/checks` against the snapshot. Checks are pure functions.

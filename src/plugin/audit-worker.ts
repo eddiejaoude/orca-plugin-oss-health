@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { HostErrorCode, OrcaWorkerApi } from 'orca/worker'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
@@ -59,7 +59,9 @@ interface Selection {
 }
 
 interface Job {
-  repo: RepoRef | null
+  selection: Selection
+  force: boolean
+  controller: AbortController
   progress: AuditProgress
 }
 
@@ -94,6 +96,15 @@ function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): 
     goodFirstIssues: fact,
     rateLimit: null,
   }
+}
+
+function reportId(record: StoredAudit): string {
+  return (
+    record.reportId ??
+    createHash('sha256')
+      .update(JSON.stringify([record.latest, record.previous]))
+      .digest('hex')
+  )
 }
 
 function previousAudit(latest: AuditReport, previous: AuditReport | null): PreviousAudit | null {
@@ -140,6 +151,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   const previews = new Map<string, Preview>()
   const starting = new Set<string>()
   let focusedKey: string | null = null
+  let authQueue = Promise.resolve()
   let auth: AuthStatus = {
     mode: 'anonymous',
     ghCliEnabled: false,
@@ -162,6 +174,31 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       canSaveToken: protection.status === 'os-keyring',
       problem: auth.problem,
     }
+    return auth
+  }
+
+  function serialAuth<T>(operation: () => Promise<T>): Promise<T> {
+    const result = authQueue.then(operation)
+    authQueue = result.then(
+      () => {},
+      () => {},
+    )
+    return result
+  }
+
+  async function changeAuth(write: () => Promise<void>): Promise<AuthStatus> {
+    // The job and its signal identify one credential generation. Reserve each replacement before
+    // yielding so concurrent audit requests cannot start another job in that workspace.
+    for (const [key, job] of [...jobs]) {
+      if (!job.selection.target.repo) continue
+      cancel(key)
+      start(job.selection, job.force)
+    }
+    await write()
+    auth = { ...auth, mode: 'anonymous', problem: null }
+    await refreshAuth()
+    const sel = await focused()
+    if (sel?.target.repo) start(sel, true)
     return auth
   }
 
@@ -209,12 +246,13 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     const record = await stored(key)
     const report = record?.latest && sameRepo(record.latest.repo, target.repo) ? record.latest : null
     const active = jobs.get(key)
-    const progress = active && sameRepo(active.repo, target.repo) ? active.progress : null
+    const progress = active && sameRepo(active.selection.target.repo, target.repo) ? active.progress : null
     return {
       kind: 'repo',
       workspace: workspace.info,
       target,
       report,
+      reportId: report && record ? reportId(record) : null,
       previous: report ? previousAudit(report, record?.previous ?? null) : null,
       exceptions: sel.prefs.exceptions,
       running: Boolean(progress),
@@ -238,10 +276,11 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     return active
   }
 
-  async function postState(sel: Selection): Promise<void> {
+  async function postState(sel: Selection, job?: Job): Promise<void> {
     if (sel.workspace.info.key === focusedKey) {
       const value = await state(sel)
-      if (sel.workspace.info.key === focusedKey) orca.panels.post('state.changed', value)
+      if (sel.workspace.info.key === focusedKey && !job?.controller.signal.aborted)
+        orca.panels.post('state.changed', value)
     }
   }
 
@@ -252,12 +291,21 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     }
   }
 
-  async function audit(sel: Selection, job: Job, force: boolean): Promise<void> {
+  async function audit(job: Job): Promise<void> {
+    const {
+      selection: sel,
+      force,
+      controller: { signal },
+    } = job
     const { workspace, target } = sel
     const key = workspace.info.key
-    const collectedAt = new Date(now())
+    let auditAuth: Pick<AuthStatus, 'mode' | 'problem'> | undefined
     try {
-      await postState(sel)
+      if (target.repo) await authQueue
+      signal.throwIfAborted()
+      const collectedAt = new Date(now())
+      await postState(sel, job)
+      signal.throwIfAborted()
       const treeOnly =
         workspace.info.remote ||
         target.fork?.choice === 'parent' ||
@@ -284,15 +332,16 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       let snapshot: RepoSnapshot = provisional
       if (target.repo) {
         const token = await orca.secrets.get(githubToken).catch(() => null)
-        const credential = resolveAuth({
-          savedToken: token,
-          useGhCli: auth.ghCliEnabled,
-          cliToken: !token && auth.ghCliEnabled ? await (options.cliToken ?? ghCliToken)() : null,
-        })
+        signal.throwIfAborted()
+        const useGhCli = auth.ghCliEnabled
+        const cliToken = !token && useGhCli ? await (options.cliToken ?? ghCliToken)() : null
+        signal.throwIfAborted()
+        const credential = resolveAuth({ savedToken: token, useGhCli, cliToken })
         const client = createClient({
           ...(credential.mode === 'anonymous' ? {} : { auth: credential.mode, token: credential.token }),
           fetch: options.fetch,
           now,
+          signal,
           cache: storage.githubCache(target.repo.fullName, () => unsaved.add(key)),
         })
         const collected = await collectGitHubEvidence(client, target.repo, { needRepoTree: treeOnly, force })
@@ -303,11 +352,11 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           if (sel.basePrefs.forkParent !== parent) {
             const baseKey = preferenceKey(sel.base, key)
             const { forkParent: _parent, forkChoice: _choice, ...other } = await prefs(baseKey)
+            signal.throwIfAborted()
             await setPrefs(baseKey, { ...other, ...(parent ? { forkParent: parent } : {}) }, key)
           }
         }
-        auth = {
-          ...auth,
+        auditAuth = {
           mode: credential.mode,
           problem:
             credential.problem ??
@@ -333,7 +382,9 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
         'Finishing audit',
         latest.results.map(({ gain: _, ...result }) => result),
       )
+      if (auditAuth) auth = { ...auth, ...auditAuth }
       await saveAudit(key, {
+        reportId: randomUUID(),
         latest,
         previous,
         savedAt: new Date(now()).toISOString(),
@@ -352,19 +403,27 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     }
   }
 
+  function cancel(key: string): void {
+    const job = jobs.get(key)
+    jobs.delete(key)
+    job?.controller.abort()
+  }
+
   function start(sel: Selection, force: boolean): boolean {
     const { workspace, target } = sel
     const key = workspace.info.key
     if ((!workspace.root && (!workspace.info.remote || !target.repo)) || jobs.has(key)) return false
-    const job = {
-      repo: target.repo,
+    const job: Job = {
+      selection: sel,
+      force,
+      controller: new AbortController(),
       progress: { workspaceKey: key, step: 'Reading repository', done: 0, total: checks.length, results: [] },
     }
     jobs.set(key, job)
     unsaved.delete(key)
     failures.delete(key)
     previews.delete(key)
-    void audit(sel, job, force)
+    void audit(job)
     return true
   }
 
@@ -383,7 +442,11 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     await setPrefs(preferenceKey(sel.target.repo, key), next.prefs, key)
     const record = await stored(key)
     if (record && sameRepo(record.latest.repo, sel.target.repo)) {
-      await saveAudit(key, { ...record, latest: applyExceptions(record.latest, exceptions) })
+      await saveAudit(key, {
+        ...record,
+        reportId: randomUUID(),
+        latest: applyExceptions(record.latest, exceptions),
+      })
     }
     return state(next)
   }
@@ -392,7 +455,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     const next = await selection(sel.workspace)
     const key = next.workspace.info.key
     if (!sameRepo(sel.target.repo, next.target.repo)) {
-      jobs.delete(key)
+      cancel(key)
       previews.delete(key)
       failures.delete(key)
       if ((await orca.settings.get('autoAudit')) !== false) start(next, false)
@@ -422,7 +485,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     }
     panelFocus.set(panel.id, key)
     if (!sel) return { kind: 'no-workspace' }
-    await refreshAuth()
+    await serialAuth(refreshAuth)
     if ((await orca.settings.get('autoAudit')) !== false && previousKey !== key) {
       const record = key ? await stored(key) : null
       const matching = record && sameRepo(record.latest.repo, sel.target.repo)
@@ -478,32 +541,31 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   orca.panels.handle('auth.checkGhCli', async () => ({
     available: await (options.cliAvailable ?? hasGhCli)(),
   }))
-  orca.panels.handle('auth.saveToken', async ({ token }) => {
-    await refreshAuth()
-    if (!auth.canSaveToken) refuse('not_permitted', 'Orca cannot use the OS keyring to protect this token.')
-    if (typeof token !== 'string' || !/^(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{10,200}$/.test(token.trim())) {
-      refuse('invalid_params', 'Enter a GitHub personal access token.')
-    }
-    await orca.secrets.set(githubToken, token.trim())
-    auth = { ...auth, problem: null }
-    return refreshAuth()
-  })
-  orca.panels.handle('auth.clearToken', async () => {
-    await orca.secrets.delete(githubToken)
-    auth = { ...auth, problem: null }
-    return refreshAuth()
-  })
-  orca.panels.handle('auth.useGhCli', async ({ enabled }) => {
+  orca.panels.handle('auth.saveToken', ({ token }) =>
+    serialAuth(async () => {
+      if (
+        typeof token !== 'string' ||
+        !/^(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{10,200}$/.test(token.trim())
+      ) {
+        refuse('invalid_params', 'Enter a GitHub personal access token.')
+      }
+      if (!(await refreshAuth()).canSaveToken)
+        refuse('not_permitted', 'Orca cannot use the OS keyring to protect this token.')
+      return changeAuth(() => orca.secrets.set(githubToken, token.trim()))
+    }),
+  )
+  orca.panels.handle('auth.clearToken', () =>
+    serialAuth(() => changeAuth(() => orca.secrets.delete(githubToken))),
+  )
+  orca.panels.handle('auth.useGhCli', ({ enabled }) => {
     if (typeof enabled !== 'boolean') refuse('invalid_params', 'Choose whether to use your GitHub CLI login.')
-    await storage.save('auth', { ghCli: enabled })
-    auth = { ...auth, problem: null }
-    return refreshAuth()
+    return serialAuth(() => changeAuth(() => storage.save('auth', { ghCli: enabled })))
   })
   orca.panels.handle('report.markdown', async (input) => {
     const sel = await guarded(input)
     const record = await stored(sel.workspace.info.key)
-    if (!record || !sameRepo(record.latest.repo, sel.target.repo))
-      refuse('conflict', 'Run an audit before exporting its report.')
+    if (!record || !sameRepo(record.latest.repo, sel.target.repo) || input.reportId !== reportId(record))
+      refuse('conflict', 'The report has changed. Choose Export Markdown again.')
     const { name } = sel.workspace.info
     return {
       markdown: toMarkdown(record.latest, {

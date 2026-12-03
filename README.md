@@ -28,8 +28,8 @@ Node.js or a build step.
 3. For a file change, copy the implementation prompt or review it before starting a coding agent. Review
    the agent's edits, then choose **Re-audit**. For GitHub settings changes, the plugin opens the relevant
    page; you decide whether to change anything.
-4. Choose **Export Markdown** to save a report. Private or unknown-visibility repositories require
-   confirmation before export.
+4. Choose **Export Markdown** to save a report. Private or internal repositories, and reports whose
+   repository visibility could not be verified, require confirmation before export.
 
 ## How the score works
 
@@ -60,4 +60,6 @@ Report vulnerabilities using the [security policy](SECURITY.md).
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The [Orca typings and manifest schema](types/orca) are from
+[Orca 1.4.282](https://github.com/stablyai/orca/tree/v1.4.282) and carry the
+[upstream MIT notice](types/orca/LICENSE).

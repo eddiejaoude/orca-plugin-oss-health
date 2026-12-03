@@ -65,9 +65,11 @@ export function latestRelease(value: unknown): GitHubRelease {
   }
 }
 
-export function firstIssueCount(value: unknown): number {
+export function firstIssuePage(value: unknown, headers: Headers): { count: number; hasNext: boolean } {
   if (!Array.isArray(value)) throw new Error('Invalid GitHub issue list')
-  return Math.min(5, value.filter((item) => !Object.hasOwn(object(item), 'pull_request')).length)
+  let count = 0
+  for (const item of value) if (!Object.hasOwn(object(item), 'pull_request')) count += 1
+  return { count, hasNext: />\s*;\s*rel="next"/.test(headers.get('link') ?? '') }
 }
 
 export function reportingEnabled(value: unknown): boolean {

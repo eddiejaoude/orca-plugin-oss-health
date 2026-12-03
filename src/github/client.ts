@@ -16,7 +16,7 @@ export interface GitHubCache {
   set(key: string, entry: CacheEntry): Promise<void>
 }
 
-export type Decode<T> = (value: unknown) => T
+export type Decode<T> = (value: unknown, headers: Headers) => T
 
 interface RequestOptions<T> {
   notFound?: T
@@ -39,6 +39,7 @@ export interface ClientOptions {
   cache: GitHubCache
   fetch?: typeof fetch
   now?: () => number
+  signal?: AbortSignal
 }
 
 function failure(reason: UnavailableReason, message: string, retryAfter?: string): Fact<never> {
@@ -90,6 +91,7 @@ export function createClient({
   cache,
   fetch: request = fetch,
   now = Date.now,
+  signal,
 }: ClientOptions): GitHubClient {
   const mode = token ? (auth ?? 'token') : 'anonymous'
   // Make a disconnected or replaced credential unable to read the previous credential's cache.
@@ -103,6 +105,7 @@ export function createClient({
     etag: string | null,
     credential: string | undefined,
   ): Promise<Response | null> {
+    signal?.throwIfAborted()
     const headers = new Headers({
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
@@ -110,20 +113,23 @@ export function createClient({
     })
     if (credential) headers.set('Authorization', `Bearer ${credential}`)
     if (etag) headers.set('If-None-Match', etag)
+    const timeout = AbortSignal.timeout(8000)
     try {
       return await request(url, {
         method: 'GET',
         headers,
         redirect: 'manual',
-        signal: AbortSignal.timeout(8000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       })
     } catch {
+      signal?.throwIfAborted()
       return null
     }
   }
 
   async function plan(requests: number, force: boolean): Promise<void> {
     const response = await send(new URL('/rate_limit', origin), null, token)
+    signal?.throwIfAborted()
     rate = null
     if (response) {
       rate = headerLimit(response.headers)
@@ -136,11 +142,13 @@ export function createClient({
         }
       }
     }
+    signal?.throwIfAborted()
     cacheOnly = rate !== null && rate.remaining < requests
     preferFresh = force && (rate === null || rate.remaining >= requests + reserve)
   }
 
   async function get<T>(path: string, decode: Decode<T>, options: RequestOptions<T> = {}): Promise<Fact<T>> {
+    signal?.throwIfAborted()
     const url = URL.parse(path, origin)
     if (!path.startsWith('/') || !url || url.origin !== origin || url.username || url.password) {
       return failure('error', 'This request is outside the GitHub API.')
@@ -150,6 +158,7 @@ export function createClient({
     const current = now()
     const key = `${credential ? scope : 'anonymous'}:${path}${options.cacheVariant ? `:${options.cacheVariant}` : ''}`
     const saved = await cache.get(key).catch(() => undefined)
+    signal?.throwIfAborted()
     // A cache key names exactly one narrowed response shape and credential scope.
     const cached = saved ? ({ ...saved.fact, cachedAt: saved.fetchedAt } as Fact<T>) : null
     if (!separateBudget && (cacheOnly || rate?.remaining === 0)) {
@@ -162,6 +171,7 @@ export function createClient({
       return cached
     }
     const response = await send(url, saved?.etag ?? null, credential)
+    signal?.throwIfAborted()
     if (!response) return cached ?? failure('network', "Can't reach api.github.com.")
     const rateHeaders = headerLimit(response.headers)
     const code = response.status
@@ -170,11 +180,12 @@ export function createClient({
       else if (rate && (code !== 304 || !credential))
         rate = { ...rate, remaining: Math.max(0, rate.remaining - 1) }
     }
-    const when = new Date(current).toISOString()
+    const when = new Date(now()).toISOString()
     const etag = response.headers.get('etag')
     if (code === 304 && saved && cached) {
       await cache.set(key, { ...saved, etag: etag ?? saved.etag, fetchedAt: when }).catch(() => {})
-      return cached
+      signal?.throwIfAborted()
+      return { ...cached, cachedAt: when }
     }
     if (code >= 300 && code < 400)
       return failure('error', 'GitHub redirected the request. Check the repository name.')
@@ -217,14 +228,18 @@ export function createClient({
       fact = { ok: true, value: options.conflict }
     } else if (response.ok) {
       try {
-        fact = { ok: true, value: decode(await response.json()) }
+        const body: unknown = await response.json()
+        signal?.throwIfAborted()
+        fact = { ok: true, value: decode(body, response.headers) }
       } catch {
+        signal?.throwIfAborted()
         return failure('error', 'GitHub returned evidence in an unexpected format.')
       }
     } else {
       return failure('error', `GitHub answered HTTP ${code}.`)
     }
     await cache.set(key, { fact, fetchedAt: when, etag }).catch(() => {})
+    signal?.throwIfAborted()
     return fact
   }
 

@@ -4,6 +4,8 @@ import type { GitHubCache } from '../github/client.ts'
 
 export interface StoredAudit {
   savedAt: string
+  /** Older stored audits predate export revision IDs. */
+  reportId?: string
   latest: AuditReport
   previous: AuditReport | null
   handoff?: { terminalId: string; startedAt: number }

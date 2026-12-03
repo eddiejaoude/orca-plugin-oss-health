@@ -1,15 +1,22 @@
-// Refreshes the committed Orca typings and manifest schema in types/orca from the Orca installed
-// here. CI has no Orca install, so they are committed; run this whenever `engines.orca` changes.
+// Refreshes the committed Orca typings, manifest schema and licence in types/orca.
+// Run this whenever the repository pins a new Orca snapshot.
 // Everything is fetched and generated before types/orca is replaced, so a failure (offline, or no
 // `v<version>` tag for a pre-release Orca) leaves the snapshot as it was.
 import { execFileSync } from 'node:child_process'
 import { cpSync, rmSync, writeFileSync } from 'node:fs'
 
 const orcaVersion = execFileSync('orca', ['--version'], { encoding: 'utf8' }).trim()
-const schemaUrl = `https://raw.githubusercontent.com/stablyai/orca/v${orcaVersion}/docs/schemas/plugins/orca-plugin.v2.schema.json`
-const response = await fetch(schemaUrl)
-if (!response.ok) throw new Error(`Could not fetch ${schemaUrl}: ${response.status}`)
-const schema = await response.text()
+const upstream = `https://raw.githubusercontent.com/stablyai/orca/v${orcaVersion}`
+async function download(path: string): Promise<string> {
+  const url = `${upstream}/${path}`
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Could not fetch ${url}: ${response.status}`)
+  return response.text()
+}
+const [schema, licence] = await Promise.all([
+  download('docs/schemas/plugins/orca-plugin.v2.schema.json'),
+  download('LICENSE'),
+])
 execFileSync('orca', ['plugin', 'types', '.'], { stdio: 'inherit' })
 rmSync('types/orca', { recursive: true, force: true })
 cpSync('.orca/types', 'types/orca', {
@@ -17,5 +24,6 @@ cpSync('.orca/types', 'types/orca', {
   filter: (source) => !source.endsWith('tsconfig.json'),
 })
 writeFileSync('types/orca/orca-plugin.v2.schema.json', schema)
+writeFileSync('types/orca/LICENSE', licence)
 writeFileSync('types/orca/VERSION', `${orcaVersion}\n`)
 console.warn(`types/orca synced from Orca ${orcaVersion}`)

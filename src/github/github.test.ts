@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { buildReport } from '../core/audit.ts'
+import { checks } from '../core/checks/index.ts'
+import { emptySnapshot } from '../core/fixtures.ts'
 import { resolveAuth } from './auth.ts'
 import { type CacheEntry, createClient } from './client.ts'
 import { text } from './decode.ts'
@@ -10,6 +13,7 @@ const route = '/repos/acme/widget'
 const ownerTree = '/repos/acme/.github/git/trees/HEAD?recursive=1'
 const branchRoute = `${route}/branches/main`
 const treeRoute = `${route}/git/trees/main`
+const issuesRoute = `${route}/issues?state=open&labels=good%20first%20issue&per_page=5`
 const now = Date.parse('2026-05-30T12:00:00Z')
 const repoMeta = {
   visibility: 'public',
@@ -42,10 +46,7 @@ function harness() {
     [ownerTree, () => new Response(null, { status: 404 })],
     [branchRoute, () => Response.json(branchMeta)],
     [`${route}/private-vulnerability-reporting`, () => Response.json({ enabled: true })],
-    [
-      `${route}/issues?state=open&labels=good%20first%20issue&per_page=5`,
-      () => Response.json([{}, { pull_request: {} }]),
-    ],
+    [issuesRoute, () => Response.json([{}, { pull_request: {} }])],
     [`${route}/releases/latest`, () => new Response(null, { status: 404 })],
   ])
   const request: typeof fetch = async (input, init) => {
@@ -82,6 +83,52 @@ test('anonymous audits request only GitHub GET endpoints and retain just narrowe
   }
   assert.doesNotMatch(JSON.stringify([...data]), /Untrusted project description|https:\/\/example\.org/)
 })
+
+for (const [scenario, count, status, reason] of [
+  ['issue on page two', 1, 'pass', null],
+  ['only pull requests', 0, 'warn', null],
+  ['budget exhausted', null, 'not_verified', 'rate_limited'],
+  ['network interrupted', null, 'not_verified', 'network'],
+  ['page limit reached', null, 'not_verified', 'error'],
+] as const) {
+  test(`good first issues: ${scenario}`, async () => {
+    const { routes, request, cache, calls, data } = harness()
+    const pullRequests = Array.from({ length: 5 }, () => ({ title: 'Do not cache this', pull_request: {} }))
+    const next = { link: '<https://not-github.example/should-not-be-requested>; rel="next"' }
+    routes.set(issuesRoute, () =>
+      Response.json(pullRequests, {
+        headers:
+          scenario === 'budget exhausted'
+            ? {
+                ...next,
+                'x-ratelimit-limit': '60',
+                'x-ratelimit-remaining': '0',
+                'x-ratelimit-reset': '1780146000',
+              }
+            : next,
+      }),
+    )
+    for (let page = 2; page <= 4; page += 1) {
+      routes.set(`${issuesRoute}&page=${page}`, () => {
+        if (scenario === 'network interrupted') throw new Error('Offline')
+        if (scenario === 'issue on page two') return Response.json([{ title: 'Do not cache this either' }])
+        return Response.json(pullRequests, { headers: scenario === 'page limit reached' ? next : {} })
+      })
+    }
+    const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request }), repo)
+    const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+    assert.equal(report.signals.goodFirstIssues, count)
+    assert.equal(report.results.find(({ id }) => id === 'contrib.good-first-issues')?.status, status)
+    assert.equal(github.goodFirstIssues.ok ? null : github.goodFirstIssues.reason, reason)
+    const pageRequests = calls.filter(({ url }) => url.pathname.endsWith('/issues'))
+    assert.equal(
+      pageRequests.length,
+      scenario === 'budget exhausted' ? 1 : scenario === 'page limit reached' ? 4 : 2,
+    )
+    assert.ok(calls.every(({ url }) => url.hostname === 'api.github.com'))
+    assert.doesNotMatch(JSON.stringify([...data]), /not-github\.example|Do not cache/)
+  })
+}
 
 test('a repository 404 suppresses dependent requests, not the independent public owner listing', async () => {
   const { routes, request, calls, cache } = harness()
@@ -167,7 +214,15 @@ test('anonymous TTL, manual refresh, ETag and authenticated cache scope', async 
   code = 304
   const revalidated = await anonymous.get(path, text)
   assert.equal(revalidated.ok && revalidated.value, 'read-only fact')
+  const refreshedAt = new Date(timestamp).toISOString()
+  assert.equal(revalidated.cachedAt, refreshedAt)
+  assert.equal(data.get(`anonymous:${path}`)?.fetchedAt, refreshedAt)
   assert.equal(new Headers(calls.at(-1)?.init?.headers).get('if-none-match'), '"v1"')
+  timestamp += 120_000
+  routes.set(path, () => {
+    throw new Error('Offline')
+  })
+  assert.equal((await anonymous.get(path, text)).cachedAt, refreshedAt)
   routes.set('/rate_limit', () => rate(0))
   const authenticated = createClient({
     cache,
@@ -179,7 +234,9 @@ test('anonymous TTL, manual refresh, ETag and authenticated cache scope', async 
   const exhausted = await authenticated.get(path, text)
   assert.equal(exhausted.ok ? null : exhausted.reason, 'rate_limited')
   await anonymous.plan(1, false)
-  assert.equal((await anonymous.get(path, text)).ok, true)
+  const fallback = await anonymous.get(path, text)
+  assert.equal(fallback.ok && fallback.value, 'read-only fact')
+  assert.equal(fallback.cachedAt, refreshedAt)
   assert.doesNotMatch(JSON.stringify([...data]), /ghp_another_fixture/)
 })
 

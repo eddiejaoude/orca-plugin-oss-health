@@ -14,9 +14,11 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -25,3 +27,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The same gate as the pre-push hook: one list of checks, in package.json.
       - run: pnpm run check
+      # Orca's Linux desktop package ships the real Node-based harness; no app or display is needed.
+      - name: Install pinned Orca harness
+        shell: bash
+        run: |
+          package="$RUNNER_TEMP/orca-ide.deb"
+          curl --proto '=https' --fail --location --silent --show-error --retry 2 \
+            --output "$package" https://github.com/stablyai/orca/releases/download/v1.4.282/orca-ide_1.4.282_amd64.deb
+          printf '%s  %s\n' 3248b235188633658628066ca7cbc588dd87d04175707f485e4481cacb7d7773 "$package" \
+            | sha256sum --check
+          sudo apt-get update
+          sudo apt-get install --yes "$package"
+      - name: Run Orca worker integration tests
+        run: orca-ide plugin test .

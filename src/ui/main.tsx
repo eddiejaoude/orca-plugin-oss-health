@@ -3,11 +3,16 @@ import { redactSecrets } from '../core/redaction.ts'
 import type { CheckException, PrioritisedRecommendation } from '../core/types.ts'
 import type { AuthStatus, PanelState, PromptPreview } from '../plugin/protocol.ts'
 import { Dashboard, type DashboardActions } from './dashboard.tsx'
-import { Exclusion, Handoff, Settings } from './sheets.tsx'
+import { type ExportSelection, ReportExport } from './export.ts'
+import { Exclusion, ExportConfirmation, Handoff, Settings } from './sheets.tsx'
 import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
 import { render } from './vendor/preact/src/index.js'
 
-type Modal = { kind: 'settings' } | { kind: 'exclude'; id: string } | { kind: 'handoff'; id: string }
+type Modal =
+  | { kind: 'settings' }
+  | { kind: 'exclude'; id: string }
+  | { kind: 'handoff'; id: string }
+  | { kind: 'export'; selection: ExportSelection }
 
 function keyFor(state: PanelState | null): string | null {
   return state && 'workspace' in state ? state.workspace.key : null
@@ -26,12 +31,14 @@ function App() {
   const [problem, setProblem] = useState('')
   const [handoffError, setHandoffError] = useState('')
   const [notice, setNotice] = useState('')
+  const [reportExport] = useState(() => new ReportExport())
   const live = useRef<PanelState | null>(null)
   const sequence = useRef(0)
   const previewSequence = useRef(0)
   const terminal = useRef<string | null>(null)
 
   function apply(next: PanelState) {
+    if (reportExport.update(next)) setModal((current) => (current?.kind === 'export' ? null : current))
     if (keyFor(live.current) !== keyFor(next)) {
       setModal(null)
       setPreview(null)
@@ -54,9 +61,10 @@ function App() {
           !next.running ||
           current?.kind !== 'repo' ||
           next.workspace.key !== current.workspace.key ||
+          next.target.repo?.fullName !== current.target.repo?.fullName ||
           !current.report ||
           current.running ||
-          current.report.generatedAt === next.report?.generatedAt
+          current.reportId === next.reportId
         )
           apply(next)
         setProblem('')
@@ -77,7 +85,11 @@ function App() {
           apply({ ...current, progress, running: true })
         }
       }),
-      orca.on('workspace.changed', () => void refresh()),
+      orca.on('workspace.changed', () => {
+        reportExport.cancel()
+        setModal((current) => (current?.kind === 'export' ? null : current))
+        void refresh()
+      }),
       orca.on('agent.status.changed', ({ terminalId, state }) => {
         if (state === 'done' && terminalId && terminalId === terminal.current) {
           terminal.current = null
@@ -89,6 +101,7 @@ function App() {
     return () => {
       sequence.current += 1
       for (const subscription of subscriptions) subscription.dispose()
+      reportExport.cancel()
     }
   }, [])
 
@@ -147,6 +160,7 @@ function App() {
 
   function closeModal() {
     previewSequence.current += 1
+    reportExport.cancel()
     setModal(null)
   }
 
@@ -191,13 +205,23 @@ function App() {
 
   function updateAuth(run: () => Promise<AuthStatus>) {
     return action(async () => {
-      const auth = await run()
-      const current = live.current
-      if (current?.kind === 'repo') {
-        apply({ ...current, auth })
-        await orca.plugin.request('audit.run', { workspaceKey: current.workspace.key })
-      }
+      await run()
+      await refresh()
     })
+  }
+
+  function saveReport(selection: ExportSelection) {
+    void action(() =>
+      reportExport.save(
+        selection,
+        (input) => orca.plugin.request('report.markdown', input),
+        async ({ markdown, suggestedName }) => {
+          if (!orca.files) throw new Error('File export is only available in Orca desktop.')
+          const saved = await orca.files.saveAs({ data: markdown, suggestedName, mimeType: 'text/markdown' })
+          if (saved.status === 'saved') setNotice('Markdown report saved')
+        },
+      ),
+    )
   }
 
   const actions: DashboardActions = {
@@ -231,19 +255,12 @@ function App() {
         await orca.shell.openExternal(url)
       }),
     copy,
-    exportReport: () =>
-      void action(async () => {
-        const workspaceKey = keyFor(live.current)
-        if (!workspaceKey) return
-        if (!orca.files) throw new Error('File export is only available in Orca desktop.')
-        const result = await orca.plugin.request('report.markdown', { workspaceKey })
-        const saved = await orca.files.saveAs({
-          data: result.markdown,
-          suggestedName: result.suggestedName,
-          mimeType: 'text/markdown',
-        })
-        if (saved.status === 'saved') setNotice('Markdown report saved')
-      }),
+    exportReport: () => {
+      const selection = reportExport.select(live.current)
+      if (!selection) return
+      if (selection.requiresConfirmation) setModal({ kind: 'export', selection })
+      else saveReport(selection)
+    },
   }
 
   return (
@@ -278,6 +295,17 @@ function App() {
           error={handoffError || undefined}
           retry={() => void openPreview(modal.id)}
           remote={state?.kind === 'repo' && state.workspace.remote}
+        />
+      ) : null}
+      {modal?.kind === 'export' ? (
+        <ExportConfirmation
+          name={modal.selection.name}
+          visibility={modal.selection.visibility}
+          close={closeModal}
+          confirm={() => {
+            setModal(null)
+            saveReport(modal.selection)
+          }}
         />
       ) : null}
       {notice ? (

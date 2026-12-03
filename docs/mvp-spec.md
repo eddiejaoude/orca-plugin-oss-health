@@ -167,9 +167,10 @@ contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
-Each audit first calls `GET /rate_limit`, which doesn't count against the limit. Then it makes up to 8 counted
-requests (up to 12 for a remote workspace or a fork's parent). `GET /repos/{o}/{r}` goes first. **When it is
-unavailable, no other request for that repository is sent**, and their facts take its reason, so a private
+Each audit first calls `GET /rate_limit`, which doesn't count against the limit. It plans for 8 counted
+requests (12 for a remote workspace or a fork's parent) and stops making network requests if the budget
+runs out. `GET /repos/{o}/{r}` goes first. **When it is unavailable, no other request for that repository
+is sent**, and their facts take its reason, so a private
 repository's 404 is never read as "no release". The owner `.github` tree is requested regardless, because it
 belongs to the owner. What a 404 or 409 means is fixed per request:
 
@@ -178,7 +179,7 @@ belongs to the owner. What a 404 or 409 means is fixed per request:
 | `GET /repos/{o}/{r}` | description, topics, homepage, licence, visibility, archived, fork, parent, default branch, issues and discussions enabled | unavailable (`not_found`): a private repository without access, or a wrong name |
 | `GET /repos/{o}/{r}/branches/{default}` | `protected`, last commit date | 409 confirms no commits (`null`); 404 is unavailable (`not_found`) unless the default tree confirms an empty repository |
 | `GET /repos/{o}/{r}/private-vulnerability-reporting` | `enabled` | unavailable (`not_found`) |
-| `GET /repos/{o}/{r}/issues?state=open&labels=good%20first%20issue&per_page=5` | open good first issues; entries with a `pull_request` key are ignored | unavailable (`not_found`) |
+| `GET /repos/{o}/{r}/issues?state=open&labels=good%20first%20issue&per_page=5` | open good first issues, counted to five; skip pull requests and follow up to four pages. If the count cannot be established, evidence is unavailable. | unavailable (`not_found`) |
 | `GET /repos/{o}/{r}/releases/latest` | latest release | the value "no release" |
 | owner `.github` tree | inherited files, shared by the owner's repositories | the value "this owner has no defaults" (an empty listing). Most owners have no public `.github` repository |
 | repository tree (remote workspace, fork parent, or to clarify a missing default branch) | file listing | 409 confirms no commits and an empty listing; 404 is unavailable (`not_found`) |
@@ -195,6 +196,7 @@ belongs to the owner. What a 404 or 409 means is fixed per request:
   When the budget is short, it uses stored facts. Requests it can't make and has nothing stored for are
   `rate_limited`.
 - **Labels.** Every reused fact carries its fetch time, and the panel labels it ("from 8 min ago").
+- A successful 304 refreshes the fact's timestamp. Offline or budget fallback keeps the stored timestamp.
 - There are no automatic retries and no background audits: the worker audits only while the panel is open.
 
 ## 4. Check catalogue (23 scored checks)
@@ -415,7 +417,8 @@ the `autoAudit` setting on (the default), the worker audits:
 The panel subscribes to `workspace.changed` itself; the worker lists no events, so nothing runs while the
 panel is closed.
 
-With `autoAudit` off, it audits only on **Re-audit**. Local evidence is always collected fresh. GitHub
+With `autoAudit` off, the worker does not audit on those automatic triggers. **Re-audit** and
+authentication changes still request a fresh audit. Local evidence is always collected fresh. GitHub
 evidence follows section 3.
 
 ## 7. Authentication and network
@@ -432,6 +435,8 @@ evidence follows section 3.
 - **Disconnect** is available for each: deleting the secret, or clearing the opt-in.
 - A saved token takes precedence over the GitHub CLI login. If the chosen credential is refused, the audit
   reports it and does not try another.
+- Changing authentication cancels any GitHub audits in progress, replaces them with audits using the
+  new settings, and re-audits the focused GitHub repository.
 - Tokens live only in worker memory for the length of an audit. They never go to the panel, storage,
   logs, reports or prompts. All errors pass through one redaction function.
 - One GitHub client, pinned to `https://api.github.com`, sends only `GET` requests. It sends no token to any
@@ -480,8 +485,9 @@ evidence follows section 3.
 ### Markdown export
 
 The export is `oss-health-<owner>-<repo>-<yyyy-mm-dd>.md`, or `oss-health-<workspace name>-<yyyy-mm-dd>.md`
-without a GitHub repository (the name lowercased, with anything outside `a-z0-9-` replaced by `-`). It is
-saved with `files.saveAs`, and contains:
+without a GitHub repository (the name lowercased, with anything outside `a-z0-9-` replaced by `-`). Before
+saving a private, internal or unknown-visibility report, the panel asks for confirmation for that exact
+report. A changed workspace, target or report requires a new export action. The saved report contains:
 
 1. The repository, the date, `rulesetVersion` and "Self-assessed by Open Source Health".
 2. The score under the same gates as the panel: no number below the coverage gate, the "Partial audit"
@@ -540,16 +546,21 @@ The quality bar is "feels like Apple and Vercel". These are the checks that make
 
 ### Release procedure
 
-1. `pnpm run check`, `orca plugin validate .` and `orca plugin test` pass.
-2. Shots are reviewed.
-3. The plugin audits this repository (self-audit).
+1. `pnpm run check`, `pnpm run orca:validate` and `pnpm run orca:test` pass on the release candidate.
+   Record the candidate SHA, the passing CI `check` job (including the Orca worker harness) and the
+   local Orca version and results in the release pull request.
+2. Review live panel shots in both themes at 320 and 480 px, including changed flows.
+3. The plugin audits this repository (self-audit). Fix or explicitly justify each recommendation.
 4. Bump `version` in `orca-plugin.json` and `package.json`.
 5. Tag `vX.Y.Z` from `main`.
 6. Write the GitHub release notes.
 
-Once the repository is public: add rulesets on `main` and `v*` tags (pull request required, CI required, no
-force-push), turn on private vulnerability reporting, and add the `orca-plugin` topic. Tags are
-security-sensitive because installs update automatically.
+In coordination with [#30](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/30), verify or
+enable the publication protections: require a pull request and the CI `check` job for `main`, block
+force-pushes and deletion on `main`, and restrict updates and deletions of `v*` tags. Do not apply pull
+request rules to tags. Verify private vulnerability reporting, add the `orca-plugin` topic, and record
+any settings that cannot take effect until the repository is public. Tags are security-sensitive
+because installs update automatically.
 
 ## 11. Workflow
 

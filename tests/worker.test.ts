@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { type TestContext, test } from 'node:test'
-import { setTimeout as delay } from 'node:timers/promises'
+import { setTimeout as delay, setImmediate as nextTurn } from 'node:timers/promises'
 import { mockHost, mountWorker, type TestWorker } from 'orca/testing'
 import { workspaceKey } from '../src/local/workspace.ts'
 import { registerAuditWorker } from '../src/plugin/audit-worker.ts'
@@ -28,6 +28,8 @@ async function setup(
     remoteUrl?: string
     fetch?: typeof fetch
     token?: string
+    cliEnabled?: boolean
+    secondary?: boolean
     protection?: boolean
     cliAvailable?: () => Promise<boolean>
     cliToken?: () => Promise<string | null>
@@ -37,18 +39,21 @@ async function setup(
   t.after(() => rm(root, { recursive: true, force: true }))
   const hostId = options.remote ? 'ssh:fixture' : 'local'
   const row = { id: 'fixture-ws', path: root, kind: 'folder', hostId, name: 'Widget', branch: 'main' }
+  const other = { ...row, id: 'fixture-other', path: `${root}/other`, name: 'Other' }
+  if (options.secondary) await mkdir(other.path)
   let focus: string | undefined = row.id
   const key = workspaceKey(hostId, root)
   const host = mockHost({
     results: {
       'workspace.readContext': () =>
         focus ? { workspaceId: focus, branch: 'main', displayName: 'Widget', terminals: [] } : null,
-      'workspace.list': { workspaces: [row], truncated: false },
+      'workspace.list': { workspaces: options.secondary ? [row, other] : [row], truncated: false },
       'secrets.protection': { status: options.protection === false ? 'unavailable' : 'os-keyring' },
       'agents.list': { agents: [] },
       'agent.launch': { terminalId: 'handed-off-terminal' },
     },
     settings: { autoAudit: options.autoAudit ?? false, agent: 'codex' },
+    storage: options.cliEnabled ? { auth: { ghCli: true } } : {},
     secrets: options.token ? { githubToken: options.token } : {},
   })
   const worker = await mountWorker(
@@ -59,15 +64,18 @@ async function setup(
           fetch: options.fetch,
           cliAvailable: options.cliAvailable,
           cliToken: options.cliToken ?? (async () => 'ghp_cli_fixture'),
-          git: async (_, args) => {
+          git: async (cwd, args) => {
             if (options.remote) assert.fail('Remote workspaces must not read local Git')
             if (args[0] === 'rev-parse')
               return args[1] === '--show-toplevel'
                 ? options.worktree === false
                   ? null
-                  : `${root}\n`
+                  : `${cwd}\n`
                 : `${'1'.repeat(40)}\n`
-            if (args[0] === 'remote') return options.remoteUrl ? `origin\t${options.remoteUrl} (fetch)\n` : ''
+            if (args[0] === 'remote') {
+              const url = cwd === other.path ? 'git@github.com:acme/other.git' : options.remoteUrl
+              return url ? `origin\t${url} (fetch)\n` : ''
+            }
             if (args[0] === 'symbolic-ref') return 'main\n'
             return ''
           },
@@ -80,6 +88,7 @@ async function setup(
     worker,
     host,
     workspaceKey: key,
+    otherWorkspaceKey: workspaceKey(hostId, other.path),
     changeFocus: (id?: string) => {
       focus = id
     },
@@ -200,8 +209,8 @@ test('CLI detection neither reads a credential nor opts public audits into authe
   assert.deepEqual([...new Set(headers)], [null])
   assert.equal(tokenReads, 0)
 
+  headers.length = 0
   await worker.request('auth.useGhCli', { enabled: true })
-  await worker.request('audit.run', { workspaceKey })
   assert.equal((await finished(worker)).report?.sources.github.auth, 'gh-cli')
   assert.equal(tokenReads, 1)
   assert.ok(headers.includes('Bearer ghp_cli_fixture'))
@@ -213,8 +222,9 @@ test('auth requires a protected secret and refused credentials never fall throug
   await locked.worker.request('state.get', {})
   await assert.rejects(locked.worker.request('auth.saveToken', { token }), { code: 'not_permitted' })
   const seen: (string | null)[] = []
-  const { worker, host, workspaceKey } = await setup(t, {
+  const { worker, host } = await setup(t, {
     remoteUrl: 'git@github.com:acme/widget.git',
+    cliEnabled: true,
     fetch: async (_, init) => {
       seen.push(new Headers(init?.headers).get('Authorization'))
       return new Response(null, {
@@ -224,11 +234,11 @@ test('auth requires a protected secret and refused credentials never fall throug
     },
   })
   await worker.request('state.get', {})
-  await worker.request('auth.useGhCli', { enabled: true })
+  // A saved token still takes precedence if the CLI preference is already enabled.
   const auth = await worker.request('auth.saveToken', { token })
   assert.equal(auth.tokenSaved, true)
   assert.doesNotMatch(JSON.stringify(auth), /ghp_valid_fixture_for_test/)
-  await worker.request('audit.run', { workspaceKey })
+  assert.ok(auth.ghCliEnabled)
   const complete = await finished(worker)
   assert.match(complete.auth.problem ?? '', /SAML SSO/)
   assert.ok(seen.includes(`Bearer ${token}`))
@@ -239,12 +249,145 @@ test('auth requires a protected secret and refused credentials never fall throug
   )
 })
 
+for (const change of ['save token', 'clear token', 'disable CLI'] as const) {
+  test(`changing authentication during an audit: ${change}`, { timeout: 3000 }, async (t) => {
+    const token = 'ghp_valid_fixture_for_test'
+    const beforeAuth =
+      change === 'save token' ? null : `Bearer ${change === 'clear token' ? token : 'ghp_cli_fixture'}`
+    const afterAuth = change === 'save token' ? `Bearer ${token}` : null
+    const repos = change === 'save token' ? ['widget', 'other'] : ['widget']
+    const seen: { path: string; auth: string | null }[] = []
+    const obsolete: AbortSignal[] = []
+    let allObsoleteStarted!: () => void
+    const obsoleteStarted = new Promise<void>((resolve) => {
+      allObsoleteStarted = resolve
+    })
+    let finishObsolete!: () => void
+    const late = new Promise<void>((resolve) => {
+      finishObsolete = resolve
+    })
+    let finishReplacement!: () => void
+    const replacement = new Promise<void>((resolve) => {
+      finishReplacement = resolve
+    })
+    t.after(() => {
+      finishObsolete()
+      finishReplacement()
+    })
+    const { worker, host, workspaceKey, otherWorkspaceKey, changeFocus } = await setup(t, {
+      secondary: repos.length > 1,
+      remoteUrl: 'git@github.com:acme/widget.git',
+      token: change === 'clear token' ? token : undefined,
+      cliEnabled: change === 'disable CLI',
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname
+        const auth = new Headers(init?.headers).get('Authorization')
+        seen.push({ path, auth })
+        if (!repos.some((name) => path === `/repos/acme/${name}`)) return new Response(null, { status: 404 })
+        if (auth === beforeAuth) {
+          assert.ok(init?.signal)
+          obsolete.push(init.signal)
+          if (obsolete.length === repos.length) allObsoleteStarted()
+          // Deliberately ignore cancellation to exercise the late-response boundary.
+          await late
+          return new Response(null, { status: 403 })
+        }
+        assert.equal(auth, afterAuth)
+        await replacement
+        return Response.json({
+          visibility: 'public',
+          default_branch: 'main',
+          description: null,
+          homepage: null,
+          topics: [],
+          archived: false,
+          fork: false,
+          has_issues: false,
+          has_discussions: false,
+        })
+      },
+    })
+    await worker.request('state.get', {})
+    assert.deepEqual(await worker.request('audit.run', { workspaceKey }), { started: true })
+    if (repos.length > 1) {
+      changeFocus('fixture-other')
+      assert.deepEqual(await worker.request('audit.run', { workspaceKey: otherWorkspaceKey }), {
+        started: true,
+      })
+    }
+    await obsoleteStarted
+    const requestsBeforeChange = seen.length
+    const postIndex = worker.posts.length
+    if (change === 'save token') await worker.request('auth.saveToken', { token })
+    else if (change === 'clear token') await worker.request('auth.clearToken', {})
+    else await worker.request('auth.useGhCli', { enabled: false })
+    assert.ok(obsolete.every((signal) => signal.aborted))
+    const activeKey = repos.length > 1 ? otherWorkspaceKey : workspaceKey
+    assert.deepEqual(await worker.request('audit.run', { workspaceKey: activeKey }), { started: false })
+    finishReplacement()
+    const after = await finished(worker)
+    const mode = change === 'save token' ? 'token' : 'anonymous'
+    assert.equal(after.report?.sources.github.auth, mode)
+    assert.equal(after.report?.repository.visibility, 'public')
+    finishObsolete()
+    await nextTurn()
+    const settled = await finished(worker)
+    assert.equal(settled.reportId, after.reportId)
+    assert.equal(settled.auth.mode, mode)
+    assert.equal(settled.auth.problem, null)
+    if (repos.length > 1) {
+      changeFocus('fixture-ws')
+      assert.equal((await finished(worker)).report?.sources.github.auth, mode)
+    }
+    assert.equal(
+      seen.slice(requestsBeforeChange).filter(({ path }) => path === '/rate_limit').length,
+      repos.length,
+    )
+    assert.ok(
+      seen
+        .slice(requestsBeforeChange)
+        .every(({ auth, path }) => auth === (path.startsWith('/repos/acme/.github/') ? null : afterAuth)),
+    )
+    for (const { event, payload } of worker.posts.slice(postIndex)) {
+      const state = payload as typeof after
+      if (event === 'state.changed' && state.report) assert.equal(state.report.sources.github.auth, mode)
+    }
+    assert.doesNotMatch(JSON.stringify(host.data().storage), /ghp_valid_fixture_for_test|ghp_cli_fixture/)
+  })
+}
+
+test('Markdown export rejects a changed workspace, target or report revision', async (t) => {
+  const { worker, workspaceKey, changeFocus } = await setup(t)
+  await worker.request('state.get', {})
+  await worker.request('audit.run', { workspaceKey })
+  const original = await finished(worker)
+  assert.ok(original.reportId)
+  const approval = { workspaceKey, reportId: original.reportId }
+  const revised = await worker.request('exception.set', {
+    workspaceKey,
+    checkId: 'contrib.contributing',
+    kind: 'wont_fix',
+    note: 'We use external docs.',
+  })
+  assert.equal(revised.kind === 'repo' && revised.report?.generatedAt, original.report?.generatedAt)
+  await assert.rejects(worker.request('report.markdown', approval), { code: 'conflict' })
+  assert.ok(revised.kind === 'repo' && revised.reportId)
+  const current = { workspaceKey, reportId: revised.reportId }
+  assert.match((await worker.request('report.markdown', current)).markdown, /We use external docs/)
+  changeFocus('missing-workspace')
+  await assert.rejects(worker.request('report.markdown', current), { code: 'conflict' })
+  changeFocus('fixture-ws')
+  await worker.request('target.override', { workspaceKey, fullName: 'acme/other' })
+  await assert.rejects(worker.request('report.markdown', current), { code: 'conflict' })
+})
+
 test('one preview can launch at most once and a moved workspace cannot launch', async (t) => {
   const { worker, host, workspaceKey, changeFocus } = await setup(t)
   await worker.request('state.get', {})
   await worker.request('audit.run', { workspaceKey })
-  await finished(worker)
-  const report = await worker.request('report.markdown', { workspaceKey })
+  const complete = await finished(worker)
+  assert.ok(complete.reportId)
+  const report = await worker.request('report.markdown', { workspaceKey, reportId: complete.reportId })
   assert.match(report.markdown, /Open Source Health: Widget/)
   const preview = await worker.request('prompt.preview', { workspaceKey, checkId: 'docs.readme' })
   if (preview.kind !== 'ready') assert.fail(preview.reason)

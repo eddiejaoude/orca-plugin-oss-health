@@ -91,6 +91,8 @@ export type PanelState =
       target: AuditTarget
       /** Latest audit of this workspace's current target, null before the first. */
       report: AuditReport | null
+      /** Names the exact report revision that can be exported. */
+      reportId: string | null
       previous: PreviousAudit | null
       exceptions: CheckException[]
       running: boolean
@@ -183,7 +185,10 @@ declare module 'orca' {
      * A retry needs a fresh preview.
      */
     'agent.start': { input: WorkspaceRequest & { previewId: string }; output: { terminalId: string } }
-    'report.markdown': { input: WorkspaceRequest; output: { markdown: string; suggestedName: string } }
+    'report.markdown': {
+      input: WorkspaceRequest & { reportId: string }
+      output: { markdown: string; suggestedName: string }
+    }
     'auth.saveToken': { input: { token: string }; output: AuthStatus }
     'auth.clearToken': { input: Record<string, never>; output: AuthStatus }
     /** Detects the executable on the Orca host without checking or loading credentials. */

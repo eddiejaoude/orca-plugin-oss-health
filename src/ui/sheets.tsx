@@ -1,4 +1,4 @@
-import type { CheckException } from '../core/types.ts'
+import type { AuditReport, CheckException } from '../core/types.ts'
 import type { AuthStatus, PromptPreview } from '../plugin/protocol.ts'
 import { Icon } from './icons.tsx'
 import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
@@ -219,6 +219,38 @@ export function Settings({
           Health.
         </p>
       </section>
+    </Sheet>
+  )
+}
+
+export function ExportConfirmation({
+  name,
+  visibility,
+  close,
+  confirm,
+}: {
+  name: string
+  visibility: AuditReport['repository']['visibility']
+  close: () => void
+  confirm: () => void
+}) {
+  const detail =
+    visibility === 'private'
+      ? `${name} is a private repository.`
+      : visibility === 'internal'
+        ? `${name} is an internal repository.`
+        : `Visibility for ${name} could not be verified.`
+  return (
+    <Sheet title="Export this report?" detail={detail} close={close}>
+      <p class="hint">Markdown can include the repository name, file paths and exclusion notes.</p>
+      <div class="action-row">
+        <button class="button" type="button" autofocus onClick={close}>
+          Cancel
+        </button>
+        <button class="button primary" type="button" onClick={confirm}>
+          Export Markdown
+        </button>
+      </div>
     </Sheet>
   )
 }

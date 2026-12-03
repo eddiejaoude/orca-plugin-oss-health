@@ -32,6 +32,7 @@ const publicState = {
   workspace: { key: 'northstar', name: 'Toolkit', path: '/demo/toolkit', branch: 'main', remote: false },
   target: { repo, remote: { kind: 'github', host: 'github.com' }, override: null, fork: null },
   report,
+  reportId: 'toolkit-fixture',
   previous: { generatedAt: '2026-05-30T12:00:00Z', score: 62, comparableScore: null, rulesChanged: false },
   exceptions: [],
   running: false,
@@ -78,6 +79,7 @@ export const examples: { label: string; state: PanelState }[] = [
     state: {
       ...publicState,
       report: null,
+      reportId: null,
       running: true,
       progress: {
         workspaceKey: 'northstar',
