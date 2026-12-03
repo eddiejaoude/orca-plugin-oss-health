@@ -13,7 +13,7 @@ import { dependencyUpdates } from './security-dependency-updates.ts'
 import { securityPolicy } from './security-policy.ts'
 import { privateReporting } from './security-private-reporting.ts'
 
-/** Catalogue rows 11–23: discoverability, security and maintenance, and release management. */
+/** Catalogue rows 12–24: discoverability, security and maintenance, and release management. */
 export const discoverySecurityReleaseChecks: readonly CheckDefinition[] = [
   description,
   topics,
