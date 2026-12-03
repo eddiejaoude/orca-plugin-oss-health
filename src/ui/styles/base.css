@@ -10,17 +10,11 @@
   --focus: var(--orca-ring);
   --quiet: color-mix(in srgb, var(--surface) 92%, var(--ink));
   --tint: color-mix(in srgb, var(--surface) 94%, var(--accent));
-  --fail: #b42330;
-  --pass: #20664a;
-  --warn: #875518;
+  --fail: color-mix(in srgb, var(--orca-destructive, var(--ink)) 65%, var(--ink));
+  --pass: color-mix(in srgb, var(--accent) 50%, var(--ink));
+  --warn: var(--ink);
   --radius: clamp(8px, var(--orca-radius, 10px), 12px);
   --mono: var(--orca-font-mono, ui-monospace, monospace);
-}
-
-:root.dark {
-  --pass: #81d7af;
-  --warn: #edbd76;
-  --fail: #ff8b91;
 }
 
 [data-tone="bad"] {

@@ -91,7 +91,7 @@ The panel is desktop-only and English-only.
 
    | Key | Value | Per |
    | --- | --- | --- |
-   | `audit:<workspace key>` | `{ repo, latest, previous }`: the audited `owner/name` (or null), the reports, and the workspace path for display. When the audited repository changes (fork choice, override), `previous` is dropped, so audits of different repositories are never compared | workspace |
+   | `audit:<workspace key>` | `{ savedAt, latest, previous, reportId?, handoff? }`: save time, the latest and previous reports, an export revision ID and agent hand-off state. The repository is part of the report; no workspace path is stored here. `previous` only compares audits of the same repository | workspace |
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
@@ -167,12 +167,13 @@ contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
-Each audit first calls `GET /rate_limit`, which doesn't count against the limit. It plans for 8 counted
-requests (12 for a remote workspace or a fork's parent) and stops making network requests if the budget
-runs out. `GET /repos/{o}/{r}` goes first. **When it is unavailable, no other request for that repository
-is sent**, and their facts take its reason, so a private
-repository's 404 is never read as "no release". The owner `.github` tree is requested regardless, because it
-belongs to the owner. What a 404 or 409 means is fixed per request:
+Each audit with a GitHub target first calls `GET /rate_limit` separately; this does not count against
+the primary limit. The planned evidence budget is 8 requests for a worktree audit or 12 for a
+repository-tree audit (remote workspace, fork parent or a different target from the detected remote).
+The budget is an estimate: cache reuse, conditional requests and pagination affect the calls made
+and counted. `GET /repos/{o}/{r}` is the first evidence lookup. If it is unavailable, other requests for
+that repository are skipped and inherit its reason. The owner `.github` lookup still runs. What a
+404 or 409 means is fixed per request:
 
 | Request | Used for | 404 / 409 means |
 | --- | --- | --- |
@@ -181,21 +182,26 @@ belongs to the owner. What a 404 or 409 means is fixed per request:
 | `GET /repos/{o}/{r}/private-vulnerability-reporting` | `enabled` | unavailable (`not_found`) |
 | `GET /repos/{o}/{r}/issues?state=open&labels=good%20first%20issue&per_page=5` | open good first issues, counted to five; skip pull requests and follow up to four pages. If the count cannot be established, evidence is unavailable. | unavailable (`not_found`) |
 | `GET /repos/{o}/{r}/releases/latest` | latest release | the value "no release" |
-| owner `.github` tree | inherited files, shared by the owner's repositories | the value "this owner has no defaults" (an empty listing). Most owners have no public `.github` repository |
+| owner `.github` tree | public inherited files; cached under the audited repository, not shared between repositories | the value "this owner has no defaults" (an empty listing). Most owners have no public `.github` repository |
 | repository tree (remote workspace, fork parent, or to clarify a missing default branch) | file listing | 409 confirms no commits and an empty listing; 404 is unavailable (`not_found`) |
 
 ### Freshness
 
-- **Without a token** (60 requests an hour), each request's fact is reused for 10 minutes. A 304 and a
-  failed request still count against the limit.
-- **With a token**, every audit revalidates with `If-None-Match`. A 304 doesn't count against an
-  authenticated limit.
-- **A Re-audit the user presses** ignores the 10-minute reuse when the remaining budget covers the planned
-  requests plus 10.
-- **Budget.** Before making requests, the audit compares the remaining budget with the requests it plans.
-  When the budget is short, it uses stored facts. Requests it can't make and has nothing stored for are
-  `rate_limited`.
-- **Labels.** Every reused fact carries its fetch time, and the panel labels it ("from 8 min ago").
+- **Anonymous requests** (60 requests an hour) normally reuse each cached fact for 10 minutes. A 304
+  and a failed request still count against the anonymous limit.
+- **Authenticated requests** skip the 10-minute reuse window when the budget allows a request. The
+  client sends `If-None-Match` when it has an ETag. An authenticated 304 does not count against the
+  primary rate limit.
+- **Owner defaults** are always looked up anonymously. They use an anonymous cache entry in the
+  audited repository's cache and GitHub's anonymous rate limit even when the rest of the audit
+  is authenticated.
+- **Manual Re-audit** skips the 10-minute reuse when the planned budget plus 10 is available, or when
+  the rate limit could not be read. It does not override rate limits.
+- **Budget.** When the known budget is below the plan or is exhausted, the client uses stored facts
+  for requests under that budget. Without a cached fact, it reports `rate_limited`. With a token, the
+  owner-default lookup is not blocked by the authenticated budget. Network errors can also use cached facts.
+- **Labels.** Reused facts carry their fetch time. When the report includes a GitHub cache age, the
+  panel footer shows it.
 - A successful 304 refreshes the fact's timestamp. Offline or budget fallback keeps the stored timestamp.
 - There are no automatic retries and no background audits: the worker audits only while the panel is open.
 
@@ -384,14 +390,13 @@ The README-and-licence starter scores under 40; well-maintained reference projec
 
 ## 6. First-run states
 
-Local results render before any network request or credential prompt. Every state names one next action, and
-labels say exactly where the evidence came from. The "Gate" column assumes no other failures. It is the outcome
-a test asserts.
+When the audit reads a local worktree, available local results are published before GitHub collection begins.
+The full results follow after collection completes. The "Gate" column assumes no other failures.
 
 | State | Detected by | Shown | Gate |
 | --- | --- | --- | --- |
 | No workspace, or no Git repository | `readContext()` is `null`; the path has no `.git` (a folder row with a `.git` is audited normally) | "Open a Git repository in Orca to audit it." | no audit |
-| Public GitHub repository, no credential | GitHub returns public metadata | Local results first, then GitHub checks as they arrive. Footer: "Public repo · no sign-in needed · 60/h" and optional **GitHub settings** | score and level |
+| Public GitHub repository, no credential | GitHub returns public metadata | Local results first when available, then full results when GitHub collection completes. Footer: "Public repo · no sign-in needed · 60/h" and **GitHub settings** | score and level |
 | Private repository, no credential | 404 from `GET /repos/{o}/{r}` | "GitHub answered 404. The repository may be private, or the name may be wrong. Local checks ran." with **Connect GitHub** | no overall number when coverage is below the gate |
 | Credential without access (fine-grained scope, SAML SSO) | 403 or 404 with a token; `X-GitHub-SSO` header | The cause by name. Never falls through to another credential silently | no overall number |
 | Remote not on GitHub, no remote, unparsable host alias | host is not github.com | "This repository isn't on GitHub, so GitHub checks are skipped." Plus a manual `owner/repo` override | GitHub-only checks are `not_applicable`; the score comes from local checks when at least 8 are scored |
@@ -408,7 +413,7 @@ a test asserts.
 current target. After a fork choice or an override, the other repository's stored audit is not shown. With
 the `autoAudit` setting on (the default), the worker audits:
 
-- when the panel opens and the stored audit is older than 10 minutes;
+- when the panel opens without a matching audit, or the matching audit is older than 10 minutes;
 - when the panel, while open, hears `workspace.changed` and asks for state, and the worker finds that the
   focused workspace's key differs from the one it last answered for. The panel can't compare ids itself,
   because Orca withholds path-embedding workspace ids from frames;
@@ -432,7 +437,7 @@ evidence follows section 3.
     without looking up or using a credential. The opt-in is stored in `auth` (global). The worker only runs
     `gh auth token --hostname github.com` when an audit needs it and never stores the result. The CLI
     credential may have write access; this plugin uses it only for GitHub `GET` requests.
-- **Disconnect** is available for each: deleting the secret, or clearing the opt-in.
+- **Disconnect token** deletes the saved token. Unticking **Use my GitHub CLI login** clears the CLI opt-in.
 - A saved token takes precedence over the GitHub CLI login. If the chosen credential is refused, the audit
   reports it and does not try another.
 - Changing authentication cancels any GitHub audits in progress, replaces them with audits using the
@@ -463,11 +468,10 @@ evidence follows section 3.
     `.github/ISSUE_TEMPLATE/bug_report.yml`), never from a file name found in the repository.
 - When the repository fails its pattern, or the prompt would exceed 4,096 characters, **the hand-off is
   refused**. No prompt is built, and **Start agent** and **Copy prompt** are disabled with the reason.
-- **When the audit doesn't read the local worktree**, an agent's changes can't show in the next audit:
-  - Auditing a fork's parent: **Start agent** is disabled ("You're auditing `X`; an agent here would change
-    this fork"). **Copy prompt** stays available.
-  - A remote workspace: **Start agent** is available, and the sheet says the change shows in the audit
-    once it reaches `<default branch>`.
+- Auditing a fork's parent or overriding a detected repository with a different one disables **Start agent**:
+  the agent would edit the current workspace, not the audited repository. **Copy prompt** stays available.
+- A tree-based audit cannot see agent edits in the workspace. For remote workspaces, changes only appear in
+  file listings once they reach the audited default branch.
 - Templates ask the agent to request facts from the maintainer instead of inventing them: no made-up contact
   addresses, licences or support policies. Placeholders the agent cannot fill must stay visible, and the next
   audit flags them (section 4).
@@ -527,10 +531,10 @@ The quality bar is "feels like Apple and Vercel". These are the checks that make
 - **Layout.** One scrolling view: score header, category bars, recommendations, all checks, and a footer
   with the source and auth state. Settings live in a sheet. It works from 320 to 640 px wide.
 - **Scales.** A type scale of 11, 12, 13, 15, 20 and 32 px, and a 4 px spacing grid.
-- **Colour.** Colours come from the `--orca-*` tokens and one accent, with one exception: the status palette.
-  Frames get no success or warning token, so pass and warn use fixed colours, with separate light and dark
-  values, and fail uses `--orca-destructive`. Each status colour pairs with an icon and text, never colour
-  alone.
+- **Colour.** Panel design tokens come from Orca's `--orca-*` theme variables. Frames have no dedicated
+  success or warning token: pass blends the primary colour with the foreground, warning uses the
+  foreground, and fail blends destructive with foreground. Check status labels and icons identify the
+  outcome without relying on colour. The tokens follow Orca's live theme.
 - **Accessibility.** WCAG 2.2 AA contrast for text and status colours against `--orca-background` and
   `--orca-card` in Orca's default light and default dark themes. Every control is reachable by keyboard,
   with a visible focus ring. Respect `prefers-reduced-motion`. Landmarks and labels for screen readers.

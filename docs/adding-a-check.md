@@ -84,8 +84,13 @@ Rules:
   `suggestedPaths` in an outcome are for display only.
 - **Evidence sentences are for people:** short and specific. Return the files you found in `files`; the panel
   and the export phrase their provenance from it.
+- **Reuse the check helpers.** [`define.ts`](../src/core/checks/define.ts) has `fileRule`, `settingRule`
+  and `manualRule` for shared metadata and the fields specific to each kind of fix.
+  [`evidence.ts`](../src/core/checks/evidence.ts) has common file queries, `communityFile` for community
+  document checks and `outcome` for packaging a status with evidence and optional file paths.
 
 Add the check to its category group file in `src/core/checks/` (for example `docs-contrib.ts`), in catalogue order.
+The [catalogue index](../src/core/checks/index.ts) combines those groups.
 
 ## 3. Test it
 
@@ -122,4 +127,18 @@ test('is not verified when the owner defaults could not be read', () => {
 })
 ```
 
-Run `pnpm run test`, then `pnpm run check` before opening the pull request.
+## 4. Integrate and calibrate it
+
+- Update the healthy snapshot in [`catalogue.test.ts`](../src/core/checks/catalogue.test.ts) with
+  evidence that makes the new check pass. Update the expected check count (currently 23) and total
+  weight (currently 52), and cover absent, unavailable and inapplicable evidence as appropriate.
+- Review the recorded public audits in [`public-audits.json`](../src/core/__fixtures__/public-audits.json).
+  If the rule needs a new fact, update the relevant fixtures with representative evidence rather than
+  treating missing evidence as failure. Run [`calibration.test.ts`](../src/core/calibration.test.ts) to
+  check that reference projects still clear 85 and the README-and-licence starter stays below 40.
+  Fix unintended scoring changes rather than relaxing these guarantees to make the new check pass.
+- Update the [check catalogue](mvp-spec.md#4-check-catalogue-23-scored-checks), including the new rule's
+  evidence and outcomes, and update the count and weight totals in the specification and the count in
+  the [README](../README.md).
+
+Run `pnpm run check` before opening the pull request.

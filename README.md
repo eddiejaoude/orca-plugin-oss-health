@@ -4,12 +4,14 @@ Open Source Health is a free [Orca](https://orca.dev) plugin for maintainers who
 repositories easier to discover, use and contribute to. It runs 23 checks and tells you what to fix first,
 what the evidence was, and how much the change could help.
 
+Built by [Eddie Jaoude](https://github.com/eddiejaoude).
+
 [![Open Source Health in dark mode, auditing the example Northstar Toolkit repository](assets/dark.png)](assets/dark.png)
 [Light mode screenshot](assets/light.png) · [Project roadmap](docs/project-brief.md) · [Report an issue](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/new/choose)
 
 ## Installation
 
-Requires Orca 1.4.260 or later. Run:
+Requires Orca desktop 1.4.260 or later. Run:
 
 ```sh
 orca plugin install eddiejaoude/orca-plugin-oss-health
@@ -28,8 +30,36 @@ Node.js or a build step.
 3. For a file change, copy the implementation prompt or review it before starting a coding agent. Review
    the agent's edits, then choose **Re-audit**. For GitHub settings changes, the plugin opens the relevant
    page; you decide whether to change anything.
-4. Choose **Export Markdown** to save a report. Private or internal repositories, and reports whose
-   repository visibility could not be verified, require confirmation before export.
+4. Choose **Export Markdown** to save a report. The panel asks you to confirm before opening the save
+   dialog if the report is private, internal or not verified as public. Review the report before sharing
+   it: it can include repository details and exclusion notes.
+
+## Repository selection and supported workspaces
+
+The plugin uses `github.com`. GitHub Enterprise Server and `ghe.com` are not supported. Local Git
+repositories without a supported GitHub remote can still be checked locally.
+
+To override the detected repository for this workspace, open **GitHub settings** (or **Settings** when
+there is no GitHub target) at the bottom of the panel. Under **Repository target**, enter `owner/name`
+and choose **Save target**. Choose **Use detected target** to remove the override.
+
+For a detected fork, choose **Audit this fork** or **Audit the parent**. The choice is remembered for
+that fork. Auditing the parent, or overriding a detected repository with a different one, uses the
+target's GitHub default-branch file listing instead of the local worktree. **Start agent** is disabled
+because the agent would edit the current workspace, not the audit target. Use **Copy prompt** to take
+the prompt to a workspace for that repository.
+
+SSH and remote runtime workspaces require an `owner/name` target before you can audit. The plugin
+uses the GitHub default-branch file listing, not the remote working files. It can see whether a README
+exists, but the listing cannot verify its installation or usage instructions.
+
+## Audit and coding-agent settings
+
+Open **Orca Settings → Plugins → Open Source Health** to choose the **Coding agent** or turn off
+**Audit automatically**. By default, the plugin audits when you open the panel without a matching
+audit from the last 10 minutes, switch workspace with the panel open or change the audit target.
+With automatic auditing off, choose **Re-audit** in the panel whenever you want to refresh. A manual
+re-audit refreshes local evidence where available and may still reuse cached GitHub evidence.
 
 ## How the score works
 
@@ -39,6 +69,17 @@ With at least eight scored checks, 60% coverage shows a partial score and 90% al
 A verified missing licence or README can cap the score. Open **All checks** to see what was measured
 and where the evidence came from. Uncommitted improvements in the current worktree are marked separately.
 See the [scoring rules](docs/mvp-spec.md#5-scoring) for details.
+
+### Exclude or restore a check
+
+Expand a non-critical recommendation under **Next steps**, choose **Exclude…**, then select a reason
+and add a note explaining the decision. Exclusions are saved for the audited repository (or the
+workspace for a local-only audit). Critical checks cannot be excluded. To undo an exclusion, expand
+the check under **All checks** and choose **Restore check**.
+
+Excluded checks no longer contribute points or weight to the score. Excluding a check does not change
+coverage: the original evidence still determines whether it was verified. The panel shows the
+excluded share of applicable check weight separately.
 
 ## Privacy and GitHub access
 
@@ -52,11 +93,38 @@ GitHub tokens are never included in reports or prompts. Source files inspected i
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,
 Orca sends the prompt you approved to that agent; this is separate from the audit.
 
+### Troubleshoot GitHub evidence
+
+- **Cached evidence or rate limits:** The panel footer shows cache age and, when available, the
+  remaining request budget and its reset time. Anonymous requests normally reuse evidence for
+  10 minutes. The plugin can reuse older evidence when the budget is short or GitHub is unreachable.
+  If a limit is reached, wait until the reset time if shown, then choose **Re-audit**. A token can raise
+  the limit but does not guarantee fresh evidence.
+- **Not verified is not failed:** A check with unavailable evidence lowers coverage. It does not count
+  as a failed practice. A 404 can mean the repository or resource is private or the name is wrong.
+  If GitHub denies access (403), check whether the request was rate-limited or the credential has
+  access to the right repositories and permissions. If GitHub reports SAML SSO, authorise the
+  credential for the organisation.
+- **Saved token or GitHub CLI:** If Orca's OS keyring is unavailable, the plugin cannot save a token.
+  You can opt into **Use my GitHub CLI login** if `gh` is available on the Orca host. A saved token takes
+  precedence, and the plugin does not fall back to another credential when access is refused. Choose
+  **Disconnect token** to remove the saved token, or untick **Use my GitHub CLI login** to stop using
+  that login. To return to anonymous access, turn off both. Neither credential guarantees access to
+  every piece of evidence; public defaults from an owner's `.github` repository are always checked
+  anonymously.
+
 ## Development and contributions
 
 See [Contributing](CONTRIBUTING.md) for Node and pnpm setup, [the architecture](docs/architecture.md) for
 the Orca-independent auditing engine, or [Adding a check](docs/adding-a-check.md) for a first contribution.
 Report vulnerabilities using the [security policy](SECURITY.md).
+
+## Follow Eddie's work
+
+Follow me on [GitHub](https://github.com/eddiejaoude) for open-source projects, and on
+[X (Twitter)](https://twitter.com/eddiejaoude), [Substack](https://substack.com/@eddiejaoude),
+[YouTube](https://www.youtube.com/eddiejaoude) and [LinkedIn](https://www.linkedin.com/in/eddiejaoude/)
+to see what I’m building in public.
 
 ## Licence
 

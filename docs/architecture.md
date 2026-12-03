@@ -46,10 +46,12 @@ flowchart LR
    remote, and decides the audit target: the detected `owner/name`, the user's override, or the fork's
    parent.
 2. `src/local` lists the worktree (`git ls-files`, `git status`) and reads the documentation files. For a
-   remote workspace, or when the user audits a fork's parent, the files come from the default branch's tree
-   on GitHub instead (`RepoSnapshot.fileSource`).
-3. `src/github` checks `/rate_limit`, then collects repository evidence, using the cache when the budget
-   is short. It may read up to four pages of labelled issues to establish the count.
+   remote workspace, a fork-parent audit, or an override different from the detected repository, the
+   files come from the target's default branch tree on GitHub instead (`RepoSnapshot.fileSource`).
+3. `src/github` calls `/rate_limit` separately, then collects repository evidence with a planned budget of
+   8 requests for a worktree audit or 12 for a repository-tree audit. These are budgeting estimates, not
+   request counts: cache hits can avoid calls, and tree lookups or up to four pages of labelled issues
+   can add calls. Public owner defaults are requested anonymously with their own rate limit.
 4. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
    reason it is missing.
 5. The runner evaluates every check in `src/core/checks` against the snapshot. Checks are pure functions.
@@ -58,8 +60,8 @@ flowchart LR
    its `rulesetVersion`.
 7. The worker stores the report and posts `state.changed` to the panel.
 
-While the audit runs, `audit.progress` carries the results so far: the local checks first, before any network
-request, then the GitHub checks as their evidence arrives.
+While the audit runs, `audit.progress` publishes available local results before GitHub collection starts.
+The full set of check results is published after GitHub collection completes, not request by request.
 
 ## Storage
 
@@ -68,7 +70,7 @@ API responses are never stored; storage is an unencrypted file.
 
 | Key | Value | Per |
 | --- | --- | --- |
-| `audit:<workspace key>` | `{ repo, latest, previous }`: the audited `owner/name` (or null), the reports, and the workspace path for display. When the audited repository changes (fork choice, override), `previous` is dropped, so audits of different repositories are never compared | workspace |
+| `audit:<workspace key>` | `{ savedAt, latest, previous, reportId?, handoff? }`: save time, the latest and previous reports, an export revision ID and agent hand-off state. The repository is part of the report; no workspace path is stored here. `previous` only compares audits of the same repository | workspace |
 | `target:<workspace key>` | the `owner/name` override | workspace |
 | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
 | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
@@ -80,5 +82,5 @@ The GitHub token is kept only in Orca's encrypted `secrets`, under `githubToken`
 
 The panel is an HTML page (`src/ui/index.html`) that loads `main.tsx`, which Orca transpiles. Orca compiles
 JSX to `orca/jsx-runtime`, so an import map points that at the vendored Preact runtime in
-`src/ui/vendor/preact`. Styles are built only on Orca's `--orca-*` theme variables, so the panel follows
-light and dark themes live.
+`src/ui/vendor/preact`. Panel design tokens derive from Orca's `--orca-*` variables, so styles, including
+status colours, update with the live light or dark theme. Status text and icons do not rely on colour alone.

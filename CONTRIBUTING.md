@@ -9,8 +9,11 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org) 24 or newer (`.nvmrc` pins it; `nvm use` picks it up).
-- [pnpm](https://pnpm.io) (`corepack enable` installs the version in `package.json`).
+- [Node.js](https://nodejs.org) 24 or newer. To use the version pinned in `.nvmrc`, run `nvm install` and
+  `nvm use` from the checkout.
+- [Corepack](https://github.com/nodejs/corepack#how-to-install), to run the pnpm version pinned in
+  `package.json`. Node.js 25 and newer don't bundle Corepack. If `corepack --version` fails, run
+  `npm install --global corepack` with your chosen Node version active.
 - [Orca](https://orca.dev) 1.4.260 or newer, to run the plugin. The engine's tests don't need it.
 
 ## Set up
@@ -18,6 +21,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 ```sh
 git clone git@github.com:eddiejaoude/orca-plugin-oss-health.git
 cd orca-plugin-oss-health
+corepack enable
 pnpm install
 ```
 
