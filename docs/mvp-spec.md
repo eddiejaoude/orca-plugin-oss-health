@@ -554,10 +554,21 @@ The quality bar is "feels like Apple and Vercel". These are the checks that make
    Record the candidate SHA, the passing CI `check` job (including the Orca worker harness) and the
    local Orca version and results in the release pull request.
 2. Review live panel shots in both themes at 320 and 480 px, including changed flows.
-3. The plugin audits this repository (self-audit). Fix or explicitly justify each recommendation.
-4. Bump `version` in `orca-plugin.json` and `package.json`.
-5. Tag `vX.Y.Z` from `main`.
-6. Write the GitHub release notes.
+3. The plugin audits this repository (self-audit). Fix or explicitly justify each recommendation, and
+   record each justified one under [self-audit exceptions](#self-audit-exceptions).
+4. Re-read the public-facing text: `README.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `SECURITY.md`,
+   `GOVERNANCE.md`, the issue and pull request templates and the Orca listing. Fix anything stale about the
+   repository's visibility, status or features. Do this again whenever the repository's visibility changes.
+5. Check the discoverability metadata: the description says what the plugin does and who it is for; the
+   topics describe the subject (repository health, community health, maintainers) and include
+   `orca-plugin`; the homepage is the Orca listing; the social preview is `assets/social-preview.png`
+   (1280 × 640) and still matches the panel; and the
+   [Orca listing](https://orca.dev/plugins/eddiejaoude/orca-plugin-oss-health) shows the new version,
+   description and screenshots.
+6. Bump `version` in `orca-plugin.json` and `package.json`, and add the release's `CHANGELOG.md` entry.
+7. Tag `vX.Y.Z` from `main`.
+8. Publish the GitHub release with the `CHANGELOG.md` entry as its notes, word for word. Credit everyone
+   whose work shipped, including bug reports, check proposals, reviews, documentation and triage.
 
 In coordination with [#30](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/30), verify or
 enable the publication protections: require a pull request and the CI `check` job for `main`, block
@@ -566,11 +577,21 @@ request rules to tags. Verify private vulnerability reporting, add the `orca-plu
 any settings that cannot take effect until the repository is public. Tags are security-sensitive
 because installs update automatically.
 
+### Self-audit exceptions
+
+This repository adopts every check it ships. A pull request that adds a check makes this repository pass
+it in the same pull request, or adds an entry here: the check ID, why it does not apply or is not wanted,
+and the pull request that decided it. The same goes for an exception justified at release.
+
+None recorded.
+
 ## 11. Workflow
 
 Every change has an issue and a pull request into `main` that says `Closes #N`. A trivial fix (a typo, a
 dependency bump) may skip the issue. A pull request is merged with squash once CI is green and every
-review finding is fixed or answered on the thread.
+review finding is fixed or answered on the thread. A first-time contributor's branch, title and commit
+naming are fixed by the maintainer at squash-merge. Every issue and first-time pull request gets a human
+reply, and every issue a type and an area label, within 5 working days ([governance](../GOVERNANCE.md)).
 
 ## 12. Dependencies
 

@@ -1,13 +1,19 @@
 # Open Source Health
 
+[![CI](https://github.com/eddiejaoude/orca-plugin-oss-health/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eddiejaoude/orca-plugin-oss-health/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/eddiejaoude/orca-plugin-oss-health?include_prereleases)](https://github.com/eddiejaoude/orca-plugin-oss-health/releases)
+[![Licence: MIT](https://img.shields.io/github/license/eddiejaoude/orca-plugin-oss-health)](LICENSE)
+[![Good first issues](https://img.shields.io/github/issues/eddiejaoude/orca-plugin-oss-health/good%20first%20issue)](https://github.com/eddiejaoude/orca-plugin-oss-health/labels/good%20first%20issue)
+
 Open Source Health is a free [Orca](https://orca.dev) plugin for maintainers who want to make their GitHub
 repositories easier to discover, use and contribute to. It runs 23 checks and tells you what to fix first,
-what the evidence was, and how much the change could help.
+what the evidence was, and how much the change could help. If you maintain a project on GitHub and want
+more people to find it, use it and contribute to it, it is for you.
 
 Built by [Eddie Jaoude](https://github.com/eddiejaoude).
 
 [![Open Source Health in dark mode, auditing the example Northstar Toolkit repository](assets/dark.png)](assets/dark.png)
-[Light mode screenshot](assets/light.png) · [Project roadmap](docs/project-brief.md) · [Report an issue](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/new/choose)
+[Light mode screenshot](assets/light.png) · [Roadmap](docs/roadmap.md) · [Get help](SUPPORT.md) · [Report an issue](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/new/choose)
 
 ## Installation
 
@@ -115,9 +121,12 @@ Orca sends the prompt you approved to that agent; this is separate from the audi
 
 ## Development and contributions
 
-See [Contributing](CONTRIBUTING.md) for Node and pnpm setup, [the architecture](docs/architecture.md) for
-the Orca-independent auditing engine, or [Adding a check](docs/adding-a-check.md) for a first contribution.
-Report vulnerabilities using the [security policy](SECURITY.md).
+New contributors are welcome, with no write access needed: start with [Contributing](CONTRIBUTING.md),
+which covers forking, setup and how to claim a good first issue. [Adding a check](docs/adding-a-check.md)
+walks through the most common first contribution, and [the architecture](docs/architecture.md) explains the
+Orca-independent auditing engine. Ask questions as described in [Getting help](SUPPORT.md);
+[Governance](GOVERNANCE.md) says what you can expect from maintainers. Report vulnerabilities using the
+[security policy](SECURITY.md).
 
 ## Follow Eddie's work
 

@@ -63,6 +63,15 @@ under `src` lives in one of these folders, and test files are `*.test.ts`, the o
   opening the pull request, and say in it what you checked.
 - Update a branch from `main` with a merge commit. Never rebase a pushed branch, force-push or `--no-verify`.
 - Pull requests are squash-merged once CI is green and every review finding is fixed or answered.
+- Outside contributors' first pull requests follow the lighter path in CONTRIBUTING.md: drafts are fine,
+  and the maintainer fixes branch, title and commit naming at squash-merge. Don't ask them to redo it.
+- Every issue gets a type and an area label, and every issue and first-time pull request a human reply,
+  within 5 working days (GOVERNANCE.md).
+- A pull request that adds a check runs it on this repository and makes it pass in the same pull
+  request, or records an exception (docs/mvp-spec.md, "Self-audit exceptions").
+- Public-facing text (README, CONTRIBUTING, SUPPORT, SECURITY, GOVERNANCE, the issue and pull request
+  templates and the Orca listing) is re-read at every release and every change of repository visibility.
+  `CHANGELOG.md` and the GitHub release notes carry the same text.
 
 ## Review
 
@@ -79,3 +88,6 @@ An agent that writes a commit, pull request, review or comment says so:
 
 - Commits: a trailer `Assisted-by: <model> (<role>)`, e.g. `Assisted-by: Claude Opus 5.5 via Devin (WORKER2)`.
 - GitHub bodies end with a footer line: `— <model> (<role>, <effort>)`.
+
+Outside contributors may use AI assistance too; they name the tool and what it did in the pull request
+(CONTRIBUTING.md).

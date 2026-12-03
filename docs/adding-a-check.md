@@ -140,5 +140,9 @@ test('is not verified when the owner defaults could not be read', () => {
 - Update the [check catalogue](mvp-spec.md#4-check-catalogue-23-scored-checks), including the new rule's
   evidence and outcomes, and update the count and weight totals in the specification and the count in
   the [README](../README.md).
+- Run the new check on this repository: the project adopts every check it ships. If this repository
+  fails it, fix the repository in the same pull request (for example, add the file the check looks
+  for), or record why not under [self-audit exceptions](mvp-spec.md#self-audit-exceptions). Ask on
+  the pull request if you are unsure; the maintainer can add the file for you.
 
 Run `pnpm run check` before opening the pull request.
