@@ -72,7 +72,6 @@ export function emptyGitHub(overrides: Partial<GitHubEvidence> = {}): GitHubEvid
     auth: 'anonymous',
     repo: available(emptyRepo()),
     defaultBranch: available({ name: 'main', protected: false, lastCommitAt: '2026-05-30T12:00:00Z' }),
-    empty: false,
     privateVulnerabilityReporting: available(false),
     goodFirstIssues: available(0),
     latestRelease: available(null),

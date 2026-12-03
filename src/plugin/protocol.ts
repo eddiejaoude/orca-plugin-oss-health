@@ -74,10 +74,10 @@ export interface AuditProgress {
   /**
    * The checks evaluated so far, in catalogue order (docs/mvp-spec.md §6): the local checks
    * first, before any network request, then the GitHub checks as their evidence arrives. A check
-   * missing from the list is still pending. The finished audit arrives as `state.changed` with
-   * the new `report`.
+   * missing from the list is still pending. Score gain is computed only after the audit ends;
+   * the finished audit arrives as `state.changed` with the new `report`.
    */
-  results: CheckResult[]
+  results: Omit<CheckResult, 'gain'>[]
 }
 
 export type PanelState =
@@ -175,10 +175,12 @@ declare module 'orca' {
     /** Builds the agent prompt for one `file` recommendation of the current report. */
     'prompt.preview': { input: WorkspaceRequest & { checkId: string }; output: PromptPreview }
     /**
-     * Launches exactly the previewed prompt with the previewed agent. Rejected with `conflict`
-     * when the focus moved or `previewId` is unknown (a newer preview replaced it, or the worker
-     * restarted), and with the launch's own error when `agent.launch` rejects: the sheet shows its
-     * message and keeps **Copy prompt**.
+     * Launches exactly one agent with the previewed prompt. Rejects a disabled preview with
+     * `not_permitted`, and a changed focus, an unknown, replaced or used preview, or an active
+     * hand-off in the workspace with `conflict`. Consume the preview and reserve the workspace
+     * before awaiting `agent.launch`, so overlapping requests cannot launch twice. If launch
+     * rejects, release the reservation, show the error, and keep **Copy prompt** available.
+     * A retry needs a fresh preview.
      */
     'agent.start': { input: WorkspaceRequest & { previewId: string }; output: { terminalId: string } }
     'report.markdown': { input: WorkspaceRequest; output: { markdown: string; suggestedName: string } }

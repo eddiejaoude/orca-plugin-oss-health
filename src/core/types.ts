@@ -161,13 +161,8 @@ export interface RateLimit {
 export interface GitHubEvidence {
   auth: AuthMode
   repo: Fact<GitHubRepo>
-  /** Unavailable (`not_found`) when the repository has no commits. */
-  defaultBranch: Fact<BranchInfo>
-  /**
-   * The repository has no commits: `branches/{default}` answered 404 or 409 after the repository
-   * request succeeded (docs/mvp-spec.md §6). Scoring then shows no overall number (§5).
-   */
-  empty: boolean
+  /** Null only for a confirmed empty repository; a missing or inaccessible branch is unavailable. */
+  defaultBranch: Fact<BranchInfo | null>
   privateVulnerabilityReporting: Fact<boolean>
   /** Open issues labelled `good first issue`, counted up to 5. */
   goodFirstIssues: Fact<number>
@@ -246,10 +241,10 @@ export interface CheckOutcome {
   /** The files the check found. */
   files?: FileEvidence[]
   /**
-   * Repository paths the result is about, for display: the file found, or where it would go.
-   * Repository text: never sent to an agent, whose prompt uses the check's `agentPaths`.
+   * Suggested paths for a missing file, for display only. Found files are recorded in `files`;
+   * prompts use the check's static `agentPaths`.
    */
-  paths?: string[]
+  suggestedPaths?: string[]
 }
 
 export interface Recommendation {
@@ -353,8 +348,8 @@ export interface CheckResult {
   evidence: string[]
   /** The files the check found, with provenance (export items 6 and 7, docs/mvp-spec.md §8). */
   files: FileEvidence[]
-  /** For display only, as `CheckOutcome.paths`; never sent to an agent. */
-  paths: string[]
+  /** For display only, as `CheckOutcome.suggestedPaths`. */
+  suggestedPaths: string[]
   /**
    * For `not_verified`, and `ignored` over unavailable evidence: why it was unavailable. For
    * `not_applicable` because the repository isn't on GitHub: `not_github`.
@@ -381,8 +376,8 @@ export interface PrioritisedRecommendation extends Recommendation {
   fix: FixKind
   gain: number
   evidence: string[]
-  /** For display only, as `CheckOutcome.paths`; the prompt uses the check's `agentPaths`. */
-  paths: string[]
+  /** For display only, as `CheckOutcome.suggestedPaths`. */
+  suggestedPaths: string[]
   docs: DocLink[]
   /** Critical or high impact, and low effort. */
   quickWin: boolean
@@ -452,7 +447,7 @@ export interface AuditReport {
     defaultBranch: string | null
     /** Shows the archived banner; false when unknown. */
     archived: boolean
-    /** No commits yet (`GitHubEvidence.empty`): no overall number is shown. */
+    /** The default branch fact confirmed that the repository has no commits. */
     empty: boolean
     /** Where the file checks read (`RepoSnapshot.fileSource`). */
     fileSource: PrimarySource

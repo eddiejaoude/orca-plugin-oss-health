@@ -16,7 +16,7 @@ issue first. A good check is:
 
 ```ts
 // src/core/checks/contrib-contributing.ts: check 5, without its placeholder rule
-import { findFile, readContent } from '../files.ts'
+import { findFiles, readContent } from '../files.ts'
 import type { CheckDefinition } from '../types.ts'
 
 export const contributing: CheckDefinition = {
@@ -43,10 +43,10 @@ export const contributing: CheckDefinition = {
     'Create {paths} for {repo} describing how to set up the project, run its tests and submit a pull request.',
   agentPaths: ['CONTRIBUTING.md'],
   evaluate(ctx) {
-    const file = findFile(ctx, ['CONTRIBUTING'], { inheritable: true })
+    const [file] = findFiles(ctx, [{ communityStems: ['CONTRIBUTING'], inheritable: true }])
     if (!file)
-      return { status: 'fail', evidence: ['No CONTRIBUTING file found.'], paths: ['CONTRIBUTING.md'] }
-    const found = { files: [file], paths: [file.path] }
+      return { status: 'fail', evidence: ['No CONTRIBUTING file found.'], suggestedPaths: ['CONTRIBUTING.md'] }
+    const found = { files: [file] }
     const text = readContent(ctx, file)
     if (text === null)
       return { status: 'pass', evidence: [`Found ${file.path}; content not checked.`], ...found }
@@ -60,11 +60,11 @@ export const contributing: CheckDefinition = {
 
 Rules:
 
-- **Read evidence only through `ctx.need(fact)` and the helpers in `src/core/files.ts`:** `findFile` for a
-  name (`prefix: true` for `LICENSE-MIT` style names, `extensions` to accept only some endings) and
-  `findFilesIn` for the files in a directory. They search the worktree or the repository tree, then the
-  owner defaults for inheritable files. When evidence is missing they throw, and the runner reports the check
-  as `not_verified`. Never treat missing evidence as "absent".
+- **Read evidence only through `ctx.need(fact)` and `findFiles`:** pass all alternatives together so a
+  local match is not masked by a missing fallback. Use `communityStems` for GitHub names such as
+  CONTRIBUTING, or `names` for exact names and `*` patterns. Set `directory` to get all matching direct
+  children. A conclusive miss returns an empty array. When evidence is unavailable, the helper throws
+  and the runner reports the check as `not_verified`. Never treat missing evidence as "absent".
 - **Contents are a bonus.** `readContent` returns null for inherited and repository-tree files, and for a file
   that couldn't be read: decide on existence and say "content not checked". Only checks 2 and 3 can't decide
   without the text; they use `requireContent`, which makes them `not_verified` instead.
@@ -75,8 +75,8 @@ Rules:
   history honest.
 - **`agentTask` is a fixed instruction, and `agentPaths` its constant paths.** The task may use only the
   `{repo}`, `{branch}` and `{paths}` placeholders, `{paths}` is filled only from `agentPaths`, and neither may
-  include text from the repository. A file name the check found never reaches a prompt: `paths` in an outcome
-  is for display only.
+  include text from the repository. A file name the check found never reaches a prompt: `files` and
+  `suggestedPaths` in an outcome are for display only.
 - **Evidence sentences are for people:** short and specific. Return the files you found in `files`; the panel
   and the export phrase their provenance from it.
 

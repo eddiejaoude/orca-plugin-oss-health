@@ -123,7 +123,7 @@ The panel is desktop-only and English-only.
 
 Collectors build a `RepoSnapshot`. Every piece of evidence is a `Fact`: either a value, or a typed reason it
 could not be collected (`unauthenticated`, `forbidden`, `not_found`, `rate_limited`, `network`,
-`remote_workspace`, `not_github`, `error`). A check never treats unavailable evidence as absent:
+`remote_workspace`, `not_github`, `truncated`, `error`). A check never treats unavailable evidence as absent:
 
 - an unavailable fact makes the check `not_verified`;
 - `not_github` makes it `not_applicable` instead, except where a check uses a GitHub fact only for its
@@ -152,11 +152,11 @@ When a listing is truncated (more than 5,000 entries, or `truncated: true` from 
 found in it, the check is `not_verified`, never `fail`.
 
 Only CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue templates and pull request templates can be inherited.
-README and LICENSE never are. The matcher follows GitHub: case-insensitive names, any extension,
-`-`/`_` variants, searched in `.github/`, then the root, then `docs/`. An inheritable file missing from the
-primary listing is looked up in the owner defaults. When the owner defaults are unavailable (rate limit,
-network, error), the check is `not_verified`. Off GitHub there are no owner defaults: the listing is empty,
-so checks 5, 6, 7, 8 and 15 evaluate on local files and fail when the file is missing.
+README and LICENSE never are. The matcher searches every alternative in the primary listing before trying
+inheritable alternatives in the owner defaults. Community stems are case-insensitive, accept any extension
+and treat `-` and `_` alike; their location order is `.github/`, root, then `docs/`. Other names use exact
+or `*` matches. If nothing matches and a needed listing is incomplete or unavailable, the check is
+`not_verified`. Off GitHub there are no owner defaults: checks 5, 6, 7, 8 and 15 use local files alone.
 
 The community profile endpoint is not used at runtime. It returns `null` for YAML issue forms and 404 for
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
@@ -167,7 +167,7 @@ contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
-Each audit first calls `GET /rate_limit`, which doesn't count against the limit. Then it makes 4–7 counted
+Each audit first calls `GET /rate_limit`, which doesn't count against the limit. Then it makes up to 8 counted
 requests (up to 12 for a remote workspace or a fork's parent). `GET /repos/{o}/{r}` goes first. **When it is
 unavailable, no other request for that repository is sent**, and their facts take its reason, so a private
 repository's 404 is never read as "no release". The owner `.github` tree is requested regardless, because it
@@ -176,12 +176,12 @@ belongs to the owner. What a 404 or 409 means is fixed per request:
 | Request | Used for | 404 / 409 means |
 | --- | --- | --- |
 | `GET /repos/{o}/{r}` | description, topics, homepage, licence, visibility, archived, fork, parent, default branch, issues and discussions enabled | unavailable (`not_found`): a private repository without access, or a wrong name |
-| `GET /repos/{o}/{r}/branches/{default}` | `protected`, last commit date | 404 or 409 (empty repository): unavailable (`not_found`) |
+| `GET /repos/{o}/{r}/branches/{default}` | `protected`, last commit date | 409 confirms no commits (`null`); 404 is unavailable (`not_found`) unless the default tree confirms an empty repository |
 | `GET /repos/{o}/{r}/private-vulnerability-reporting` | `enabled` | unavailable (`not_found`) |
 | `GET /repos/{o}/{r}/issues?state=open&labels=good%20first%20issue&per_page=5` | open good first issues; entries with a `pull_request` key are ignored | unavailable (`not_found`) |
 | `GET /repos/{o}/{r}/releases/latest` | latest release | the value "no release" |
 | owner `.github` tree | inherited files, shared by the owner's repositories | the value "this owner has no defaults" (an empty listing). Most owners have no public `.github` repository |
-| repository tree (remote workspace or fork parent) | file listing | 409 (empty repository): an empty listing; 404: unavailable (`not_found`) |
+| repository tree (remote workspace, fork parent, or to clarify a missing default branch) | file listing | 409 confirms no commits and an empty listing; 404 is unavailable (`not_found`) |
 
 ### Freshness
 
@@ -399,7 +399,7 @@ a test asserts.
 | Rate-limited | `x-ratelimit-remaining: 0`, 403 or 429, `retry-after` | Stored GitHub results with their age, "Resets at HH:MM", and fresh local checks | from the evidence available |
 | Offline, proxy or DNS failure | `fetch` rejects | "Can't reach api.github.com." GitHub checks show as `not_verified`, never as failed | no overall number without stored facts |
 | Archived repository | `archived: true` | Banner. Checks 9 and 20 are `not_applicable` | score and level |
-| Empty repository (no commits) | `branches/{default}` answers 404 or 409 | "This repository has no commits yet." | no overall number (the no-commits gate in §5) |
+| Empty repository (no commits) | the branch or tree request confirms it with 409 | "This repository has no commits yet." | no overall number (the no-commits gate in §5) |
 
 **Triggers.** The panel shows the stored audit for the workspace at once, but only when its `repo` equals the
 current target. After a fork choice or an override, the other repository's stored audit is not shown. With
@@ -466,8 +466,9 @@ evidence follows section 3.
   audit flags them (section 4).
 - **Preview and confirm in the panel:** the full prompt, its length, the agent and the workspace, then
   **Start agent** or **Copy prompt**.
-- When `agent.launch` rejects (the agent's CLI is missing, or the workspace is gone), the sheet shows the
-  reason and keeps **Copy prompt** available.
+- The worker rejects disabled previews and consumes each eligible preview before starting the agent. Double
+  clicks cannot launch twice. If launch rejects, show why, keep **Copy prompt**, and request a new preview
+  before a retry.
 - The agent runs in the user's workspace, under the user's agent account and quota. In a local worktree
   audit, re-auditing afterwards sees the uncommitted changes, labelled "in your working tree, not committed".
 - Prompt templates have hostile-input tests: repository names and paths containing backticks, `$(…)`,

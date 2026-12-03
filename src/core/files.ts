@@ -1,8 +1,5 @@
-// The one file matcher every file check uses (docs/mvp-spec.md §3). Every lookup searches the
-// primary listing (the worktree or the repository tree, as the collector chose), then, for
-// inheritable files, the owner's `.github` repository, and only then treats a truncated listing as
-// inconclusive. Names follow GitHub's rules: case-insensitive, `-` and `_` alike, any extension
-// unless the lookup lists them, in `.github/`, then the root, then `docs/`.
+// Search all file alternatives in the primary listing before looking in the owner's defaults
+// or treating a truncated listing as inconclusive (docs/mvp-spec.md §3).
 import { NotVerifiedError } from './context.ts'
 import type { CheckContext, FileEntry, FileEvidence, FileListing } from './types.ts'
 
@@ -16,63 +13,50 @@ const pathPrefix: Readonly<Record<Location, string>> = {
   '.circleci': '.circleci/',
 }
 
-/** GitHub's lookup order for community health files. */
-export const communityLocations: readonly Location[] = ['.github', 'root', 'docs']
+const communityLocations: readonly Location[] = ['.github', 'root', 'docs']
 
-export interface Lookup {
-  /** Search the owner's `.github` repository when the primary listing has no match. */
-  inheritable: boolean
-  /** Where to look, in order. Default: `communityLocations`. */
+/** An alternative file shape. Inheritance is opt-in for each shape. */
+export type FileQuery = {
+  inheritable?: boolean
+  /** Where to look, in order. Defaults to `.github/`, root, then `docs/`. */
   locations?: readonly Location[]
-  /**
-   * Allowed endings, compared case-insensitively, e.g. `['.yml', '.yaml']`. In a stem lookup only
-   * these may follow the stem (`''` allows the bare stem); otherwise the name must end with one.
-   * Default: any extension.
-   */
-  extensions?: readonly string[]
-}
-
-export interface FileLookup extends Lookup {
-  /**
-   * Also match a stem followed by `-`, `_` or `.` and any suffix, for licence and changelog style
-   * names: `LICENSE-MIT`, `LICENSE.APACHE`, `CHANGELOG-1.x.md`.
-   */
-  prefix?: boolean
-}
+  /** Optional directory within each location; only direct children count. */
+  directory?: string
+  /** File names to skip, e.g. `config.yml` in `.github/ISSUE_TEMPLATE/`. */
+  exclude?: readonly string[]
+} & (
+  | {
+      /** Case-insensitive exact names or patterns with `*` (within a basename only). */
+      names: readonly string[]
+    }
+  | {
+      /** GitHub community names: `-` and `_` are equivalent, with or without extensions. */
+      communityStems: readonly string[]
+    }
+)
 
 /** `Code-Of-Conduct` and `code_of_conduct` compare equal. */
 function normalise(name: string): string {
   return name.toLowerCase().replaceAll('-', '_')
 }
 
-/** Names of the files directly in `directory` (case-insensitive), with their entries. */
-function filesIn(listing: FileListing, directory: string): { name: string; file: FileEntry }[] {
-  const prefix = directory.toLowerCase()
-  return listing.files.flatMap((file) => {
-    if (!file.path.toLowerCase().startsWith(prefix)) return []
-    const name = file.path.slice(prefix.length)
-    return name.includes('/') ? [] : [{ name, file }]
-  })
-}
-
-function matchesStem(name: string, stems: readonly string[], lookup: FileLookup): boolean {
-  const normalised = normalise(name)
-  const { extensions } = lookup
-  if (lookup.prefix) {
-    const hasStem = stems.some((stem) => {
-      const wanted = normalise(stem)
-      const next = normalised.charAt(wanted.length)
-      return normalised.startsWith(wanted) && (next === '' || next === '_' || next === '.')
-    })
-    const lower = name.toLowerCase()
-    return hasStem && (!extensions || extensions.some((extension) => lower.endsWith(extension.toLowerCase())))
+function nameMatcher(query: FileQuery): (name: string) => boolean {
+  const excluded = new Set(query.exclude?.map((name) => name.toLowerCase()))
+  if ('communityStems' in query) {
+    const stems = new Set(query.communityStems.map(normalise))
+    return (name) => {
+      const dot = name.indexOf('.', 1)
+      return !excluded.has(name.toLowerCase()) && stems.has(normalise(dot < 0 ? name : name.slice(0, dot)))
+    }
   }
-  // The stem is everything before the first dot, so `README.zh-CN.md` has the stem `README`.
-  const dot = name.indexOf('.', 1)
-  const stem = dot === -1 ? normalised : normalised.slice(0, dot)
-  if (!stems.some((wanted) => normalise(wanted) === stem)) return false
-  const rest = dot === -1 ? '' : name.slice(dot).toLowerCase()
-  return !extensions || extensions.some((extension) => extension.toLowerCase() === rest)
+  const patterns = query.names.map((name) => {
+    const source = name
+      .split('*')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*')
+    return new RegExp(`^${source}$`, 'is')
+  })
+  return (name) => !excluded.has(name.toLowerCase()) && patterns.some((pattern) => pattern.test(name))
 }
 
 /** Deterministic everywhere: shortest first (`README.md` before `README.zh-CN.md`), then by code unit. */
@@ -81,26 +65,44 @@ function byPath(a: FileEntry, b: FileEntry): number {
 }
 
 /**
- * The search every lookup shares. The primary listing is the worktree's or the repository tree's,
- * as the collector chose (`RepoSnapshot.fileSource`). An inheritable file found in the owner
- * defaults counts even when the primary listing is truncated. A file found nowhere is
- * `not_verified` when a listing searched was truncated or the owner defaults are unavailable. Off
- * GitHub there are no owner defaults, so a missing file is simply missing.
+ * Return the first matching alternative, looking through every primary alternative before trying
+ * inheritable ones in the owner's defaults. A directory returns all its matching direct children;
+ * a standalone name returns the best match. A definitive miss returns an empty list.
  */
-function search(
-  ctx: CheckContext,
-  inheritable: boolean,
-  match: (listing: FileListing) => FileEntry[],
-): FileEvidence[] {
+export function findFiles(ctx: CheckContext, queries: readonly FileQuery[]): FileEvidence[] {
+  const alternatives = queries.map((query) => ({ query, matches: nameMatcher(query) }))
+  const match = (listing: FileListing, inherited: boolean): FileEntry[] => {
+    for (const { query, matches } of alternatives) {
+      if (inherited && !query.inheritable) continue
+      for (const location of query.locations ?? communityLocations) {
+        const prefix = `${pathPrefix[location]}${query.directory ? `${query.directory}/` : ''}`.toLowerCase()
+        let best: FileEntry | undefined
+        const children: FileEntry[] | undefined = query.directory ? [] : undefined
+        for (const file of listing.files) {
+          if (!file.path.toLowerCase().startsWith(prefix)) continue
+          const name = file.path.slice(prefix.length)
+          if (name.includes('/') || !matches(name)) continue
+          if (children) children.push(file)
+          else if (!best || byPath(file, best) < 0) best = file
+        }
+        if (best) return [best]
+        if (children?.length) return children.sort(byPath)
+      }
+    }
+    return []
+  }
   const { snapshot } = ctx
   const primary =
     snapshot.fileSource === 'repo-tree' ? ctx.need(snapshot.repoTree) : ctx.need(snapshot.worktree).listing
   let listing = primary
-  let found = match(primary)
-  const defaults = found.length === 0 && inheritable ? ctx.optional(snapshot.ownerDefaults) : undefined
+  let found = match(primary, false)
+  const defaults =
+    found.length === 0 && queries.some((query) => query.inheritable)
+      ? ctx.optional(snapshot.ownerDefaults)
+      : undefined
   if (defaults) {
     listing = defaults
-    found = match(defaults)
+    found = match(defaults, true)
   }
   if (found.length === 0 && (primary.truncated || defaults?.truncated)) {
     throw new NotVerifiedError('truncated', 'The file listing was too large to search completely.')
@@ -112,48 +114,6 @@ function search(
     repository: listing.repository ?? null,
     committed: listing.tracked ? file.committed : null,
   }))
-}
-
-/**
- * The first file directly in one of `lookup.locations` whose name has one of `stems`, searching
- * the locations in order, or null when there is none.
- */
-export function findFile(
-  ctx: CheckContext,
-  stems: readonly string[],
-  lookup: FileLookup,
-): FileEvidence | null {
-  const locations = lookup.locations ?? communityLocations
-  const [found] = search(ctx, lookup.inheritable, (listing) => {
-    for (const location of locations) {
-      const matches = filesIn(listing, pathPrefix[location]).filter(({ name }) =>
-        matchesStem(name, stems, lookup),
-      )
-      if (matches.length > 0) return [matches.map(({ file }) => file).sort(byPath)[0] as FileEntry]
-    }
-    return []
-  })
-  return found ?? null
-}
-
-/**
- * The files directly in `directory` inside the first of `lookup.locations` that has any, e.g.
- * `.github/ISSUE_TEMPLATE/` for `findFilesIn(ctx, 'ISSUE_TEMPLATE', { locations: ['.github'], … })`.
- * Empty when there are none. Same search and truncation rules as `findFile`.
- */
-export function findFilesIn(ctx: CheckContext, directory: string, lookup: Lookup): FileEvidence[] {
-  const locations = lookup.locations ?? communityLocations
-  const { extensions } = lookup
-  return search(ctx, lookup.inheritable, (listing) => {
-    for (const location of locations) {
-      const matches = filesIn(listing, `${pathPrefix[location]}${directory}/`).filter(({ name }) => {
-        const lower = name.toLowerCase()
-        return !extensions || extensions.some((extension) => lower.endsWith(extension.toLowerCase()))
-      })
-      if (matches.length > 0) return matches.map(({ file }) => file).sort(byPath)
-    }
-    return []
-  })
 }
 
 /** Where a found file lives, as the user should read it (docs/mvp-spec.md §3). */

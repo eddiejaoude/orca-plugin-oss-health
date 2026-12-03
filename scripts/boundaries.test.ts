@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { boundaryProblems } from './boundaries.ts'
 
 // Files the probes import. A vendored file is only an import target: its bare import is not reported.
@@ -47,6 +52,36 @@ const probes: { form: string; path: string; source: string; problem: RegExp | nu
     path: 'src/ui/note.tsx',
     source:
       "const quote = /'/\nexport const note = <p>Don't {quote.source}</p>\nimport pad from 'left-pad'\n",
+    problem: /the package left-pad/,
+  },
+  {
+    form: 'an import-equals declaration',
+    path: 'src/local/import-equals.cts',
+    source: "import pad = require('left-pad')\n",
+    problem: /the package left-pad/,
+  },
+  {
+    form: 'a type import expression from orca in the engine',
+    path: 'src/core/import-type.ts',
+    source: "export type Worker = import('orca/worker').OrcaWorkerApi\n",
+    problem: /core may not import orca\/worker/,
+  },
+  {
+    form: 'a type re-export from orca in the panel',
+    path: 'src/ui/export-type.ts',
+    source: "export type { OrcaPanelApi } from 'orca/panel'\n",
+    problem: null,
+  },
+  {
+    form: 'ordinary call expressions and JSDoc imports',
+    path: 'src/ui/ordinary.js',
+    source: "/** @import { x } from 'left-pad' */\nconsole.log('left-pad')\n",
+    problem: null,
+  },
+  {
+    form: 'a package in a nested dynamic import',
+    path: 'src/ui/nested.ts',
+    source: "export const load = () => import('left-pad')\n",
     problem: /the package left-pad/,
   },
   {
@@ -181,4 +216,55 @@ test('reports nothing for vendored files', () => {
     problems.filter((line) => line.startsWith('src/ui/vendor/')),
     [],
   )
+})
+
+const policy = {
+  core: { layers: ['core'], node: false, orca: false },
+  report: { layers: ['report', 'core'], node: false, orca: false },
+  github: { layers: ['github', 'core'], node: true, orca: false },
+  local: { layers: ['local', 'core'], node: true, orca: false },
+  plugin: { layers: ['plugin', 'core', 'github', 'local', 'report'], node: true, orca: true },
+  ui: { layers: ['ui', 'core', 'report', 'plugin'], node: false, orca: true },
+}
+
+test('enforces the complete relative, Node and Orca import policy', () => {
+  const layers = Object.keys(policy)
+  const targets = new Map(layers.map((layer) => [layer, layer === 'plugin' ? 'protocol.ts' : 'module.ts']))
+  const sources = new Map(layers.map((layer) => [`src/${layer}/${targets.get(layer)}`, 'export {}\n']))
+  const denials = new Map<string, RegExp>()
+  for (const [from, rule] of Object.entries(policy)) {
+    for (const to of layers) {
+      const path = `src/${from}/to-${to}.ts`
+      sources.set(path, `import '../${to}/${targets.get(to)}'\n`)
+      if (!rule.layers.includes(to)) denials.set(path, new RegExp(`${from} may not import ${to}`))
+    }
+    for (const [file, source, allowed, reason] of [
+      ['node', "import 'node:fs'", rule.node, /may not use node:fs/],
+      ['orca-type', "import type { X } from 'orca'", rule.orca, /may not import orca/],
+      ['orca-value', "import 'orca'", false, rule.orca ? /orca as a value/ : /may not import orca/],
+    ] as const) {
+      const path = `src/${from}/${file}.ts`
+      sources.set(path, source)
+      if (!allowed) denials.set(path, reason)
+    }
+  }
+  const reported = boundaryProblems(sources)
+  for (const [path, reason] of denials) {
+    assert.match(reported.filter((line) => line.startsWith(`${path}: `)).join('\n'), reason, path)
+  }
+  assert.equal(reported.length, denials.size, reported.join('\n'))
+})
+
+test('checks new source files but ignores worktree clutter', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'oss-health-boundaries-'))
+  t.after(() => rmSync(cwd, { force: true, recursive: true }))
+  execFileSync('git', ['init', '-q'], { cwd })
+  mkdirSync(join(cwd, 'src', 'core'), { recursive: true })
+  writeFileSync(join(cwd, '.gitignore'), '.DS_Store\n')
+  writeFileSync(join(cwd, 'src', '.DS_Store'), 'local metadata')
+  const entry = fileURLToPath(new URL('./check-boundaries.ts', import.meta.url))
+  const run = () => execFileSync(process.execPath, [entry], { cwd, stdio: 'pipe' })
+  assert.equal(run().toString(), '')
+  writeFileSync(join(cwd, 'src', 'core', 'bad.ts'), "import 'left-pad'\n")
+  assert.throws(run, /src\/core\/bad\.ts: imports the package left-pad/)
 })
