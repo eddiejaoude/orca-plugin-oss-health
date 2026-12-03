@@ -64,45 +64,47 @@ function byPath(a: FileEntry, b: FileEntry): number {
   return a.path.length - b.path.length || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
 }
 
+/** Select paths from one listing, without resolving inheritance or reading contents. */
+export function selectFiles(listing: FileListing, queries: readonly FileQuery[]): FileEntry[] {
+  for (const query of queries) {
+    if (listing.source === 'owner-defaults' && !query.inheritable) continue
+    const matches = nameMatcher(query)
+    for (const location of query.locations ?? communityLocations) {
+      const prefix = `${pathPrefix[location]}${query.directory ? `${query.directory}/` : ''}`.toLowerCase()
+      let best: FileEntry | undefined
+      const children: FileEntry[] | undefined = query.directory ? [] : undefined
+      for (const file of listing.files) {
+        if (!file.path.toLowerCase().startsWith(prefix)) continue
+        const name = file.path.slice(prefix.length)
+        if (name.includes('/') || !matches(name)) continue
+        if (children) children.push(file)
+        else if (!best || byPath(file, best) < 0) best = file
+      }
+      if (best) return [best]
+      if (children?.length) return children.sort(byPath)
+    }
+  }
+  return []
+}
+
 /**
  * Return the first matching alternative, looking through every primary alternative before trying
  * inheritable ones in the owner's defaults. A directory returns all its matching direct children;
  * a standalone name returns the best match. A definitive miss returns an empty list.
  */
 export function findFiles(ctx: CheckContext, queries: readonly FileQuery[]): FileEvidence[] {
-  const alternatives = queries.map((query) => ({ query, matches: nameMatcher(query) }))
-  const match = (listing: FileListing, inherited: boolean): FileEntry[] => {
-    for (const { query, matches } of alternatives) {
-      if (inherited && !query.inheritable) continue
-      for (const location of query.locations ?? communityLocations) {
-        const prefix = `${pathPrefix[location]}${query.directory ? `${query.directory}/` : ''}`.toLowerCase()
-        let best: FileEntry | undefined
-        const children: FileEntry[] | undefined = query.directory ? [] : undefined
-        for (const file of listing.files) {
-          if (!file.path.toLowerCase().startsWith(prefix)) continue
-          const name = file.path.slice(prefix.length)
-          if (name.includes('/') || !matches(name)) continue
-          if (children) children.push(file)
-          else if (!best || byPath(file, best) < 0) best = file
-        }
-        if (best) return [best]
-        if (children?.length) return children.sort(byPath)
-      }
-    }
-    return []
-  }
   const { snapshot } = ctx
   const primary =
     snapshot.fileSource === 'repo-tree' ? ctx.need(snapshot.repoTree) : ctx.need(snapshot.worktree).listing
   let listing = primary
-  let found = match(primary, false)
+  let found = selectFiles(primary, queries)
   const defaults =
     found.length === 0 && queries.some((query) => query.inheritable)
       ? ctx.optional(snapshot.ownerDefaults)
       : undefined
   if (defaults) {
     listing = defaults
-    found = match(defaults, true)
+    found = selectFiles(defaults, queries)
   }
   if (found.length === 0 && (primary.truncated || defaults?.truncated)) {
     throw new NotVerifiedError('truncated', 'The file listing was too large to search completely.')
