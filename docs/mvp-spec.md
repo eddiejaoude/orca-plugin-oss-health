@@ -82,10 +82,12 @@ The panel is desktop-only and English-only.
 
    The **workspace key** identifies a workspace in storage in every state. It is the first 16 hex
    characters of FNV-1a 64 over `hostId + "\n" + path`.
-6. **Agents.** `agent.launch` takes a known agent id, so the `agent` setting picks one (section 9). Launch
-   prompts are capped at 4,096 characters. `agent.status.changed` is experimental, so the panel subscribes to
-   it to offer **Re-audit** and doesn't depend on it. **`terminal.sendText` is never used:** it types into
-   whatever the terminal runs, a shell included.
+6. **Agents.** `agent.launch` takes a known agent id, so the `agent` setting picks one (section 9).
+   `workspace.create` (host API 1.8, capability `workspace:create`) creates a new branch and worktree in an
+   Orca project and starts that agent there with a prompt. Launch prompts are capped at 4,096 characters.
+   `agent.status.changed` is experimental, so the panel subscribes to it to offer **Re-audit** and doesn't
+   depend on it. **`terminal.sendText` is never used:** it types into whatever the terminal runs, a shell
+   included.
 7. **Storage.** Each value is at most 256 KiB, with 5 MiB and 1,024 keys per plugin. Raw API responses are
    never stored; storage is an unencrypted file. Keys:
 
@@ -455,36 +457,53 @@ evidence follows section 3.
 
 - Only `fix: 'file'` recommendations can be delegated. `setting` recommendations open a deep link to the
   GitHub settings page. `manual` recommendations explain the steps.
-- **One recommendation at a time, one launch path:** `agent.launch` in the focused workspace, with the agent
-  from the `agent` setting. A second hand-off in the same workspace is refused while the first agent is still
-  working.
+- **One prompt per hand-off, for one recommendation or a group.** **Hand to agent** previews the
+  recommendation it belongs to. In the preview, the user can tick more of the current report's `file`
+  recommendations to hand over together; the prompt lists them in priority order.
+- **Two places to run the agent from the `agent` setting:**
+  - **This workspace:** `agent.launch` in the focused workspace. A second hand-off in the same workspace is
+    refused while the first agent is still working.
+  - **A new worktree:** `workspace.create` with `agent` and `prompt`, in the focused workspace's Orca project
+    and host, so each fix lands on its own branch. A hand-off still working in the focused workspace doesn't
+    block it. The worktree is named `oss-health-<check id>-<6 hex>`, or `oss-health-<n>-fixes-<6 hex>` for a
+    group: constants and random characters, never repository text. **Start agent** is disabled with the
+    reason when Orca's host API is older than 1.8 or `workspace.list` names no project for the workspace.
 - **The prompt is a static template per check plus three typed parameters.** No other repository text and no
   API text goes into a prompt: no README excerpts, issue titles or descriptions.
   - **Repository:** owner `^[A-Za-z0-9-]{1,39}$` and name `^[A-Za-z0-9._-]{1,100}$`, joined by `/`. When there
     is no GitHub repository, the prompt says "this repository" instead.
   - **Branch:** the worktree's current branch, matching `^[A-Za-z0-9._/-]{1,100}$` with no `..`. When it
-    doesn't match, the prompt says "the current branch" instead. A branch is never a reason to refuse.
+    doesn't match, or the agent runs in a new worktree whose branch Orca names, the prompt says "the current
+    branch" instead. A branch is never a reason to refuse.
   - **Paths:** chosen only from the check's own constant list (such as `CONTRIBUTING.md`,
     `.github/ISSUE_TEMPLATE/bug_report.yml`), never from a file name found in the repository.
+- **A grouped prompt is the same template:** the shared instructions, repository and branch once, then for
+  each check its static title, paths, task, reason and steps, numbered, and one closing line naming every
+  check. Each check passes the same validation as on its own, and a check appears at most once.
 - When the repository fails its pattern, or the prompt would exceed 4,096 characters, **the hand-off is
-  refused**. No prompt is built, and **Start agent** and **Copy prompt** are disabled with the reason.
-- Auditing a fork's parent or overriding a detected repository with a different one disables **Start agent**:
-  the agent would edit the current workspace, not the audited repository. **Copy prompt** stays available.
+  refused**. No prompt is built, and **Start agent** and **Copy prompt** are disabled with the reason. For a
+  group, the user unticks recommendations until it fits.
+- Auditing a fork's parent or overriding a detected repository with a different one disables **Start agent**
+  in both places: the agent would edit the current workspace's project, not the audited repository. **Copy
+  prompt** stays available.
 - A tree-based audit cannot see agent edits in the workspace. For remote workspaces, changes only appear in
   file listings once they reach the audited default branch.
 - Templates ask the agent to request facts from the maintainer instead of inventing them: no made-up contact
   addresses, licences or support policies. Placeholders the agent cannot fill must stay visible, and the next
   audit flags them (section 4).
-- **Preview and confirm in the panel:** the full prompt, its length, the agent and the workspace, then
-  **Start agent** or **Copy prompt**.
+- **Preview and confirm in the panel:** the recommendations in the prompt, where the agent runs, the full
+  prompt, its length, the agent and the workspace, then **Start agent** or **Copy prompt**. Changing the
+  recommendations or the place builds a new preview.
 - The worker rejects disabled previews and consumes each eligible preview before starting the agent. Double
   clicks cannot launch twice. If launch rejects, show why, keep **Copy prompt**, and request a new preview
   before a retry.
-- The agent runs in the user's workspace, under the user's agent account and quota. In a local worktree
-  audit, re-auditing afterwards sees the uncommitted changes, labelled "in your working tree, not committed".
+- The agent runs under the user's agent account and quota. In a local worktree audit of the workspace it ran
+  in, re-auditing afterwards sees the uncommitted changes, labelled "in your working tree, not committed".
+  Changes in a new worktree appear in that workspace's audit, and in this one only once they reach its
+  branch.
 - Prompt templates have hostile-input tests: repository names and paths containing backticks, `$(…)`,
   newlines, instruction-like text, Unicode lookalikes and over-long values are refused; such branches are
-  replaced.
+  replaced. A group holding one unsafe, repeated or non-file recommendation is refused whole.
 
 ### Markdown export
 
@@ -511,9 +530,10 @@ for Markdown, and it never contains tokens or absolute local paths.
 | Phase | Capabilities | Contributions |
 | --- | --- | --- |
 | MVP | `workspace:read`, `storage:own`, `secrets:own`, `settings:own`, `agent:launch`, `agent:read` | one panel; settings `agent` and `autoAudit`; no events (the panel subscribes to `workspace.changed` while open) |
-| Phase 2 | + `workspace:create` (new worktree per fix), if added | — |
+| Phase 2 | + `workspace:create` (a new worktree per fix) | — |
 
 The MVP requests its full set from the first release, so later phases need as few new approvals as possible.
+Phase 2 adds `workspace:create`, so Orca asks users to approve that update once more.
 
 Settings:
 

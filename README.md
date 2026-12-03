@@ -33,9 +33,11 @@ Node.js or a build step.
 1. Open a GitHub repository in Orca, then open **Open Source Health** in the right sidebar.
 2. Look at **Health by category** and **Next steps**. Choose **Quick wins** to find high-impact, low-effort fixes. Expand
    any recommendation to see its evidence and instructions.
-3. For a file change, copy the implementation prompt or review it before starting a coding agent. Review
-   the agent's edits, then choose **Re-audit**. For GitHub settings changes, the plugin opens the relevant
-   page; you decide whether to change anything.
+3. For a file change, choose **Hand to agent** to review the implementation prompt, then copy it or start a
+   coding agent. Tick related file changes to hand them over in one prompt, and choose whether the agent
+   works in this workspace or in a new worktree on its own branch. Review the agent's edits, then choose
+   **Re-audit**. For GitHub settings changes, the plugin opens the relevant page; you decide whether to
+   change anything.
 4. Choose **Export Markdown** to save a report. The panel asks you to confirm before opening the save
    dialog if the report is private, internal or not verified as public. Review the report before sharing
    it: it can include repository details and exclusion notes.
@@ -51,9 +53,9 @@ and choose **Save target**. Choose **Use detected target** to remove the overrid
 
 For a detected fork, choose **Audit this fork** or **Audit the parent**. The choice is remembered for
 that fork. Auditing the parent, or overriding a detected repository with a different one, uses the
-target's GitHub default-branch file listing instead of the local worktree. **Start agent** is disabled
-because the agent would edit the current workspace, not the audit target. Use **Copy prompt** to take
-the prompt to a workspace for that repository.
+target's GitHub default-branch file listing instead of the local worktree. **Start agent** is disabled,
+in this workspace or a new worktree, because the agent would edit the current project, not the audit
+target. Use **Copy prompt** to take the prompt to a workspace for that repository.
 
 SSH and remote runtime workspaces require an `owner/name` target before you can audit. The plugin
 uses the GitHub default-branch file listing, not the remote working files. It can see whether a README
@@ -97,7 +99,9 @@ The plugin sends only `GET` requests to `api.github.com`, even if the CLI token 
 
 GitHub tokens are never included in reports or prompts. Source files inspected in the worktree stay
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,
-Orca sends the prompt you approved to that agent; this is separate from the audit.
+Orca sends the prompt you approved to that agent; this is separate from the audit. Starting it in a
+new worktree asks Orca to create a branch and worktree in your project, which is why the plugin
+requests Orca's permission to create workspaces.
 
 ### Troubleshoot GitHub evidence
 

@@ -1,7 +1,7 @@
 import type {} from 'orca/frame'
 import { redactSecrets } from '../core/redaction.ts'
 import type { CheckException, PrioritisedRecommendation } from '../core/types.ts'
-import type { AuthStatus, PanelState, PromptPreview } from '../plugin/protocol.ts'
+import type { AuthStatus, HandoffPlace, PanelState, PromptPreview } from '../plugin/protocol.ts'
 import { Dashboard, type DashboardActions } from './dashboard.tsx'
 import { type ExportSelection, ReportExport } from './export.ts'
 import { Exclusion, ExportConfirmation, Handoff, Settings } from './sheets.tsx'
@@ -11,7 +11,7 @@ import { render } from './vendor/preact/src/index.js'
 type Modal =
   | { kind: 'settings' }
   | { kind: 'exclude'; id: string }
-  | { kind: 'handoff'; id: string }
+  | { kind: 'handoff'; ids: string[]; place: HandoffPlace }
   | { kind: 'export'; selection: ExportSelection }
 
 function keyFor(state: PanelState | null): string | null {
@@ -36,6 +36,7 @@ function App() {
   const sequence = useRef(0)
   const previewSequence = useRef(0)
   const terminal = useRef<string | null>(null)
+  const place = useRef<HandoffPlace>('workspace')
 
   function apply(next: PanelState) {
     if (reportExport.update(next)) setModal((current) => (current?.kind === 'export' ? null : current))
@@ -142,19 +143,20 @@ function App() {
     return copied
   }
 
-  async function openPreview(id: string) {
+  async function openPreview(ids: string[], at: HandoffPlace) {
     const workspaceKey = keyFor(live.current)
     if (!workspaceKey) return
     const turn = ++previewSequence.current
+    place.current = at
     setPreview(null)
     setHandoffError('')
-    setModal({ kind: 'handoff', id })
+    setModal({ kind: 'handoff', ids, place: at })
     try {
-      const result = await orca.plugin.request('prompt.preview', { workspaceKey, checkId: id })
+      const result = await orca.plugin.request('prompt.preview', { workspaceKey, checkIds: ids, place: at })
       if (previewSequence.current === turn) setPreview(result)
     } catch (error) {
       if (previewSequence.current === turn)
-        setPreview({ kind: 'refused', checkId: id, reason: problemText(error) })
+        setPreview({ kind: 'refused', checkIds: ids, reason: problemText(error) })
     }
   }
 
@@ -169,8 +171,12 @@ function App() {
     if (!workspaceKey) return false
     try {
       const result = await orca.plugin.request('agent.start', { workspaceKey, previewId })
-      terminal.current = result.terminalId
-      setNotice('Agent started. Review its changes before keeping them.')
+      if (result.place === 'workspace') {
+        terminal.current = result.terminalId
+        setNotice('Agent started. Review its changes before keeping them.')
+      } else {
+        setNotice('Agent started in a new worktree. Review its branch before keeping the changes.')
+      }
       closeModal()
       return true
     } catch (error) {
@@ -240,7 +246,7 @@ function App() {
         const value = await orca.plugin.request('target.fork', { workspaceKey, choice })
         if (keyFor(live.current) === workspaceKey) apply(value)
       }),
-    review: (item: PrioritisedRecommendation) => void openPreview(item.checkId),
+    review: (item: PrioritisedRecommendation) => void openPreview([item.checkId], place.current),
     exclude: (id) => setModal({ kind: 'exclude', id }),
     restore: (checkId) =>
       void action(async () => {
@@ -289,11 +295,19 @@ function App() {
       {modal?.kind === 'handoff' ? (
         <Handoff
           preview={preview}
+          fixes={
+            state?.kind === 'repo'
+              ? (state.report?.recommendations.filter(({ delegable }) => delegable) ?? [])
+              : []
+          }
+          selected={modal.ids}
+          place={modal.place}
+          choose={(ids, at) => void openPreview(ids, at)}
           close={closeModal}
           copy={copy}
           start={launch}
           error={handoffError || undefined}
-          retry={() => void openPreview(modal.id)}
+          retry={() => void openPreview(modal.ids, modal.place)}
           remote={state?.kind === 'repo' && state.workspace.remote}
         />
       ) : null}
