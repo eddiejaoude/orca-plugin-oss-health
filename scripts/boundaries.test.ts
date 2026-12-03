@@ -258,12 +258,17 @@ test('enforces the complete relative, Node and Orca import policy', () => {
 test('checks new source files but ignores worktree clutter', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'oss-health-boundaries-'))
   t.after(() => rmSync(cwd, { force: true, recursive: true }))
-  execFileSync('git', ['init', '-q'], { cwd })
+  const env = { ...process.env }
+  const gitVariables = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' })
+  for (const key of gitVariables.trim().split('\n')) {
+    delete env[key]
+  }
+  execFileSync('git', ['init', '-q'], { cwd, env })
   mkdirSync(join(cwd, 'src', 'core'), { recursive: true })
   writeFileSync(join(cwd, '.gitignore'), '.DS_Store\n')
   writeFileSync(join(cwd, 'src', '.DS_Store'), 'local metadata')
   const entry = fileURLToPath(new URL('./check-boundaries.ts', import.meta.url))
-  const run = () => execFileSync(process.execPath, [entry], { cwd, stdio: 'pipe' })
+  const run = () => execFileSync(process.execPath, [entry], { cwd, env, stdio: 'pipe' })
   assert.equal(run().toString(), '')
   writeFileSync(join(cwd, 'src', 'core', 'bad.ts'), "import 'left-pad'\n")
   assert.throws(run, /src\/core\/bad\.ts: imports the package left-pad/)

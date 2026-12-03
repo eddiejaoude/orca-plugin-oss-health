@@ -69,7 +69,13 @@ test('recognises WSL and does not read from remote workspaces', async () => {
 test('distinguishes committed, edited, untracked and deleted files', { skip: skipWithoutGit }, async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'oss-health-worktree-')))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
+  // Git exports repository variables to hooks. Never let them point the fixture at this checkout.
+  const env = { ...process.env }
+  const gitVariables = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' })
+  for (const key of gitVariables.trim().split('\n')) {
+    delete env[key]
+  }
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, stdio: 'pipe' })
   git('init', '-q', '-b', 'main')
   await mkdir(join(root, 'docs', 'PULL_REQUEST_TEMPLATE'), { recursive: true })
   await writeFile(join(root, '.gitignore'), 'SECURITY.md\n')
