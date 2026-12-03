@@ -55,7 +55,7 @@ test('all 23 rules pass when their evidence is present', () => {
   assert.equal(new Set(checks.map(({ id }) => id)).size, 23)
   assert.equal(
     checks.reduce((total, check) => total + impactWeight[check.impact], 0),
-    55,
+    52,
   )
   for (const check of checks) expectStatus(healthy, check.id, 'pass')
 })

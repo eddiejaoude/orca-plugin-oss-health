@@ -5,9 +5,10 @@ import { licenceQuery, outcome } from './evidence.ts'
 export const licenceDetected = manualRule(
   {
     id: 'discover.license-detected',
+    version: 2,
     title: 'GitHub licence detection',
     category: 'discoverability',
-    impact: 'medium',
+    impact: 'low',
     effort: 'low',
     description: 'GitHub displays and indexes licences that it can recognise.',
     action: 'Make the licence recognisable',

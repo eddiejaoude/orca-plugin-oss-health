@@ -216,35 +216,35 @@ The **Result** column is the only source of each check's outcomes.
 | 1 | `docs.readme` | Documentation | critical (5) | medium | file | README in `.github/`, root or `docs/` (never inherited) | pass / fail; warn when readable and under 300 characters |
 | 2 | `docs.readme-install` | Documentation | medium (2) | low | file | README heading matching `install`, `getting started`, `quick start`, `quickstart` or `setup`, outside code fences | pass / warn; N/A when there is no README or it isn't Markdown; not verified when the README can't be read |
 | 3 | `docs.readme-usage` | Documentation | medium (2) | low | file | README heading matching `usage`, `example` or `examples`, or a fenced code block | pass / warn; N/A, not verified as for 2 |
-| 4 | `docs.license-file` | Documentation | critical (5) | low | file | `LICENSE*`, `LICENCE*`, `COPYING*`, `UNLICENSE*` in the root, or a `LICENSES/` directory (never inherited) | pass / fail |
+| 4 | `docs.license-file` | Documentation | critical (5) | low | file | `LICENSE`, `LICENCE`, `COPYING`, `UNLICENSE` and their suffix variants, `MIT-LICENSE`, or a `LICENSES/` directory (never inherited) | pass / fail |
 | 5 | `contrib.contributing` | Contributor experience | high (3) | low | file | CONTRIBUTING (inheritable) | pass / fail; warn when readable and under 200 characters or containing a placeholder |
 | 6 | `contrib.code-of-conduct` | Contributor experience | medium (2) | low | file | CODE_OF_CONDUCT (inheritable) | pass / fail; warn when readable and containing a placeholder |
 | 7 | `contrib.issue-templates` | Contributor experience | medium (2) | low | file | `.github/ISSUE_TEMPLATE/*.{md,yml,yaml}` except `config.yml`, or a legacy `ISSUE_TEMPLATE.md` in a community location (inheritable) | pass / fail; N/A when issues are disabled |
 | 8 | `contrib.pr-template` | Contributor experience | low (1) | low | file | `PULL_REQUEST_TEMPLATE*` file, or a `PULL_REQUEST_TEMPLATE/` directory with a file, in a community location (inheritable) | pass / fail |
 | 9 | `contrib.good-first-issues` | Contributor experience | medium (2) | medium | manual | open issues labelled `good first issue` | pass at 1 or more / warn at 0; N/A when issues are disabled or the repository is archived |
-| 10 | `contrib.feedback-channel` | Contributor experience | high (3) | low | setting | `has_issues` or `has_discussions` | pass / fail |
+| 10 | `contrib.feedback-channel` | Contributor experience | medium (2) | low | setting | `has_issues` or `has_discussions` | pass / fail |
 | 11 | `discover.description` | Discoverability | high (3) | low | setting | `description` not empty | pass / fail |
 | 12 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
 | 13 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |
-| 14 | `discover.license-detected` | Discoverability | medium (2) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
+| 14 | `discover.license-detected` | Discoverability | low (1) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
 | 15 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn when readable and containing a placeholder |
 | 16 | `security.private-reporting` | Security and maintenance | medium (2) | low | setting | private vulnerability reporting `enabled` | pass / fail; N/A while private |
 | 17 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A when there is no dependency manifest and no workflow |
 | 18 | `security.ci` | Security and maintenance | high (3) | medium | file | `.github/workflows/*.{yml,yaml}`, `.circleci/config.yml`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile` | pass / fail |
 | 19 | `security.default-branch-protected` | Security and maintenance | high (3) | low | setting | default branch `protected` (classic protection or rulesets) | pass / fail; N/A while private |
-| 20 | `maintenance.recent-commit` | Security and maintenance | medium (2) | high | manual | last commit date on the default branch | pass within 6 months / warn within 12 / fail beyond; N/A when archived |
+| 20 | `maintenance.recent-commit` | Security and maintenance | low (1) | high | manual | last commit date on the default branch | pass within 6 months / warn within 12 / fail beyond; N/A when archived |
 | 21 | `release.published` | Release management | medium (2) | medium | manual | latest release | pass / fail; N/A unless a publishable package manifest exists or a release exists |
 | 22 | `release.changelog` | Release management | medium (2) | low | file | `CHANGELOG*`, `HISTORY*`, `RELEASES*`, `NEWS*` in a community location, or a non-empty body on the latest release | pass / fail; same applicability as 21 |
 | 23 | `release.recency` | Release management | low (1) | medium | manual | latest release date compared with the last default-branch commit | pass / warn when over 12 months old and the default branch has moved since; N/A with no release |
 
-The weights total 55:
+The calibrated weights total 52:
 
 | Category | Weight |
 | --- | --- |
 | Documentation | 14 |
-| Contributor experience | 13 |
-| Discoverability | 8 |
-| Security and maintenance | 15 |
+| Contributor experience | 12 |
+| Discoverability | 7 |
+| Security and maintenance | 14 |
 | Release management | 5 |
 
 Community engagement and Repository configuration are not scored in the MVP. Community engagement shows
@@ -375,9 +375,10 @@ share, and the panel says the rules changed.
   evidence can answer are scored.
 - Ignoring a check never changes coverage.
 
-**Calibration.** Before release, score about 20 recorded public repositories and adjust the weights until
-two things hold. A new repository with only a README and a licence lands under 40. A well-run project
-lands above 85. The fixtures stay in `src/core/__fixtures__` as regression tests.
+**Calibration.** The 20 recorded public audits in `src/core/__fixtures__` include active and archived
+repositories across languages. Default Issues, a recognised licence and an initial commit are useful
+signals but not evidence of a mature project, so they carry less weight than the underlying practices.
+The README-and-licence starter scores under 40; well-maintained reference projects clear 85.
 
 ## 6. First-run states
 
@@ -389,7 +390,7 @@ a test asserts.
 | --- | --- | --- | --- |
 | No workspace, or no Git repository | `readContext()` is `null`; the path has no `.git` (a folder row with a `.git` is audited normally) | "Open a Git repository in Orca to audit it." | no audit |
 | Public GitHub repository, no credential | remote parses to github.com | Local results first, then GitHub checks as they arrive. Footer: "Not connected · 60 requests an hour · N left" and **Connect GitHub** | score and level |
-| Private repository, no credential | 404 from `GET /repos/{o}/{r}` | "GitHub answered 404. The repository may be private, or the name may be wrong. Local checks ran." with **Connect GitHub** | no overall number (at most 32 of 55 weight verified, coverage ≤ 0.58) |
+| Private repository, no credential | 404 from `GET /repos/{o}/{r}` | "GitHub answered 404. The repository may be private, or the name may be wrong. Local checks ran." with **Connect GitHub** | no overall number when coverage is below the gate |
 | Credential without access (fine-grained scope, SAML SSO) | 403 or 404 with a token; `X-GitHub-SSO` header | The cause by name. Never falls through to another credential silently | no overall number |
 | Remote not on GitHub, no remote, unparsable host alias | host is not github.com | "This repository isn't on GitHub, so GitHub checks are skipped." Plus a manual `owner/repo` override | GitHub-only checks are `not_applicable`; the score comes from local checks when at least 8 are scored |
 | GitHub Enterprise or `ghe.com` remote | GitHub-like host other than github.com | "GitHub Enterprise isn't supported yet." No token is ever sent there | as "not on GitHub" |

@@ -5,6 +5,7 @@ import { licenceQuery, outcome } from './evidence.ts'
 export const licence = fileRule(
   {
     id: 'docs.license-file',
+    version: 2,
     title: 'Licence file',
     category: 'documentation',
     impact: 'critical',

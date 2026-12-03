@@ -4,9 +4,10 @@ import { outcome } from './evidence.ts'
 export const feedbackChannel = settingRule(
   {
     id: 'contrib.feedback-channel',
+    version: 2,
     title: 'Feedback channel',
     category: 'contributors',
-    impact: 'high',
+    impact: 'medium',
     effort: 'low',
     description: 'A visible channel tells users where to ask questions or report problems.',
     action: 'Enable an appropriate feedback channel',

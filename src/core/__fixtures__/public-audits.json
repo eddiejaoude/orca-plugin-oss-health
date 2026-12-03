@@ -1,0 +1,2967 @@
+[
+  {
+    "repo": { "owner": "astral-sh", "name": "uv", "fullName": "astral-sh/uv" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".ignore", "committed": true },
+          { "path": ".prettierignore", "committed": true },
+          { "path": ".prettierrc", "committed": true },
+          { "path": ".python-versions", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "BENCHMARKS.md", "committed": true },
+          { "path": "CHANGELOG.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Cargo.lock", "committed": true },
+          { "path": "Cargo.toml", "committed": true },
+          { "path": "Dockerfile", "committed": true },
+          { "path": "LICENSE-APACHE", "committed": true },
+          { "path": "LICENSE-MIT", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "STYLE.md", "committed": true },
+          { "path": "_typos.toml", "committed": true },
+          { "path": "clippy.toml", "committed": true },
+          { "path": "dist-workspace.toml", "committed": true },
+          { "path": "hawk.toml", "committed": true },
+          { "path": "mkdocs.yml", "committed": true },
+          { "path": "pyproject.toml", "committed": true },
+          { "path": "ruff.toml", "committed": true },
+          { "path": "rust-toolchain.toml", "committed": true },
+          { "path": "rustfmt.toml", "committed": true },
+          { "path": "uv.lock", "committed": true },
+          { "path": "uv.schema.json", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/1_bug_report.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/2_feature_request.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/3_question.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": ".github/actions/load-codex-thread/action.yml", "committed": true },
+          { "path": ".github/actions/load-issue-context/action.yml", "committed": true },
+          { "path": ".github/actions/setup-uv-toolchain/action.yml", "committed": true },
+          { "path": ".github/allowed-pull-request-labels.json", "committed": true },
+          { "path": ".github/automations-dispatch.json", "committed": true },
+          { "path": ".github/cargo-cooldowns.toml", "committed": true },
+          { "path": ".github/key-value-store.json", "committed": true },
+          { "path": ".github/renovate.json5", "committed": true },
+          { "path": ".github/secure-token-service-release.json", "committed": true },
+          { "path": ".github/secure-token-service.json", "committed": true },
+          { "path": ".github/workflows/ai-policy.yml", "committed": true },
+          { "path": ".github/workflows/bench.yml", "committed": true },
+          { "path": ".github/workflows/build-dev-binaries.yml", "committed": true },
+          { "path": ".github/workflows/build-docker.yml", "committed": true },
+          { "path": ".github/workflows/build-release-binaries.yml", "committed": true },
+          { "path": ".github/workflows/check-crates-policies.yml", "committed": true },
+          { "path": ".github/workflows/check-docs.yml", "committed": true },
+          { "path": ".github/workflows/check-fmt.yml", "committed": true },
+          { "path": ".github/workflows/check-generated-files.yml", "committed": true },
+          { "path": ".github/workflows/check-lint.yml", "committed": true },
+          { "path": ".github/workflows/check-lock.yml", "committed": true },
+          { "path": ".github/workflows/check-publish.yml", "committed": true },
+          { "path": ".github/workflows/check-release.yml", "committed": true },
+          { "path": ".github/workflows/check-zizmor.yml", "committed": true },
+          { "path": ".github/workflows/ci.yml", "committed": true },
+          { "path": ".github/workflows/diagnose-workflow-failure.yml", "committed": true },
+          { "path": ".github/workflows/fix-bug.yml", "committed": true },
+          { "path": ".github/workflows/import-codspeed-profiles.yml", "committed": true },
+          { "path": ".github/workflows/issue-triage.yml", "committed": true },
+          { "path": ".github/workflows/plan.yml", "committed": true },
+          { "path": ".github/workflows/promote-pull-request.yml", "committed": true },
+          { "path": ".github/workflows/publish-crates.yml", "committed": true },
+          { "path": ".github/workflows/publish-docker-image.yml", "committed": true },
+          { "path": ".github/workflows/publish-docker.yml", "committed": true },
+          { "path": ".github/workflows/publish-docs.yml", "committed": true },
+          { "path": ".github/workflows/publish-mirror.yml", "committed": true },
+          { "path": ".github/workflows/publish-pypi.yml", "committed": true },
+          { "path": ".github/workflows/publish-versions.yml", "committed": true },
+          { "path": ".github/workflows/pull-request-code-quality-review.yml", "committed": true },
+          { "path": ".github/workflows/pull-request-conflicts.yml", "committed": true },
+          { "path": ".github/workflows/pull-request-labels.yml", "committed": true },
+          { "path": ".github/workflows/rebase-conflicted-pull-request.yml", "committed": true },
+          { "path": ".github/workflows/release-prepare.yml", "committed": true },
+          { "path": ".github/workflows/release.yml", "committed": true },
+          { "path": ".github/workflows/reproduce-bug.yml", "committed": true },
+          { "path": ".github/workflows/setup-dev-drive.ps1", "committed": true },
+          { "path": ".github/workflows/sign-release-binaries.yml", "committed": true },
+          { "path": ".github/workflows/sync-python-releases.yml", "committed": true },
+          { "path": ".github/workflows/sync-uv-dev.yml", "committed": true },
+          { "path": ".github/workflows/sync-uv-security.yml", "committed": true },
+          { "path": ".github/workflows/test-ecosystem.yml", "committed": true },
+          { "path": ".github/workflows/test-integration.yml", "committed": true },
+          { "path": ".github/workflows/test-release-artifacts.yml", "committed": true },
+          { "path": ".github/workflows/test-smoke.yml", "committed": true },
+          { "path": ".github/workflows/test-system.yml", "committed": true },
+          { "path": ".github/workflows/test-windows-trampolines.yml", "committed": true },
+          { "path": ".github/workflows/test.yml", "committed": true },
+          { "path": ".github/workflows/update-issue-context.yml", "committed": true },
+          { "path": ".github/workflows/update-pull-request-parent.yml", "committed": true },
+          { "path": ".github/zizmor.yml", "committed": true },
+          { "path": "docs/.gitignore", "committed": true },
+          { "path": "docs/index.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "astral-sh/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": "AI_POLICY.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 4,
+          "license": "Apache-2.0",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": false
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-02T22:40:22.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "0.13.12", "publishedAt": "2026-12-01T22:25:48.000Z", "bodyLength": 6665 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "biomejs", "name": "biome", "fullName": "biomejs/biome" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".biome.json", "committed": true },
+          { "path": ".coderabbit.yaml", "committed": true },
+          { "path": ".dockerignore", "committed": true },
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".git-blame-ignore-revs", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".markdownlint.json", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "CHANGELOG.md", "committed": true },
+          { "path": "CHANGELOG_v1.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Cargo.lock", "committed": true },
+          { "path": "Cargo.toml", "committed": true },
+          { "path": "GOVERNANCE.md", "committed": true },
+          { "path": "LICENSE-APACHE", "committed": true },
+          { "path": "LICENSE-MIT", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "RELEASES.md", "committed": true },
+          { "path": "clippy.toml", "committed": true },
+          { "path": "insta.yaml", "committed": true },
+          { "path": "justfile", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "pnpm-lock.yaml", "committed": true },
+          { "path": "pnpm-workspace.yaml", "committed": true },
+          { "path": "rust-toolchain.toml", "committed": true },
+          { "path": "rustfmt.toml", "committed": true },
+          { "path": "tombi.toml", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/01_formatter_bug.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/02_lint_bug.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/03_bug.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/04_task.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/05_umbrella.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/06_commercial_request.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": ".github/agentscan.yml", "committed": true },
+          { "path": ".github/documentation-issue-labeler.yaml", "committed": true },
+          { "path": ".github/labeler.yml", "committed": true },
+          { "path": ".github/renovate.json5", "committed": true },
+          { "path": ".github/scripts/find-stale-issues.ts", "committed": true },
+          { "path": ".github/workflows/actions_linter.yml", "committed": true },
+          { "path": ".github/workflows/autofix.yml", "committed": true },
+          { "path": ".github/workflows/benchmark.yml", "committed": true },
+          { "path": ".github/workflows/beta.yml", "committed": true },
+          { "path": ".github/workflows/beta_js_api.yml", "committed": true },
+          { "path": ".github/workflows/close-issue.yml", "committed": true },
+          { "path": ".github/workflows/css_baseline_data.yml", "committed": true },
+          { "path": ".github/workflows/label-issue.yaml", "committed": true },
+          { "path": ".github/workflows/labels.yml", "committed": true },
+          { "path": ".github/workflows/lint_rule_docs.yml", "committed": true },
+          { "path": ".github/workflows/main.yml", "committed": true },
+          { "path": ".github/workflows/miri.yml", "committed": true },
+          { "path": ".github/workflows/module_replacements.yml", "committed": true },
+          { "path": ".github/workflows/needs-repro.yml", "committed": true },
+          { "path": ".github/workflows/parser_conformance.yml", "committed": true },
+          { "path": ".github/workflows/preview.yml", "committed": true },
+          { "path": ".github/workflows/publish-crates.yml", "committed": true },
+          { "path": ".github/workflows/pull_request.yml", "committed": true },
+          { "path": ".github/workflows/pull_request_js.yml", "committed": true },
+          { "path": ".github/workflows/pull_request_markdown.yml", "committed": true },
+          { "path": ".github/workflows/pull_request_node.yml", "committed": true },
+          { "path": ".github/workflows/pull_request_tailwind_preset.yml", "committed": true },
+          { "path": ".github/workflows/pull_request_title_lint.yaml", "committed": true },
+          { "path": ".github/workflows/release.yml", "committed": true },
+          { "path": ".github/workflows/release_cli.yml", "committed": true },
+          { "path": ".github/workflows/release_js_api.yml", "committed": true },
+          { "path": ".github/workflows/repository_dispatch.yml", "committed": true },
+          { "path": ".github/workflows/verify-crates.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "biomejs/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [{ "path": ".gitignore", "committed": true }, { "path": "FUNDING.yml", "committed": true }],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 9,
+          "license": "Apache-2.0",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-02T22:05:10.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": {
+          "tagName": "@biomejs/biome@2.6.9",
+          "publishedAt": "2026-11-24T15:14:21.000Z",
+          "bodyLength": 51865
+        }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "cli", "name": "cli", "fullName": "cli/cli" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "trunk",
+        "tracked": true,
+        "files": [
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".golangci.yml", "committed": true },
+          { "path": ".goreleaser.yml", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "Makefile", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "go.mod", "committed": true },
+          { "path": "go.sum", "committed": true },
+          { "path": "run-evals", "committed": true },
+          { "path": ".github/ACCESSIBILITY.md", "committed": true },
+          { "path": ".github/CODE-OF-CONDUCT.md", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/CONTRIBUTING.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/submit-a-design-proposal.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/submit-a-request.md", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": ".github/SECURITY.md", "committed": true },
+          { "path": ".github/VULNERABILITY_REPORT.yml", "committed": true },
+          { "path": ".github/actions/setup-go/action.yml", "committed": true },
+          { "path": ".github/agents/agentic-workflows.md", "committed": true },
+          { "path": ".github/aw/actions-lock.json", "committed": true },
+          { "path": ".github/codeql/codeql-config.yml", "committed": true },
+          { "path": ".github/codeql/codeql-pack.lock.yml", "committed": true },
+          { "path": ".github/codeql/qlpack.yml", "committed": true },
+          { "path": ".github/codeql/queries/ImmutableSafeURLConstruction.ql", "committed": true },
+          { "path": ".github/codeql/queries/SafeURLPathConstruction.ql", "committed": true },
+          {
+            "path": ".github/codeql/queries/examples/UnsanitizedResponseToTerminalBad.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/queries/examples/UnsanitizedResponseToTerminalGood.go",
+            "committed": true
+          },
+          { "path": ".github/codeql/queries/unsanitized-response-to-terminal.md", "committed": true },
+          { "path": ".github/codeql/queries/unsanitized-response-to-terminal.qhelp", "committed": true },
+          { "path": ".github/codeql/queries/unsanitized-response-to-terminal.ql", "committed": true },
+          { "path": ".github/codeql/tests/.gitignore", "committed": true },
+          { "path": ".github/codeql/tests/codeql-pack.lock.yml", "committed": true },
+          { "path": ".github/codeql/tests/unsanitized-response-to-terminal/go.mod", "committed": true },
+          { "path": ".github/codeql/tests/unsanitized-response-to-terminal/go.sum", "committed": true },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/hits_base64_after_json.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/hits_iocopy_crossfunc.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/hits_readall_intraproc.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/hits_scanner_crossfunc.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/hits_untrusted_raw.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_contentout.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_decoder_decode.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_disk_roundtrip.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_field_after_unmarshal.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_file_sink.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_sanitized.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/misses_untrusted_string.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/pkg/iostreams/iostreams.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/test.expected",
+            "committed": true
+          },
+          { "path": ".github/codeql/tests/unsanitized-response-to-terminal/test.qlref", "committed": true },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/vendor/github.com/cli/go-gh/v2/pkg/asciisanitizer/sanitizer.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/vendor/golang.org/x/text/transform/reader.go",
+            "committed": true
+          },
+          {
+            "path": ".github/codeql/tests/unsanitized-response-to-terminal/vendor/modules.txt",
+            "committed": true
+          },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/README.md", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/assets/ansi.js", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/assets/app.js", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/assets/html2canvas.min.js", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/assets/index.html", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/assets/styles.css", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/extension.mjs", "committed": true },
+          {
+            "path": ".github/extensions/terminal-mockup/library/discussion-list-monas-cafe.json",
+            "committed": true
+          },
+          {
+            "path": ".github/extensions/terminal-mockup/library/discussion-view-monas-cafe.json",
+            "committed": true
+          },
+          {
+            "path": ".github/extensions/terminal-mockup/library/issue-create-monas-cafe.json",
+            "committed": true
+          },
+          {
+            "path": ".github/extensions/terminal-mockup/library/issue-view-json-monas-cafe.json",
+            "committed": true
+          },
+          {
+            "path": ".github/extensions/terminal-mockup/library/issue-view-monas-cafe.json",
+            "committed": true
+          },
+          { "path": ".github/extensions/terminal-mockup/library/sample-issue-list.json", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/library/sample-pr-list.json", "committed": true },
+          {
+            "path": ".github/extensions/terminal-mockup/library/sample-pr-view-comments.json",
+            "committed": true
+          },
+          { "path": ".github/extensions/terminal-mockup/library/sample-repo-view.json", "committed": true },
+          { "path": ".github/extensions/terminal-mockup/library/sample-run-watch.json", "committed": true },
+          { "path": ".github/golangci-lint-version", "committed": true },
+          { "path": ".github/govulncheck-version", "committed": true },
+          { "path": ".github/licenses.tmpl", "committed": true },
+          { "path": ".github/mcp.json", "committed": true },
+          { "path": ".github/scripts/dependabot-triage.sh", "committed": true },
+          { "path": ".github/scripts/dependabot-triage.test.cjs", "committed": true },
+          { "path": ".github/scripts/issue-triage-ghmock.sh", "committed": true },
+          { "path": ".github/scripts/issue-triage-ghmock.test.cjs", "committed": true },
+          { "path": ".github/scripts/issue-triage-report.cjs", "committed": true },
+          { "path": ".github/scripts/issue-triage-report.test.cjs", "committed": true },
+          { "path": ".github/skills/agentic-workflows/SKILL.md", "committed": true },
+          { "path": ".github/skills/bug-agent-readiness/SKILL.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/.gitignore", "committed": true },
+          { "path": ".github/skills/cli-exercise/SKILL.md", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/internal/cli-exercise-evidence/SKILL.md",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/internal/cli-exercise-exact/SKILL.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/internal/cli-exercise-explore/SKILL.md", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/internal/cli-exercise-preflight/SKILL.md",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/internal/cli-exercise-run/SKILL.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/controllers.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/examples.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/maintenance.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/prerequisites.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/recording-sessions.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/run-contract.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/references/runtime-interface.md", "committed": true },
+          { "path": ".github/skills/cli-exercise/scripts/package-lock.json", "committed": true },
+          { "path": ".github/skills/cli-exercise/scripts/package.json", "committed": true },
+          { "path": ".github/skills/cli-exercise/scripts/terminal.mjs", "committed": true },
+          { "path": ".github/skills/cli-exercise/tests/skill-evaluations.json", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/go.mod", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/go.sum", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/cliutil/environment.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/cliutil/environment_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/cliutil/files.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/cliutil/io.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/cliutil/io_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/cliutil/process_other.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/cliutil/process_unix.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/actions.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/actions_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/assertions.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/engine/assertions_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/contract.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/options.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/runtime.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/runtime_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/engine/screen.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/evidence_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/fonts_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/inspection.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/main.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/model.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/overview.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/presentation_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/raster.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/render.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/session.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_inspection.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_inspection_native_test.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_inspection_test.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_media.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_media_test.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_model.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_order.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/evidence/session_order_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/evidence/session_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/execution/cli.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/execution/cli_test.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/execution/fixture_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/fontutil/font.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/fontutil/font_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/preflight/check.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/preflight/main.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/preflight/preflight_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/preflight/probe.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/preflight/probe_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/recording/models.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/recording/models_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/terminal/adapter.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/internal/terminal/adapter_test.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/terminal/cleanup_other_test.go",
+            "committed": true
+          },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/terminal/cleanup_unix_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/terminal/fixture_test.go", "committed": true },
+          {
+            "path": ".github/skills/cli-exercise/tool/internal/terminal/output_unix_test.go",
+            "committed": true
+          },
+          { "path": ".github/skills/cli-exercise/tool/internal/terminal/session.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/main.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/main_test.go", "committed": true },
+          { "path": ".github/skills/cli-exercise/tool/skill_test.go", "committed": true },
+          { "path": ".github/skills/code-review/SKILL.md", "committed": true },
+          { "path": ".github/skills/dependabot-triager/SKILL.md", "committed": true },
+          { "path": ".github/skills/ghmock/SKILL.md", "committed": true },
+          { "path": ".github/skills/running-evals/SKILL.md", "committed": true },
+          { "path": ".github/skills/running-evals/references/credentials.md", "committed": true },
+          { "path": ".github/skills/running-evals/references/execution-modes.md", "committed": true },
+          { "path": ".github/skills/tech-debt-burndown/SKILL.md", "committed": true },
+          { "path": ".github/skills/vhs-demo/SKILL.md", "committed": true },
+          { "path": ".github/skills/vhs-demo/scripts/inspect.ps1", "committed": true },
+          { "path": ".github/skills/vhs-demo/scripts/inspect.sh", "committed": true },
+          { "path": ".github/skills/vhs-demo/scripts/preflight.ps1", "committed": true },
+          { "path": ".github/skills/vhs-demo/scripts/preflight.sh", "committed": true },
+          { "path": ".github/skills/writing-acceptance-tests/SKILL.md", "committed": true },
+          { "path": ".github/skills/writing-evals/SKILL.md", "committed": true },
+          { "path": ".github/skills/writing-evals/references/design-notes.md", "committed": true },
+          { "path": ".github/workflows/acceptance.yml", "committed": true },
+          { "path": ".github/workflows/agentics-maintenance.yml", "committed": true },
+          { "path": ".github/workflows/bump-go.yml", "committed": true },
+          { "path": ".github/workflows/codeql.yml", "committed": true },
+          { "path": ".github/workflows/copilot-setup-steps.yml", "committed": true },
+          { "path": ".github/workflows/dependabot-triage-schedule.yml", "committed": true },
+          { "path": ".github/workflows/dependabot-triage.lock.yml", "committed": true },
+          { "path": ".github/workflows/dependabot-triage.md", "committed": true },
+          { "path": ".github/workflows/deployment.yml", "committed": true },
+          { "path": ".github/workflows/go.yml", "committed": true },
+          { "path": ".github/workflows/govulncheck.yml", "committed": true },
+          { "path": ".github/workflows/issue-triage.lock.yml", "committed": true },
+          { "path": ".github/workflows/issue-triage.md", "committed": true },
+          { "path": ".github/workflows/lint.yml", "committed": true },
+          { "path": ".github/workflows/scripts/bump-go.sh", "committed": true },
+          { "path": ".github/workflows/scripts/spam-detection/eval-instructions.md", "committed": true },
+          { "path": ".github/workflows/scripts/spam-detection/eval-prompts.yml", "committed": true },
+          { "path": ".github/workflows/scripts/spam-detection/eval.sh", "committed": true },
+          { "path": ".github/workflows/shared/dependabot-triage-security.md", "committed": true },
+          { "path": ".github/workflows/shared/spam-criteria.md", "committed": true },
+          { "path": ".github/workflows/triage-issues.yml", "committed": true },
+          { "path": ".github/workflows/triage-pull-requests.yml", "committed": true },
+          { "path": ".github/workflows/triage-scheduled-tasks.yml", "committed": true },
+          { "path": "docs/README.md", "committed": true },
+          { "path": "docs/api-and-hosts.md", "committed": true },
+          { "path": "docs/api-host-test-harness.md", "committed": true },
+          { "path": "docs/api-host.md", "committed": true },
+          { "path": "docs/codespaces.md", "committed": true },
+          { "path": "docs/command-development.md", "committed": true },
+          { "path": "docs/command-line-syntax.md", "committed": true },
+          { "path": "docs/event-listen-preview.md", "committed": true },
+          { "path": "docs/gh-vs-hub.md", "committed": true },
+          { "path": "docs/install_linux.md", "committed": true },
+          { "path": "docs/install_macos.md", "committed": true },
+          { "path": "docs/install_source.md", "committed": true },
+          { "path": "docs/install_windows.md", "committed": true },
+          { "path": "docs/issue-triage.md", "committed": true },
+          { "path": "docs/license-compliance.md", "committed": true },
+          { "path": "docs/macos-keyring.md", "committed": true },
+          { "path": "docs/multiple-accounts.md", "committed": true },
+          { "path": "docs/project-layout.md", "committed": true },
+          { "path": "docs/release-process-deep-dive.md", "committed": true },
+          { "path": "docs/releasing.md", "committed": true },
+          { "path": "docs/source.md", "committed": true },
+          { "path": "docs/testing.md", "committed": true },
+          { "path": "docs/triage.md", "committed": true },
+          { "path": "docs/working-with-us.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "cli/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 4,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "trunk",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "trunk", "protected": true, "lastCommitAt": "2026-12-01T19:36:50.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v2.106.0", "publishedAt": "2026-11-25T22:48:46.000Z", "bodyLength": 4906 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "curl", "name": "curl", "fullName": "curl/curl" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".clang-tidy.yml", "committed": true },
+          { "path": ".dir-locals.el", "committed": true },
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".git-blame-ignore-revs", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".mailmap", "committed": true },
+          { "path": "CHANGES.md", "committed": true },
+          { "path": "CMakeLists.txt", "committed": true },
+          { "path": "COPYING", "committed": true },
+          { "path": "Dockerfile", "committed": true },
+          { "path": "GIT-INFO.md", "committed": true },
+          { "path": "Makefile.am", "committed": true },
+          { "path": "README", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "RELEASE-NOTES", "committed": true },
+          { "path": "REUSE.toml", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "acinclude.m4", "committed": true },
+          { "path": "appveyor.sh", "committed": true },
+          { "path": "appveyor.yml", "committed": true },
+          { "path": "configure.ac", "committed": true },
+          { "path": "curl-config.in", "committed": true },
+          { "path": "libcurl.pc.in", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/CONTRIBUTING.md", "committed": true },
+          { "path": ".github/FUNDING.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/docs.yml", "committed": true },
+          { "path": ".github/actions/macos-fix-certs/action.yml", "committed": true },
+          { "path": ".github/actions/pkg-install/action.yml", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/egress-firewall.yaml", "committed": true },
+          { "path": ".github/labeler.yml", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/renovate.json", "committed": true },
+          { "path": ".github/scripts/c-comments", "committed": true },
+          { "path": ".github/scripts/c-strip", "committed": true },
+          { "path": ".github/scripts/chkcerts.sh", "committed": true },
+          { "path": ".github/scripts/cleancmd.pl", "committed": true },
+          { "path": ".github/scripts/cmp-config.pl", "committed": true },
+          { "path": ".github/scripts/cmp-pkg-config.sh", "committed": true },
+          { "path": ".github/scripts/codespell-ignore.words", "committed": true },
+          { "path": ".github/scripts/codespell.sh", "committed": true },
+          { "path": ".github/scripts/distfiles.sh", "committed": true },
+          { "path": ".github/scripts/labelercheck.sh", "committed": true },
+          { "path": ".github/scripts/pyspelling.words", "committed": true },
+          { "path": ".github/scripts/pyspelling.yaml", "committed": true },
+          { "path": ".github/scripts/randcurl.pl", "committed": true },
+          { "path": ".github/scripts/requirements-docs.txt", "committed": true },
+          { "path": ".github/scripts/requirements-proselint.txt", "committed": true },
+          { "path": ".github/scripts/requirements.txt", "committed": true },
+          { "path": ".github/scripts/shellcheck-ci.sh", "committed": true },
+          { "path": ".github/scripts/shellcheck.sh", "committed": true },
+          { "path": ".github/scripts/spellcheck.curl", "committed": true },
+          { "path": ".github/scripts/trimmarkdownheader.pl", "committed": true },
+          { "path": ".github/scripts/typos.sh", "committed": true },
+          { "path": ".github/scripts/typos.toml", "committed": true },
+          { "path": ".github/scripts/verify-examples.pl", "committed": true },
+          { "path": ".github/scripts/verify-synopsis.pl", "committed": true },
+          { "path": ".github/scripts/yamlcheck.sh", "committed": true },
+          { "path": ".github/scripts/yamlcheck.yaml", "committed": true },
+          { "path": ".github/workflows/appveyor-status.yml", "committed": true },
+          { "path": ".github/workflows/checkdocs.yml", "committed": true },
+          { "path": ".github/workflows/checksrc.yml", "committed": true },
+          { "path": ".github/workflows/checkurls.yml", "committed": true },
+          { "path": ".github/workflows/codeql.yml", "committed": true },
+          { "path": ".github/workflows/configure-vs-cmake.yml", "committed": true },
+          { "path": ".github/workflows/curl-for-win.yml", "committed": true },
+          { "path": ".github/workflows/distcheck.yml", "committed": true },
+          { "path": ".github/workflows/http3-linux.yml", "committed": true },
+          { "path": ".github/workflows/label.yml", "committed": true },
+          { "path": ".github/workflows/linux-old.yml", "committed": true },
+          { "path": ".github/workflows/linux.yml", "committed": true },
+          { "path": ".github/workflows/macos.yml", "committed": true },
+          { "path": ".github/workflows/non-native.yml", "committed": true },
+          { "path": ".github/workflows/scorecard.yml", "committed": true },
+          { "path": ".github/workflows/windows.yml", "committed": true },
+          { "path": "LICENSES/BSD-4-Clause-UC.txt", "committed": true },
+          { "path": "LICENSES/ISC.txt", "committed": true },
+          { "path": "LICENSES/curl.txt", "committed": true },
+          { "path": "docs/.gitignore", "committed": true },
+          { "path": "docs/ALTSVC.md", "committed": true },
+          { "path": "docs/BINDINGS.md", "committed": true },
+          { "path": "docs/BUG-BOUNTY.md", "committed": true },
+          { "path": "docs/BUGS.md", "committed": true },
+          { "path": "docs/CIPHERS-TLS12.md", "committed": true },
+          { "path": "docs/CIPHERS.md", "committed": true },
+          { "path": "docs/CMakeLists.txt", "committed": true },
+          { "path": "docs/CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "docs/CODE_REVIEW.md", "committed": true },
+          { "path": "docs/CONTRIBUTE.md", "committed": true },
+          { "path": "docs/CURL-DISABLE.md", "committed": true },
+          { "path": "docs/CURLDOWN.md", "committed": true },
+          { "path": "docs/DEPENDENCIES.md", "committed": true },
+          { "path": "docs/DEPRECATE.md", "committed": true },
+          { "path": "docs/DISTROS.md", "committed": true },
+          { "path": "docs/EARLY-RELEASE.md", "committed": true },
+          { "path": "docs/ECH.md", "committed": true },
+          { "path": "docs/EXPERIMENTAL.md", "committed": true },
+          { "path": "docs/FAQ.md", "committed": true },
+          { "path": "docs/FEATURES.md", "committed": true },
+          { "path": "docs/GOVERNANCE.md", "committed": true },
+          { "path": "docs/HELP-US.md", "committed": true },
+          { "path": "docs/HISTORY.md", "committed": true },
+          { "path": "docs/HSTS.md", "committed": true },
+          { "path": "docs/HTTP-COOKIES.md", "committed": true },
+          { "path": "docs/HTTP3.md", "committed": true },
+          { "path": "docs/HTTPSRR.md", "committed": true },
+          { "path": "docs/INFRASTRUCTURE.md", "committed": true },
+          { "path": "docs/INSTALL", "committed": true },
+          { "path": "docs/INSTALL-CMAKE.md", "committed": true },
+          { "path": "docs/INSTALL.md", "committed": true },
+          { "path": "docs/IPFS.md", "committed": true },
+          { "path": "docs/KNOWN_BUGS.md", "committed": true },
+          { "path": "docs/KNOWN_RISKS.md", "committed": true },
+          { "path": "docs/MAIL-ETIQUETTE.md", "committed": true },
+          { "path": "docs/MANUAL.md", "committed": true },
+          { "path": "docs/Makefile.am", "committed": true },
+          { "path": "docs/README.md", "committed": true },
+          { "path": "docs/RELEASE-PROCEDURE.md", "committed": true },
+          { "path": "docs/ROADMAP.md", "committed": true },
+          { "path": "docs/RUSTLS.md", "committed": true },
+          { "path": "docs/SECURITY-ADVISORY.md", "committed": true },
+          { "path": "docs/SPONSORS.md", "committed": true },
+          { "path": "docs/SSL-PROBLEMS.md", "committed": true },
+          { "path": "docs/SSLCERTS.md", "committed": true },
+          { "path": "docs/THANKS", "committed": true },
+          { "path": "docs/THANKS-filter", "committed": true },
+          { "path": "docs/TODO.md", "committed": true },
+          { "path": "docs/TheArtOfHttpScripting.md", "committed": true },
+          { "path": "docs/URL-SYNTAX.md", "committed": true },
+          { "path": "docs/VERIFY.md", "committed": true },
+          { "path": "docs/VERSIONS.md", "committed": true },
+          { "path": "docs/VULN-DISCLOSURE-POLICY.md", "committed": true },
+          { "path": "docs/curl-config.md", "committed": true },
+          { "path": "docs/mk-ca-bundle.md", "committed": true },
+          { "path": "docs/options-in-versions", "committed": true },
+          { "path": "docs/runtests.md", "committed": true },
+          { "path": "docs/testcurl.md", "committed": true },
+          { "path": "docs/wcurl.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "curl/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [{ "path": "README.md", "committed": true }],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 19,
+          "license": "NOASSERTION",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2026-12-02T23:10:08.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "curl-8_23_0", "publishedAt": "2026-10-14T06:05:46.000Z", "bodyLength": 244 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "django", "name": "django", "fullName": "django/django" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".flake8", "committed": true },
+          { "path": ".git-blame-ignore-revs", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".npmrc", "committed": true },
+          { "path": ".pre-commit-config.yaml", "committed": true },
+          { "path": ".readthedocs.yml", "committed": true },
+          { "path": "AUTHORS", "committed": true },
+          { "path": "CONTRIBUTING.rst", "committed": true },
+          { "path": "Gruntfile.js", "committed": true },
+          { "path": "INSTALL", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "LICENSE.python", "committed": true },
+          { "path": "MANIFEST.in", "committed": true },
+          { "path": "README.rst", "committed": true },
+          { "path": "biome.json", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "pyproject.toml", "committed": true },
+          { "path": "tox.ini", "committed": true },
+          { "path": "zizmor.yml", "committed": true },
+          { "path": ".github/CODE_OF_CONDUCT.md", "committed": true },
+          { "path": ".github/FUNDING.yml", "committed": true },
+          { "path": ".github/SECURITY.md", "committed": true },
+          { "path": ".github/copilot-instructions.md", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/workflows/benchmark.yml", "committed": true },
+          { "path": ".github/workflows/check-migrations.yml", "committed": true },
+          { "path": ".github/workflows/check_commit_messages.yml", "committed": true },
+          { "path": ".github/workflows/check_pr_limit.yml", "committed": true },
+          { "path": ".github/workflows/check_pr_quality.yml", "committed": true },
+          { "path": ".github/workflows/coverage_comment.yml", "committed": true },
+          { "path": ".github/workflows/coverage_tests.yml", "committed": true },
+          { "path": ".github/workflows/data/apt-packages.txt", "committed": true },
+          { "path": ".github/workflows/data/conda/geolibs-pg17-freethreading.yml", "committed": true },
+          { "path": ".github/workflows/data/conda/geolibs-pg17-gil.yml", "committed": true },
+          { "path": ".github/workflows/data/conda/geolibs-pg18-freethreading.yml", "committed": true },
+          { "path": ".github/workflows/data/conda/geolibs-pg18-gil.yml", "committed": true },
+          { "path": ".github/workflows/data/test_postgis.py.tpl", "committed": true },
+          { "path": ".github/workflows/data/test_postgres.py.tpl", "committed": true },
+          { "path": ".github/workflows/docs.yml", "committed": true },
+          { "path": ".github/workflows/docs_win.yml", "committed": true },
+          { "path": ".github/workflows/labels.yml", "committed": true },
+          { "path": ".github/workflows/linters.yml", "committed": true },
+          { "path": ".github/workflows/playwright.yml", "committed": true },
+          { "path": ".github/workflows/postgis.yml", "committed": true },
+          { "path": ".github/workflows/python_matrix.yml", "committed": true },
+          { "path": ".github/workflows/schedule_tests.yml", "committed": true },
+          { "path": ".github/workflows/schedules.yml", "committed": true },
+          { "path": ".github/workflows/screenshots.yml", "committed": true },
+          { "path": ".github/workflows/tests.yml", "committed": true },
+          { "path": "docs/Makefile", "committed": true },
+          { "path": "docs/README.rst", "committed": true },
+          { "path": "docs/_utils.py", "committed": true },
+          { "path": "docs/blacken-sources.py", "committed": true },
+          { "path": "docs/conf.py", "committed": true },
+          { "path": "docs/contents.txt", "committed": true },
+          { "path": "docs/glossary.txt", "committed": true },
+          { "path": "docs/index.txt", "committed": true },
+          { "path": "docs/lint.py", "committed": true },
+          { "path": "docs/make.bat", "committed": true },
+          { "path": "docs/requirements.txt", "committed": true },
+          { "path": "docs/spelling_wordlist", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "django/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "DEI.md", "committed": true },
+          { "path": "README.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 9,
+          "license": "BSD-3-Clause",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": false,
+          "hasDiscussions": false
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-02T17:59:13.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": { "ok": true, "value": null }
+    }
+  },
+  {
+    "repo": { "owner": "denoland", "name": "deno", "fullName": "denoland/deno" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".dprint.json", "committed": true },
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".gitmodules", "committed": true },
+          { "path": ".rustfmt.toml", "committed": true },
+          { "path": "CLAUDE.md", "committed": true },
+          { "path": "Cargo.lock", "committed": true },
+          { "path": "Cargo.toml", "committed": true },
+          { "path": "LICENSE.md", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "Releases.md", "committed": true },
+          { "path": "flake.lock", "committed": true },
+          { "path": "flake.nix", "committed": true },
+          { "path": "import_map.json", "committed": true },
+          { "path": "rust-toolchain.toml", "committed": true },
+          { "path": "x", "committed": true },
+          { "path": ".github/CODE_OF_CONDUCT.md", "committed": true },
+          { "path": ".github/CONTRIBUTING.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/feature_request.md", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": ".github/SECURITY.md", "committed": true },
+          { "path": ".github/copilot-instructions.md", "committed": true },
+          { "path": ".github/mtime_cache/action.js", "committed": true },
+          { "path": ".github/mtime_cache/action.yml", "committed": true },
+          { "path": ".github/workflows/cargo_publish.generated.yml", "committed": true },
+          { "path": ".github/workflows/cargo_publish.ts", "committed": true },
+          { "path": ".github/workflows/ci.generated.yml", "committed": true },
+          { "path": ".github/workflows/ci.ts", "committed": true },
+          { "path": ".github/workflows/create_prerelease_tag.generated.yml", "committed": true },
+          { "path": ".github/workflows/create_prerelease_tag.ts", "committed": true },
+          { "path": ".github/workflows/ecosystem_compat_test.generated.yml", "committed": true },
+          { "path": ".github/workflows/ecosystem_compat_test.ts", "committed": true },
+          { "path": ".github/workflows/node_compat_test.generated.yml", "committed": true },
+          { "path": ".github/workflows/node_compat_test.ts", "committed": true },
+          { "path": ".github/workflows/npm_publish.generated.yml", "committed": true },
+          { "path": ".github/workflows/npm_publish.ts", "committed": true },
+          { "path": ".github/workflows/post_publish.generated.yml", "committed": true },
+          { "path": ".github/workflows/post_publish.ts", "committed": true },
+          { "path": ".github/workflows/pr.generated.yml", "committed": true },
+          { "path": ".github/workflows/pr.ts", "committed": true },
+          { "path": ".github/workflows/promote_to_release.generated.yml", "committed": true },
+          { "path": ".github/workflows/promote_to_release.ts", "committed": true },
+          { "path": ".github/workflows/start_release.generated.yml", "committed": true },
+          { "path": ".github/workflows/start_release.ts", "committed": true },
+          { "path": ".github/workflows/version_bump.generated.yml", "committed": true },
+          { "path": ".github/workflows/version_bump.ts", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "denoland/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 4,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-02T16:09:33.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v2.9.8", "publishedAt": "2026-10-21T15:28:53.000Z", "bodyLength": 1030 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "fastapi", "name": "fastapi", "fullName": "fastapi/fastapi" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".gitignore", "committed": true },
+          { "path": ".pre-commit-config.yaml", "committed": true },
+          { "path": ".python-version", "committed": true },
+          { "path": "CITATION.cff", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "pyproject.toml", "committed": true },
+          { "path": "uv.lock", "committed": true },
+          { "path": ".github/DISCUSSION_TEMPLATE/questions.yml", "committed": true },
+          { "path": ".github/DISCUSSION_TEMPLATE/translations.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/privileged.yml", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/latest-changes.yml", "committed": true },
+          { "path": ".github/pr-push.yml", "committed": true },
+          { "path": ".github/pr-submit.yml", "committed": true },
+          { "path": ".github/workflows/actions.lock", "committed": true },
+          { "path": ".github/workflows/add-to-project.yml", "committed": true },
+          { "path": ".github/workflows/build-docs.yml", "committed": true },
+          { "path": ".github/workflows/bump-pre-commit-hooks.yml", "committed": true },
+          { "path": ".github/workflows/create-draft-release.yml", "committed": true },
+          { "path": ".github/workflows/deploy-docs.yml", "committed": true },
+          { "path": ".github/workflows/detect-conflicts.yml", "committed": true },
+          { "path": ".github/workflows/guard-dependencies.yml", "committed": true },
+          { "path": ".github/workflows/issue-manager.yml", "committed": true },
+          { "path": ".github/workflows/pre-commit.yml", "committed": true },
+          { "path": ".github/workflows/prepare-release.yml", "committed": true },
+          { "path": ".github/workflows/publish.yml", "committed": true },
+          { "path": ".github/workflows/smokeshow.yml", "committed": true },
+          { "path": ".github/workflows/sponsors.yml", "committed": true },
+          { "path": ".github/workflows/test-redistribute.yml", "committed": true },
+          { "path": ".github/workflows/test.yml", "committed": true },
+          { "path": ".github/workflows/topic-repos.yml", "committed": true },
+          { "path": ".github/workflows/translate.yml", "committed": true },
+          { "path": ".github/workflows/zizmor.yml", "committed": true },
+          { "path": "docs/language_names.yml", "committed": true },
+          { "path": "docs/missing-translation.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "fastapi/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": ".github/DISCUSSION_TEMPLATE/questions.yml", "committed": true },
+          { "path": ".github/FUNDING.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/privileged.yml", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/latest-changes.yml", "committed": true },
+          { "path": ".github/pr-push.yml", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/workflows/actions.lock", "committed": true },
+          { "path": ".github/workflows/bump-pre-commit-hooks.yml", "committed": true },
+          { "path": ".github/workflows/pre-commit.yml", "committed": true },
+          { "path": ".github/workflows/test.yml", "committed": true },
+          { "path": ".github/workflows/zizmor.yml", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".pre-commit-config.yaml", "committed": true },
+          { "path": ".python-version", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "pyproject.toml", "committed": true },
+          { "path": "release-notes.md", "committed": true },
+          { "path": "uv.lock", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 14,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2026-12-02T13:48:59.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "0.165.0", "publishedAt": "2026-11-18T19:14:20.000Z", "bodyLength": 415 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "getsentry", "name": "sentry", "fullName": "getsentry/sentry" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".codeowners-config.yml", "committed": true },
+          { "path": ".craft.yml", "committed": true },
+          { "path": ".dockerignore", "committed": true },
+          { "path": ".envrc", "committed": true },
+          { "path": ".fossa.yml", "committed": true },
+          { "path": ".git-blame-ignore-revs", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".mcp.json", "committed": true },
+          { "path": ".node-version", "committed": true },
+          { "path": ".oxfmtrc.json", "committed": true },
+          { "path": ".pre-commit-config.yaml", "committed": true },
+          { "path": ".python-version", "committed": true },
+          { "path": ".vercelignore", "committed": true },
+          { "path": ".worktreeinclude", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "AUTHORS", "committed": true },
+          { "path": "Brewfile", "committed": true },
+          { "path": "CHANGES", "committed": true },
+          { "path": "CLAUDE.md", "committed": true },
+          { "path": "LICENSE.md", "committed": true },
+          { "path": "Makefile", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "agents.toml", "committed": true },
+          { "path": "decisionModelLinter.config.ts", "committed": true },
+          { "path": "figma.config.json", "committed": true },
+          { "path": "jest.config.mjs", "committed": true },
+          { "path": "knip.config.ts", "committed": true },
+          { "path": "migrations_lockfile.txt", "committed": true },
+          { "path": "oxlint.base.ts", "committed": true },
+          { "path": "oxlint.config.ts", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "pnpm-lock.yaml", "committed": true },
+          { "path": "pnpm-workspace.yaml", "committed": true },
+          { "path": "pyproject.toml", "committed": true },
+          { "path": "registry.json", "committed": true },
+          { "path": "rsbuild.config.ts", "committed": true },
+          { "path": "setup.cfg", "committed": true },
+          { "path": "stylelint.base.js", "committed": true },
+          { "path": "stylelint.config.js", "committed": true },
+          { "path": "tsconfig.base.json", "committed": true },
+          { "path": "tsconfig.json", "committed": true },
+          { "path": "tsconfig.lint.json", "committed": true },
+          { "path": "tsconfig.mdx.json", "committed": true },
+          { "path": "uv.lock", "committed": true },
+          { "path": "vercel.json", "committed": true },
+          { "path": "warden.toml", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/CONTRIBUTING.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/feature.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/flaky.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/support.yml", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": ".github/actions/node-modules-cache-paths/action.yml", "committed": true },
+          { "path": ".github/actions/setup-node-pnpm/action.yml", "committed": true },
+          { "path": ".github/actions/setup-node-toolchain/action.yml", "committed": true },
+          { "path": ".github/actions/setup-sentry/action.yml", "committed": true },
+          { "path": ".github/actions/setup-sentry/devservices-bg.py", "committed": true },
+          { "path": ".github/codeowners-coverage-baseline.txt", "committed": true },
+          { "path": ".github/codeql/codeql-config.yml", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/dependency-review-config.yml", "committed": true },
+          { "path": ".github/file-filters.yml", "committed": true },
+          { "path": ".github/pytest.json", "committed": true },
+          { "path": ".github/screenshots/insights.png", "committed": true },
+          { "path": ".github/screenshots/issue-details.png", "committed": true },
+          { "path": ".github/screenshots/logs.png", "committed": true },
+          { "path": ".github/screenshots/replays.png", "committed": true },
+          { "path": ".github/screenshots/seer.png", "committed": true },
+          { "path": ".github/screenshots/trace-explorer.png", "committed": true },
+          { "path": ".github/screenshots/traces.png", "committed": true },
+          { "path": ".github/screenshots/uptime.png", "committed": true },
+          { "path": ".github/sdk-pills/apple.svg", "committed": true },
+          { "path": ".github/sdk-pills/clojure.svg", "committed": true },
+          { "path": ".github/sdk-pills/cpp.svg", "committed": true },
+          { "path": ".github/sdk-pills/dotnet.svg", "committed": true },
+          { "path": ".github/sdk-pills/electron.svg", "committed": true },
+          { "path": ".github/sdk-pills/elixir.svg", "committed": true },
+          { "path": ".github/sdk-pills/flutter.svg", "committed": true },
+          { "path": ".github/sdk-pills/go.svg", "committed": true },
+          { "path": ".github/sdk-pills/godot.svg", "committed": true },
+          { "path": ".github/sdk-pills/java.svg", "committed": true },
+          { "path": ".github/sdk-pills/javascript.svg", "committed": true },
+          { "path": ".github/sdk-pills/laravel.svg", "committed": true },
+          { "path": ".github/sdk-pills/perl.svg", "committed": true },
+          { "path": ".github/sdk-pills/php.svg", "committed": true },
+          { "path": ".github/sdk-pills/powershell.svg", "committed": true },
+          { "path": ".github/sdk-pills/python.svg", "committed": true },
+          { "path": ".github/sdk-pills/react-native.svg", "committed": true },
+          { "path": ".github/sdk-pills/ruby.svg", "committed": true },
+          { "path": ".github/sdk-pills/rust.svg", "committed": true },
+          { "path": ".github/sdk-pills/unity.svg", "committed": true },
+          { "path": ".github/sdk-pills/unreal.svg", "committed": true },
+          { "path": ".github/tsc.json", "committed": true },
+          { "path": ".github/workflows/acceptance.yml", "committed": true },
+          { "path": ".github/workflows/backend.yml", "committed": true },
+          { "path": ".github/workflows/bump-sentry-api-consumer.yml", "committed": true },
+          { "path": ".github/workflows/bump-sentry-in-getsentry.yml", "committed": true },
+          { "path": ".github/workflows/bump-version.yml", "committed": true },
+          { "path": ".github/workflows/codeowners-coverage.yml", "committed": true },
+          { "path": ".github/workflows/codeql.yml", "committed": true },
+          { "path": ".github/workflows/decision-model-lint.yml", "committed": true },
+          { "path": ".github/workflows/development-environment.yml", "committed": true },
+          { "path": ".github/workflows/dispatch-api-consumers.yml", "committed": true },
+          { "path": ".github/workflows/enforce-license-compliance.yml", "committed": true },
+          { "path": ".github/workflows/fast-revert.yml", "committed": true },
+          { "path": ".github/workflows/frontend-snapshots-upload.yml", "committed": true },
+          { "path": ".github/workflows/frontend-snapshots.yml", "committed": true },
+          { "path": ".github/workflows/frontend.yml", "committed": true },
+          { "path": ".github/workflows/getsentry-dispatch.yml", "committed": true },
+          { "path": ".github/workflows/jest-balance.yml", "committed": true },
+          { "path": ".github/workflows/label-pullrequest.yml", "committed": true },
+          { "path": ".github/workflows/lock.yml", "committed": true },
+          { "path": ".github/workflows/meta-deploys-detect-change-type.yml", "committed": true },
+          { "path": ".github/workflows/migrations-drift.yml", "committed": true },
+          { "path": ".github/workflows/migrations.yml", "committed": true },
+          { "path": ".github/workflows/openapi-diff.yml", "committed": true },
+          { "path": ".github/workflows/openapi.yml", "committed": true },
+          { "path": ".github/workflows/package-pack.yml", "committed": true },
+          { "path": ".github/workflows/pre-commit.yml", "committed": true },
+          { "path": ".github/workflows/prune-oxlint-suppressions.yml", "committed": true },
+          { "path": ".github/workflows/react-to-product-owners-yml-changes.yml", "committed": true },
+          { "path": ".github/workflows/refactor-tasks.yml", "committed": true },
+          { "path": ".github/workflows/refresh-api-baseline.yml", "committed": true },
+          { "path": ".github/workflows/release.yml", "committed": true },
+          { "path": ".github/workflows/scripts/acceptance-test-durations.json", "committed": true },
+          { "path": ".github/workflows/scripts/acceptance_coverage_warmup.py", "committed": true },
+          { "path": ".github/workflows/scripts/api-package-release-preflight.sh", "committed": true },
+          { "path": ".github/workflows/scripts/backend-test-durations.json", "committed": true },
+          { "path": ".github/workflows/scripts/backend-test-durations.py", "committed": true },
+          { "path": ".github/workflows/scripts/bootstrap-snuba.py", "committed": true },
+          { "path": ".github/workflows/scripts/bump-sentry-api.js", "committed": true },
+          { "path": ".github/workflows/scripts/bump-sentry-api.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/bump-sentry-in-getsentry.sh", "committed": true },
+          { "path": ".github/workflows/scripts/bump-version.py", "committed": true },
+          { "path": ".github/workflows/scripts/bundle-oxlint-suppressions.js", "committed": true },
+          { "path": ".github/workflows/scripts/calculate-backend-test-shards.py", "committed": true },
+          { "path": ".github/workflows/scripts/check-generated-file.sh", "committed": true },
+          { "path": ".github/workflows/scripts/clickhouse/ci-logger.xml", "committed": true },
+          { "path": ".github/workflows/scripts/clickhouse/ci-profile.xml", "committed": true },
+          { "path": ".github/workflows/scripts/compute-acceptance-selected-tests.py", "committed": true },
+          { "path": ".github/workflows/scripts/compute-sentry-selected-tests.py", "committed": true },
+          { "path": ".github/workflows/scripts/count_test_items.py", "committed": true },
+          { "path": ".github/workflows/scripts/deploy.js", "committed": true },
+          { "path": ".github/workflows/scripts/download-coverage-db.sh", "committed": true },
+          { "path": ".github/workflows/scripts/download-jest-artifacts.sh", "committed": true },
+          { "path": ".github/workflows/scripts/find-acceptance-coverage-run.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/find-acceptance-coverage-run.ts", "committed": true },
+          { "path": ".github/workflows/scripts/find-verified-lint-base.js", "committed": true },
+          { "path": ".github/workflows/scripts/find-verified-lint-base.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/find_test_imports.py", "committed": true },
+          { "path": ".github/workflows/scripts/fixtures/pr-files-with-rename.json", "committed": true },
+          {
+            "path": ".github/workflows/scripts/fixtures/test_find_test_imports/conftest.py",
+            "committed": true
+          },
+          {
+            "path": ".github/workflows/scripts/fixtures/test_find_test_imports/test_importer.py",
+            "committed": true
+          },
+          {
+            "path": ".github/workflows/scripts/fixtures/test_find_test_imports/test_mixed_imports.py",
+            "committed": true
+          },
+          {
+            "path": ".github/workflows/scripts/fixtures/test_find_test_imports/test_unrelated.py",
+            "committed": true
+          },
+          { "path": ".github/workflows/scripts/format-type-coverage-comment.ts", "committed": true },
+          { "path": ".github/workflows/scripts/frontend-changed-scope.sh", "committed": true },
+          { "path": ".github/workflows/scripts/get-base-commit.sh", "committed": true },
+          { "path": ".github/workflows/scripts/get-snapshot-merge-base.sh", "committed": true },
+          { "path": ".github/workflows/scripts/getsentry-dispatch-setup", "committed": true },
+          { "path": ".github/workflows/scripts/getsentry-dispatch.js", "committed": true },
+          { "path": ".github/workflows/scripts/getsentry-dispatch.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/git-merge-base.sh", "committed": true },
+          { "path": ".github/workflows/scripts/inspect-failure.sh", "committed": true },
+          { "path": ".github/workflows/scripts/install-chrome-for-testing.sh", "committed": true },
+          { "path": ".github/workflows/scripts/install-odiff.sh", "committed": true },
+          { "path": ".github/workflows/scripts/install-playwright.sh", "committed": true },
+          { "path": ".github/workflows/scripts/install-pyyaml.sh", "committed": true },
+          { "path": ".github/workflows/scripts/jest-test-config.sh", "committed": true },
+          { "path": ".github/workflows/scripts/kafka-topics-healthcheck.sh", "committed": true },
+          { "path": ".github/workflows/scripts/list-pr-files.py", "committed": true },
+          { "path": ".github/workflows/scripts/merge-base.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/merge-base.ts", "committed": true },
+          { "path": ".github/workflows/scripts/migration-check.sh", "committed": true },
+          { "path": ".github/workflows/scripts/migration-test-db.py", "committed": true },
+          { "path": ".github/workflows/scripts/monitor-resources.py", "committed": true },
+          { "path": ".github/workflows/scripts/new-api-findings-comment.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/new-api-findings-comment.ts", "committed": true },
+          { "path": ".github/workflows/scripts/openapi-diff.sh", "committed": true },
+          { "path": ".github/workflows/scripts/prewarm_assert_rewrite.py", "committed": true },
+          { "path": ".github/workflows/scripts/profile-backend-tests.sh", "committed": true },
+          { "path": ".github/workflows/scripts/publish-api-baseline.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/publish-api-baseline.ts", "committed": true },
+          { "path": ".github/workflows/scripts/publish-baseline-browser-mapping-pr.sh", "committed": true },
+          { "path": ".github/workflows/scripts/publish-oxlint-suppressions-pr.sh", "committed": true },
+          { "path": ".github/workflows/scripts/publish-public-suffix-list-pr.sh", "committed": true },
+          { "path": ".github/workflows/scripts/pytest-selected.py", "committed": true },
+          { "path": ".github/workflows/scripts/pytest.ini", "committed": true },
+          { "path": ".github/workflows/scripts/pytest_shard_plugin.py", "committed": true },
+          { "path": ".github/workflows/scripts/reconcile-pr-scope.js", "committed": true },
+          { "path": ".github/workflows/scripts/reconcile-pr-scope.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/reconnect-postgres-socket.sh", "committed": true },
+          { "path": ".github/workflows/scripts/report-backend-test-failures.js", "committed": true },
+          { "path": ".github/workflows/scripts/report-backend-test-failures.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/run-acceptance-tests.sh", "committed": true },
+          { "path": ".github/workflows/scripts/run-backend-tests.sh", "committed": true },
+          { "path": ".github/workflows/scripts/run-decision-model-lint.sh", "committed": true },
+          { "path": ".github/workflows/scripts/run-prek.sh", "committed": true },
+          { "path": ".github/workflows/scripts/selected_tests_common.py", "committed": true },
+          {
+            "path": ".github/workflows/scripts/selective-testing/confirm-test-selection.py",
+            "committed": true
+          },
+          { "path": ".github/workflows/scripts/selective-testing/fetch-coverage.py", "committed": true },
+          { "path": ".github/workflows/scripts/send-public-suffix-list-checkin.sh", "committed": true },
+          { "path": ".github/workflows/scripts/stories-preview-comment.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/stories-preview-comment.ts", "committed": true },
+          { "path": ".github/workflows/scripts/test_backend_test_durations.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_bootstrap_snuba.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_bump_version.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_calculate_backend_test_shards.py", "committed": true },
+          {
+            "path": ".github/workflows/scripts/test_compute_acceptance_selected_tests.py",
+            "committed": true
+          },
+          { "path": ".github/workflows/scripts/test_compute_sentry_selected_tests.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_count_test_items.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_find_test_imports.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_list_pr_files.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_monitor_resources.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_prewarm_assert_rewrite.py", "committed": true },
+          { "path": ".github/workflows/scripts/test_pytest_selected.py", "committed": true },
+          { "path": ".github/workflows/scripts/type-coverage-comment.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/type-coverage-comment.ts", "committed": true },
+          { "path": ".github/workflows/scripts/type-coverage-diff.test.ts", "committed": true },
+          { "path": ".github/workflows/scripts/validate-pruned-suppressions.js", "committed": true },
+          { "path": ".github/workflows/scripts/validate-pruned-suppressions.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/wait-for-api-release-on-npm.sh", "committed": true },
+          { "path": ".github/workflows/scripts/wait-for-merge-commit.js", "committed": true },
+          { "path": ".github/workflows/scripts/wait-for-merge-commit.test.js", "committed": true },
+          { "path": ".github/workflows/scripts/warm-up-chrome.sh", "committed": true },
+          { "path": ".github/workflows/scripts/write-vcs-metadata.py", "committed": true },
+          { "path": ".github/workflows/self-hosted.yml", "committed": true },
+          { "path": ".github/workflows/sentry-pull-request-bot.yml", "committed": true },
+          { "path": ".github/workflows/stories-preview.yml", "committed": true },
+          { "path": ".github/workflows/type-coverage-diff.yml", "committed": true },
+          { "path": ".github/workflows/update-baseline.yml", "committed": true },
+          { "path": ".github/workflows/update-public-suffix-list.yml", "committed": true },
+          { "path": ".github/workflows/zizmor.yml", "committed": true },
+          { "path": ".github/zizmor.yml", "committed": true },
+          { "path": "docs/github-actions.md", "committed": true },
+          { "path": "docs/python-typing.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "getsentry/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/BUG_REPORT.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/FEATURE_REQUEST.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/QUESTION.md", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/workflows/dependency-review.yml", "committed": true },
+          { "path": ".github/workflows/enforce-license-compliance.yml", "committed": true },
+          { "path": ".github/workflows/secret-scan.yml", "committed": true },
+          { "path": ".github/workflows/warden.yml", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "CLAUDE.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "FUNDING.yml", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "warden.toml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 15,
+          "license": "NOASSERTION",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2026-12-03T02:46:33.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 5 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "26.11.0", "publishedAt": "2026-11-15T17:12:21.000Z", "bodyLength": 124977 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "golang", "name": "go", "fullName": "golang/go" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "PATENTS", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "codereview.cfg", "committed": true },
+          { "path": "go.env", "committed": true },
+          { "path": ".github/CODE_OF_CONDUCT.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/00-bug.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/01-pkgsite.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/02-pkgsite-removal.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/03-gopls.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/04-vuln.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/10-proposal.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/11-language-change.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/12-telemetry.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE", "committed": true },
+          { "path": ".github/SUPPORT.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "golang/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": "README.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 4,
+          "license": "BSD-3-Clause",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2026-12-03T03:18:19.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": { "ok": true, "value": null }
+    }
+  },
+  {
+    "repo": { "owner": "jqlang", "name": "jq", "fullName": "jqlang/jq" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".gitmodules", "committed": true },
+          { "path": "AUTHORS", "committed": true },
+          { "path": "COPYING", "committed": true },
+          { "path": "ChangeLog", "committed": true },
+          { "path": "Dockerfile", "committed": true },
+          { "path": "KEYS", "committed": true },
+          { "path": "Makefile.am", "committed": true },
+          { "path": "NEWS.md", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "compile-ios.sh", "committed": true },
+          { "path": "configure.ac", "committed": true },
+          { "path": "jq.1.prebuilt", "committed": true },
+          { "path": "jq.spec", "committed": true },
+          { "path": "libjq.pc.in", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/workflows/bsd.yml", "committed": true },
+          { "path": ".github/workflows/ci.yml", "committed": true },
+          { "path": ".github/workflows/decnum.yml", "committed": true },
+          { "path": ".github/workflows/manpage.yml", "committed": true },
+          { "path": ".github/workflows/oniguruma.yml", "committed": true },
+          { "path": ".github/workflows/scanbuild.yml", "committed": true },
+          { "path": ".github/workflows/valgrind.yml", "committed": true },
+          { "path": ".github/workflows/website.yml", "committed": true },
+          { "path": "docs/Pipfile", "committed": true },
+          { "path": "docs/Pipfile.lock", "committed": true },
+          { "path": "docs/README.md", "committed": true },
+          { "path": "docs/build_manpage.py", "committed": true },
+          { "path": "docs/build_mantests.py", "committed": true },
+          { "path": "docs/build_website.py", "committed": true },
+          { "path": "docs/manual_schema.yml", "committed": true },
+          { "path": "docs/validate_manual_schema.py", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "jqlang/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 1,
+          "license": "NOASSERTION",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": false, "lastCommitAt": "2026-12-02T23:49:55.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "jq-1.8.2", "publishedAt": "2026-06-20T14:11:27.000Z", "bodyLength": 5714 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "kubernetes", "name": "kubernetes", "fullName": "kubernetes/kubernetes" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".generated_files", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".go-version", "committed": true },
+          { "path": ".import-restrictions", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "CHANGELOG.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "Makefile", "committed": true },
+          { "path": "OWNERS", "committed": true },
+          { "path": "OWNERS_ALIASES", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY_CONTACTS", "committed": true },
+          { "path": "SUPPORT.md", "committed": true },
+          { "path": "code-of-conduct.md", "committed": true },
+          { "path": "go.mod", "committed": true },
+          { "path": "go.sum", "committed": true },
+          { "path": "go.work", "committed": true },
+          { "path": "go.work.sum", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug-report.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/enhancement.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/failing-test.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/flaking-test.yaml", "committed": true },
+          { "path": ".github/OWNERS", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": ".github/SECURITY.md", "committed": true },
+          { "path": "LICENSES/LICENSE", "committed": true },
+          { "path": "LICENSES/OWNERS", "committed": true },
+          { "path": "docs/.gitignore", "committed": true },
+          { "path": "docs/OWNERS", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "kubernetes/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": "LICENSE", "committed": true },
+          { "path": "OWNERS", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "SECURITY_CONTACTS", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 4,
+          "license": "Apache-2.0",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": false
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2026-12-02T15:13:09.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 5 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v1.37.3", "publishedAt": "2026-11-25T14:55:41.000Z", "bodyLength": 350 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "sindresorhus", "name": "ky", "fullName": "sindresorhus/ky" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".npmrc", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "license", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "readme.md", "committed": true },
+          { "path": "tsconfig.dist.json", "committed": true },
+          { "path": "tsconfig.json", "committed": true },
+          { "path": "tsconfig.test.json", "committed": true },
+          { "path": ".github/funding.yml", "committed": true },
+          { "path": ".github/security.md", "committed": true },
+          { "path": ".github/workflows/main.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "sindresorhus/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": "code-of-conduct.md", "committed": true },
+          { "path": "contributing.md", "committed": true },
+          { "path": "funding.yml", "committed": true },
+          { "path": "readme.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": false,
+          "topicCount": 11,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": false, "lastCommitAt": "2026-10-09T06:29:22.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v2.2.0", "publishedAt": "2026-10-09T06:31:45.000Z", "bodyLength": 3488 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "sharkdp", "name": "bat", "fullName": "sharkdp/bat" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".envrc", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".gitmodules", "committed": true },
+          { "path": "CHANGELOG.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Cargo.lock", "committed": true },
+          { "path": "Cargo.toml", "committed": true },
+          { "path": "LICENSE-APACHE", "committed": true },
+          { "path": "LICENSE-MIT", "committed": true },
+          { "path": "NOTICE", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "flake.lock", "committed": true },
+          { "path": "flake.nix", "committed": true },
+          { "path": "rustfmt.toml", "committed": true },
+          { "path": ".github/.codecov.yml", "committed": true },
+          { "path": ".github/FUNDING.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/feature_request.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/question.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/syntax_request.md", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/workflows/CICD.yml", "committed": true },
+          { "path": ".github/workflows/require-changelog-for-PRs.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "sharkdp/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [{ "path": "FUNDING.yml", "committed": true }],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": false,
+          "topicCount": 8,
+          "license": "Apache-2.0",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2026-12-02T18:01:26.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 3 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v0.27.0", "publishedAt": "2026-11-28T07:21:06.000Z", "bodyLength": 15363 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "pnpm", "name": "pnpm", "fullName": "pnpm/pnpm" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".coderabbit.yaml", "committed": true },
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".pr_agent.toml", "committed": true },
+          { "path": ".taplo.toml", "committed": true },
+          { "path": ".typos.toml", "committed": true },
+          { "path": ".vale.ini", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Cargo.lock", "committed": true },
+          { "path": "Cargo.toml", "committed": true },
+          { "path": "Cross.toml", "committed": true },
+          { "path": "DOCUMENTATION.md", "committed": true },
+          { "path": "FUNDING.json", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "PHILOSOPHY.md", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "RELEASING.md", "committed": true },
+          { "path": "SECURITY.md", "committed": true },
+          { "path": "UNSAFE_POLICY.md", "committed": true },
+          { "path": "dylint.toml", "committed": true },
+          { "path": "eslint.config.mjs", "committed": true },
+          { "path": "justfile", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "pnpm-lock.yaml", "committed": true },
+          { "path": "pnpm-workspace.yaml", "committed": true },
+          { "path": "renovate.json", "committed": true },
+          { "path": "rust-toolchain.toml", "committed": true },
+          { "path": "rustfmt.toml", "committed": true },
+          { "path": "tsconfig.lint.json", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/DISCUSSION_TEMPLATE/ideas.yml", "committed": true },
+          { "path": ".github/FUNDING.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug-report.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/regression-report.yaml", "committed": true },
+          { "path": ".github/actions/binstall/action.yml", "committed": true },
+          { "path": ".github/actions/dev-tools/action.yml", "committed": true },
+          { "path": ".github/actions/install-crates/action.yml", "committed": true },
+          { "path": ".github/actions/netbsd-vm/action.yml", "committed": true },
+          { "path": ".github/actions/remote-cache/action.yml", "committed": true },
+          { "path": ".github/actions/rust-release-target/action.yml", "committed": true },
+          { "path": ".github/actions/rustup/action.yml", "committed": true },
+          { "path": ".github/actions/wasm-toolchain/action.yml", "committed": true },
+          { "path": ".github/config.yml", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/release-keys/zkochan.asc", "committed": true },
+          { "path": ".github/release-sponsors.md", "committed": true },
+          { "path": ".github/scripts/assert-stripped.mjs", "committed": true },
+          { "path": ".github/scripts/assert-stripped.test.mjs", "committed": true },
+          { "path": ".github/scripts/assert-windows-crt-static.mjs", "committed": true },
+          { "path": ".github/scripts/assert-windows-crt-static.test.mjs", "committed": true },
+          { "path": ".github/scripts/assign-issue.sh", "committed": true },
+          { "path": ".github/scripts/assign-issue.test.sh", "committed": true },
+          { "path": ".github/scripts/bench-output-path.mjs", "committed": true },
+          { "path": ".github/scripts/bencher-result-from-pnpm-summary.mjs", "committed": true },
+          { "path": ".github/scripts/bump.mjs", "committed": true },
+          { "path": ".github/scripts/bump.test.mjs", "committed": true },
+          { "path": ".github/scripts/compare-integrated-benchmarks.mjs", "committed": true },
+          { "path": ".github/scripts/compare-integrated-benchmarks.test.mjs", "committed": true },
+          { "path": ".github/scripts/copy-docs-artifact.mjs", "committed": true },
+          { "path": ".github/scripts/copy-docs-artifact.test.mjs", "committed": true },
+          { "path": ".github/scripts/cross-build.sh", "committed": true },
+          { "path": ".github/scripts/docker-image-tags.sh", "committed": true },
+          { "path": ".github/scripts/docker-image-tags.test.sh", "committed": true },
+          { "path": ".github/scripts/issue-fix-intent.sh", "committed": true },
+          { "path": ".github/scripts/issue-fix-intent.test.sh", "committed": true },
+          { "path": ".github/scripts/lint-prose.mjs", "committed": true },
+          { "path": ".github/scripts/lint-prose.test.mjs", "committed": true },
+          { "path": ".github/scripts/measure-command.mjs", "committed": true },
+          { "path": ".github/scripts/merge-bencher-results.mjs", "committed": true },
+          { "path": ".github/scripts/netbsd-vm/enable-ssh.py", "committed": true },
+          { "path": ".github/scripts/netbsd-vm/release.sha512", "committed": true },
+          { "path": ".github/scripts/netbsd-vm/vm.sh", "committed": true },
+          { "path": ".github/scripts/npm-package-publication-state.sh", "committed": true },
+          { "path": ".github/scripts/npm-package-publication-state.test.sh", "committed": true },
+          { "path": ".github/scripts/npm-staged-publication.sh", "committed": true },
+          { "path": ".github/scripts/npm-staged-publication.test.sh", "committed": true },
+          { "path": ".github/scripts/pnpr-check-database-drivers.sh", "committed": true },
+          { "path": ".github/scripts/prepare-docs-sync.mjs", "committed": true },
+          { "path": ".github/scripts/prepare-docs-sync.test.mjs", "committed": true },
+          { "path": ".github/scripts/reset-error-mode.rs", "committed": true },
+          { "path": ".github/scripts/run-integrated-benchmark.mjs", "committed": true },
+          { "path": ".github/scripts/run-integrated-benchmark.test.mjs", "committed": true },
+          { "path": ".github/scripts/rust-lld/ld", "committed": true },
+          { "path": ".github/scripts/update-latest.test.py", "committed": true },
+          { "path": ".github/scripts/update-node-release-keys.mjs", "committed": true },
+          { "path": ".github/scripts/update-npm-signing-keys.mjs", "committed": true },
+          { "path": ".github/scripts/update-npm-signing-keys.test.mjs", "committed": true },
+          { "path": ".github/workflows/assign-issues.yml", "committed": true },
+          { "path": ".github/workflows/audit.yml", "committed": true },
+          { "path": ".github/workflows/cancel-unapproved-workflows.yml", "committed": true },
+          { "path": ".github/workflows/cargo-equivalence.yml", "committed": true },
+          { "path": ".github/workflows/ci-performance-bencher-upload.yml", "committed": true },
+          { "path": ".github/workflows/ci.yml", "committed": true },
+          { "path": ".github/workflows/codeql-analysis.yml", "committed": true },
+          { "path": ".github/workflows/create-release-pr.yml", "committed": true },
+          { "path": ".github/workflows/docker.yml", "committed": true },
+          { "path": ".github/workflows/docs.yml", "committed": true },
+          { "path": ".github/workflows/ecosystem-e2e.yml", "committed": true },
+          { "path": ".github/workflows/netbsd-vm.yml", "committed": true },
+          { "path": ".github/workflows/notify-regression.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-cargo-unused.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-ci.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-codecov.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-engine-size.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-integrated-benchmark-comment.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-integrated-benchmark.yml", "committed": true },
+          { "path": ".github/workflows/pacquet-micro-benchmark.yml", "committed": true },
+          { "path": ".github/workflows/peer-resolution-oracles.yml", "committed": true },
+          { "path": ".github/workflows/pnpm-wasm.yml", "committed": true },
+          { "path": ".github/workflows/pr-review-automation-privileged.yml", "committed": true },
+          { "path": ".github/workflows/pr-review-automation.yml", "committed": true },
+          { "path": ".github/workflows/prose.yml", "committed": true },
+          { "path": ".github/workflows/release.yml", "committed": true },
+          { "path": ".github/workflows/sync-docs.yml", "committed": true },
+          { "path": ".github/workflows/update-latest.yml", "committed": true },
+          { "path": ".github/workflows/update-lockfile.yml", "committed": true },
+          { "path": ".github/workflows/version-switch-matrix.yml", "committed": true },
+          { "path": ".github/workflows/zizmor.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "pnpm/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 8,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-03T00:03:33.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v12.25.1", "publishedAt": "2026-11-29T22:40:44.000Z", "bodyLength": 7767 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "preactjs", "name": "preact", "fullName": "preactjs/preact" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".gitmodules", "committed": true },
+          { "path": ".oxfmtrc.json", "committed": true },
+          { "path": ".oxlintrc.json", "committed": true },
+          { "path": ".prettierignore", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "jsconfig-lint.json", "committed": true },
+          { "path": "jsconfig.json", "committed": true },
+          { "path": "mangle.json", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "pnpm-lock.yaml", "committed": true },
+          { "path": "pnpm-workspace.yaml", "committed": true },
+          { "path": "vitest.config.mjs", "committed": true },
+          { "path": "vitest.setup.js", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/feature_request.md", "committed": true },
+          { "path": ".github/workflows/benchmarks.yml", "committed": true },
+          { "path": ".github/workflows/build-test.yml", "committed": true },
+          { "path": ".github/workflows/ci.yml", "committed": true },
+          { "path": ".github/workflows/pr-reporter.yml", "committed": true },
+          { "path": ".github/workflows/release.yml", "committed": true },
+          { "path": ".github/workflows/run-bench.yml", "committed": true },
+          { "path": ".github/workflows/single-bench.yml", "committed": true },
+          { "path": ".github/workflows/size.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "preactjs/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": "AI_POLICY.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "FUNDING.yml", "committed": true },
+          { "path": "PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": "README.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 7,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-11-30T20:08:07.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "11.2.0", "publishedAt": "2026-11-06T08:18:41.000Z", "bodyLength": 601 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "rails", "name": "rails", "fullName": "rails/rails" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".git-blame-ignore-revs", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".mdlrc", "committed": true },
+          { "path": ".mdlrc.rb", "committed": true },
+          { "path": ".rubocop.yml", "committed": true },
+          { "path": ".yardopts", "committed": true },
+          { "path": ".yarnrc", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "Brewfile", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Gemfile", "committed": true },
+          { "path": "Gemfile.lock", "committed": true },
+          { "path": "MIT-LICENSE", "committed": true },
+          { "path": "RAILS_VERSION", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "RELEASING_RAILS.md", "committed": true },
+          { "path": "Rakefile", "committed": true },
+          { "path": "eslint.config.mjs", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "rails.gemspec", "committed": true },
+          { "path": "yarn.lock", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/labeler.yml", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/security.md", "committed": true },
+          { "path": ".github/workflows/devcontainer-shellcheck.yml", "committed": true },
+          { "path": ".github/workflows/devcontainer-smoke-test.yml", "committed": true },
+          { "path": ".github/workflows/labeler.yml", "committed": true },
+          { "path": ".github/workflows/more-info-needed.yml", "committed": true },
+          { "path": ".github/workflows/rail_inspector.yml", "committed": true },
+          { "path": ".github/workflows/rails-new-docker.yml", "committed": true },
+          { "path": ".github/workflows/rails_releaser_tests.yml", "committed": true },
+          { "path": ".github/workflows/release.yml", "committed": true },
+          { "path": ".github/workflows/scripts/test-container.rb", "committed": true },
+          { "path": ".github/workflows/stale.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "rails/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 7,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-03T00:52:10.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v8.1.4.1", "publishedAt": "2026-11-04T02:46:00.000Z", "bodyLength": 12596 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "rust-lang", "name": "rust", "fullName": "rust-lang/rust" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".clang-format", "committed": true },
+          { "path": ".editorconfig", "committed": true },
+          { "path": ".git-blame-ignore-revs", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".gitmodules", "committed": true },
+          { "path": ".ignore", "committed": true },
+          { "path": ".mailmap", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "COPYRIGHT", "committed": true },
+          { "path": "Cargo.lock", "committed": true },
+          { "path": "Cargo.toml", "committed": true },
+          { "path": "INSTALL.md", "committed": true },
+          { "path": "LICENSE-APACHE", "committed": true },
+          { "path": "LICENSE-MIT", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "RELEASES.md", "committed": true },
+          { "path": "REUSE.toml", "committed": true },
+          { "path": "bootstrap.example.toml", "committed": true },
+          { "path": "configure", "committed": true },
+          { "path": "license-metadata.json", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "rust-bors.toml", "committed": true },
+          { "path": "rustfmt.toml", "committed": true },
+          { "path": "triagebot.toml", "committed": true },
+          { "path": "typos.toml", "committed": true },
+          { "path": "x", "committed": true },
+          { "path": "x.ps1", "committed": true },
+          { "path": "x.py", "committed": true },
+          { "path": "yarn.lock", "committed": true },
+          { "path": ".github/FUNDING.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bootstrap.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/diagnostics.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/documentation.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/ice.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/ice.yaml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/library_tracking_issue.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/regression.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/rustdoc.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/tracking_issue.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/tracking_issue_future.md", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/renovate.json5", "committed": true },
+          { "path": ".github/workflows/ci.yml", "committed": true },
+          { "path": ".github/workflows/ghcr.yml", "committed": true },
+          { "path": ".github/workflows/post-merge.yml", "committed": true },
+          { "path": "LICENSES/Apache-2.0.txt", "committed": true },
+          { "path": "LICENSES/BSD-2-Clause.txt", "committed": true },
+          { "path": "LICENSES/CC-BY-SA-4.0.txt", "committed": true },
+          { "path": "LICENSES/GCC-exception-3.1.txt", "committed": true },
+          { "path": "LICENSES/GPL-2.0-only.txt", "committed": true },
+          { "path": "LICENSES/GPL-3.0-or-later.txt", "committed": true },
+          { "path": "LICENSES/ISC.txt", "committed": true },
+          { "path": "LICENSES/LLVM-exception.txt", "committed": true },
+          { "path": "LICENSES/MIT.txt", "committed": true },
+          { "path": "LICENSES/NCSA.txt", "committed": true },
+          { "path": "LICENSES/OFL-1.1.txt", "committed": true },
+          { "path": "LICENSES/Unicode-3.0.txt", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "rust-lang/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [{ "path": "SECURITY.md", "committed": true }],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 3,
+          "license": "Apache-2.0",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": false
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-02T22:22:17.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": false },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "1.100.1", "publishedAt": "2026-11-27T19:31:41.000Z", "bodyLength": 361 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "stablyai", "name": "orca", "fullName": "stablyai/orca" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".mcp.json", "committed": true },
+          { "path": ".oxfmtrc.json", "committed": true },
+          { "path": ".oxlintrc.json", "committed": true },
+          { "path": "AGENTS.md", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "components.json", "committed": true },
+          { "path": "electron.vite.config.ts", "committed": true },
+          { "path": "opencode.json", "committed": true },
+          { "path": "orca.yaml", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "pnpm-lock.yaml", "committed": true },
+          { "path": "pnpm-workspace.yaml", "committed": true },
+          { "path": "tsconfig.json", "committed": true },
+          { "path": "vite.web.config.ts", "committed": true },
+          { "path": ".github/CODEOWNERS", "committed": true },
+          { "path": ".github/CONTRIBUTING.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/config.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/feature_request.yml", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/other.yml", "committed": true },
+          { "path": ".github/SECURITY.md", "committed": true },
+          { "path": ".github/actions/build-mobile-web-bundle/action.yml", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/README.md", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/action.yml", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/gcloud-access-token.mjs", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/holder-identity.mjs", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/main.mjs", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/post.mjs", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/renew.mjs", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/runner-state.mjs", "committed": true },
+          { "path": ".github/actions/cloud-sql-rollout-lease/storage-lease.mjs", "committed": true },
+          { "path": ".github/actions/install-mobile-dependencies/action.yml", "committed": true },
+          { "path": ".github/actions/install-node-dependencies/action.yml", "committed": true },
+          { "path": ".github/actions/install-signpath-module/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-dependency-audit/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-headless-compiler/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-linux-package-fixture/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-linux-package-fixture/load-fixture.sh", "committed": true },
+          { "path": ".github/actions/prepare-native-runtime/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-orcad-prebuilds/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-wayland-clipboard/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-wayland-clipboard/build-or-validate.sh", "committed": true },
+          { "path": ".github/actions/prepare-windows-agent-hook/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-windows-cli-launcher/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-windows-package-rust/action.yml", "committed": true },
+          { "path": ".github/actions/prepare-xterm-dependencies/action.yml", "committed": true },
+          { "path": ".github/actions/restore-pnpm-verification/action.yml", "committed": true },
+          { "path": ".github/actions/setup-pnpm/action.yml", "committed": true },
+          { "path": ".github/actions/setup-wsl-test-runtime/action.yml", "committed": true },
+          { "path": ".github/actions/setup-wsl-test-runtime/setup.ps1", "committed": true },
+          { "path": ".github/actions/wait-for-run-artifact/action.yml", "committed": true },
+          { "path": ".github/dependabot.yml", "committed": true },
+          { "path": ".github/pull_request_template.md", "committed": true },
+          { "path": ".github/scripts/check-pr-performance-section.mjs", "committed": true },
+          { "path": ".github/scripts/check-pull-request-job-timeouts.mjs", "committed": true },
+          { "path": ".github/scripts/check-required-pr-context.mjs", "committed": true },
+          { "path": ".github/scripts/check-root-directory-entries.mjs", "committed": true },
+          { "path": ".github/scripts/e2e-with-window-manager.sh", "committed": true },
+          { "path": ".github/scripts/install-ubuntu-apt-packages.sh", "committed": true },
+          { "path": ".github/scripts/pr-test-loc-summary.mjs", "committed": true },
+          { "path": ".github/scripts/pr-test-loc-table.mjs", "committed": true },
+          { "path": ".github/scripts/prepare-ubuntu-apt.sh", "committed": true },
+          { "path": ".github/scripts/recover-ubuntu-dpkg.sh", "committed": true },
+          { "path": ".github/scripts/render-readme-downloads-badge.mjs", "committed": true },
+          { "path": ".github/scripts/use-ubuntu-apt-mirror.sh", "committed": true },
+          { "path": ".github/workflows/adhoc-mac-build.yml", "committed": true },
+          { "path": ".github/workflows/agent-state-rules-publish.yml", "committed": true },
+          { "path": ".github/workflows/bot-app-catalog-smoke.yml", "committed": true },
+          { "path": ".github/workflows/ci-branch-cache-sweep.yml", "committed": true },
+          { "path": ".github/workflows/ci-cache-warmup-platform-jobs.yml", "committed": true },
+          { "path": ".github/workflows/ci-cache-warmup-platforms.yml", "committed": true },
+          { "path": ".github/workflows/ci-cache-warmup.yml", "committed": true },
+          { "path": ".github/workflows/ci-closed-pr-caches.yml", "committed": true },
+          { "path": ".github/workflows/ci-runner-demand.yml", "committed": true },
+          { "path": ".github/workflows/ci-xterm-cache.yml", "committed": true },
+          { "path": ".github/workflows/cloud-verify.yml", "committed": true },
+          { "path": ".github/workflows/computer-e2e.yml", "committed": true },
+          { "path": ".github/workflows/computer-macos-native.yml", "committed": true },
+          { "path": ".github/workflows/computer-task-benchmark.yml", "committed": true },
+          { "path": ".github/workflows/dependency-security.yml", "committed": true },
+          { "path": ".github/workflows/dev-channel-win-build.yml", "committed": true },
+          { "path": ".github/workflows/dev-channel-win-publish.yml", "committed": true },
+          { "path": ".github/workflows/docs.yml", "committed": true },
+          { "path": ".github/workflows/e2e.yml", "committed": true },
+          { "path": ".github/workflows/homebrew-bump.yml", "committed": true },
+          { "path": ".github/workflows/hourly-mac-build.yml", "committed": true },
+          { "path": ".github/workflows/issue-os-labeler.yaml", "committed": true },
+          { "path": ".github/workflows/journal-file-lock.yml", "committed": true },
+          { "path": ".github/workflows/main-blocking-work.yml", "committed": true },
+          { "path": ".github/workflows/main-push-lint.yml", "committed": true },
+          { "path": ".github/workflows/mobile-android-release.yml", "committed": true },
+          { "path": ".github/workflows/mobile-ios-release.yml", "committed": true },
+          { "path": ".github/workflows/mobile-native-fingerprint.yml", "committed": true },
+          { "path": ".github/workflows/mobile.yml", "committed": true },
+          { "path": ".github/workflows/node-next-compat.yml", "committed": true },
+          { "path": ".github/workflows/node-server-tests.yml", "committed": true },
+          { "path": ".github/workflows/orca-server-artifact.yml", "committed": true },
+          { "path": ".github/workflows/performance-contracts.yml", "committed": true },
+          { "path": ".github/workflows/pi-owner-runtime.yml", "committed": true },
+          { "path": ".github/workflows/pi-provider-runtime.yml", "committed": true },
+          { "path": ".github/workflows/pr-description.yml", "committed": true },
+          { "path": ".github/workflows/pr-test-loc.yml", "committed": true },
+          { "path": ".github/workflows/pr.yml", "committed": true },
+          { "path": ".github/workflows/pullfrog.yml", "committed": true },
+          { "path": ".github/workflows/qualified-orcad-template.yml", "committed": true },
+          { "path": ".github/workflows/readme-downloads-badge.yml", "committed": true },
+          { "path": ".github/workflows/release-cut.yml", "committed": true },
+          { "path": ".github/workflows/release-javascript.yml", "committed": true },
+          { "path": ".github/workflows/release-mac-build.yml", "committed": true },
+          { "path": ".github/workflows/release-mirror-r2.yml", "committed": true },
+          { "path": ".github/workflows/release-policy.yml", "committed": true },
+          { "path": ".github/workflows/rust-native.yml", "committed": true },
+          { "path": ".github/workflows/unit-plan.yml", "committed": true },
+          { "path": ".github/workflows/unit-selection-evidence.yml", "committed": true },
+          { "path": ".github/workflows/unit-tests.yml", "committed": true },
+          { "path": ".github/workflows/win-orcad-serve-switch-e2e.yml", "committed": true },
+          { "path": ".github/workflows/windows-signing-rehearsal.yml", "committed": true },
+          { "path": ".github/workflows/windows-typecheck-parity.yml", "committed": true },
+          { "path": ".github/workflows/windows-wsl-e2e.yml", "committed": true },
+          { "path": ".github/workflows/zcode-credential-contract.yml", "committed": true },
+          { "path": "docs/STYLEGUIDE.md", "committed": true },
+          { "path": "docs/agent-skill-sharing-implementation-checklist.md", "committed": true },
+          { "path": "docs/automated-setup-tab-astra-review.md", "committed": true },
+          { "path": "docs/automated-setup-tab-design.md", "committed": true },
+          { "path": "docs/development.md", "committed": true },
+          { "path": "docs/native-chat-setup-provisioning-design.md", "committed": true },
+          { "path": "docs/native-chat-setup-provisioning-review.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "stablyai/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 20,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2026-12-03T04:23:25.000Z" }
+      },
+      "privateVulnerabilityReporting": { "ok": true, "value": true },
+      "goodFirstIssues": { "ok": true, "value": 5 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v1.4.287", "publishedAt": "2026-12-02T11:08:56.000Z", "bodyLength": 48950 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "facebookarchive", "name": "flux", "fullName": "facebookarchive/flux" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "main",
+        "tracked": true,
+        "files": [
+          { "path": ".gitignore", "committed": true },
+          { "path": ".npmignore", "committed": true },
+          { "path": ".prettierrc", "committed": true },
+          { "path": ".watchmanconfig", "committed": true },
+          { "path": "CHANGELOG.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Gulpfile.js", "committed": true },
+          { "path": "LICENSE", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "bower.json", "committed": true },
+          { "path": "index.js", "committed": true },
+          { "path": "jest.config.js", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "utils.js", "committed": true },
+          { "path": "yarn.lock", "committed": true },
+          { "path": ".github/workflows/node.js.yml", "committed": true },
+          { "path": "docs/Dispatcher.ko-KR.md", "committed": true },
+          { "path": "docs/Dispatcher.md", "committed": true },
+          { "path": "docs/Flux-Utils.md", "committed": true },
+          { "path": "docs/In-Depth-Overview.md", "committed": true },
+          { "path": "docs/Overview.ko-KR.md", "committed": true },
+          { "path": "docs/Overview.md", "committed": true },
+          { "path": "docs/Related-Libraries.md", "committed": true },
+          { "path": "docs/Videos.ko-KR.md", "committed": true },
+          { "path": "docs/Videos.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "facebookarchive/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 0,
+          "license": "NOASSERTION",
+          "visibility": "public",
+          "archived": true,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "main",
+          "hasIssues": true,
+          "hasDiscussions": false
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "main", "protected": true, "lastCommitAt": "2023-03-21T23:39:37.000Z" }
+      },
+      "privateVulnerabilityReporting": {
+        "ok": false,
+        "reason": "error",
+        "message": "GitHub answered HTTP 422."
+      },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "4.0.3", "publishedAt": "2021-12-10T23:32:16.000Z", "bodyLength": 208 }
+      }
+    }
+  },
+  {
+    "repo": { "owner": "atom", "name": "atom", "fullName": "atom/atom" },
+    "collectedAt": "2026-12-03T04:24:00.046Z",
+    "worktree": {
+      "ok": false,
+      "reason": "remote_workspace",
+      "message": "Recorded GitHub tree; no local content read."
+    },
+    "fileSource": "repo-tree",
+    "repoTree": {
+      "ok": true,
+      "value": {
+        "source": "repo-tree",
+        "ref": "master",
+        "tracked": true,
+        "files": [
+          { "path": ".coffeelintignore", "committed": true },
+          { "path": ".eslintignore", "committed": true },
+          { "path": ".eslintrc.json", "committed": true },
+          { "path": ".gitattributes", "committed": true },
+          { "path": ".gitignore", "committed": true },
+          { "path": ".prettierrc", "committed": true },
+          { "path": "CHANGELOG.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "Dockerfile", "committed": true },
+          { "path": "LICENSE.md", "committed": true },
+          { "path": "PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SUPPORT.md", "committed": true },
+          { "path": "atom.sh", "committed": true },
+          { "path": "coffeelint.json", "committed": true },
+          { "path": "package-lock.json", "committed": true },
+          { "path": "package.json", "committed": true },
+          { "path": "stylelint.config.js", "committed": true },
+          { "path": ".github/lock.yml", "committed": true },
+          { "path": ".github/move.yml", "committed": true },
+          { "path": ".github/no-response.yml", "committed": true },
+          { "path": ".github/stale.yml", "committed": true },
+          { "path": "docs/README.md", "committed": true },
+          { "path": "docs/apm-rest-api.md", "committed": true },
+          { "path": "docs/contributing-to-packages.md", "committed": true },
+          { "path": "docs/contributing.md", "committed": true },
+          { "path": "docs/native-profiling.md", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "ownerDefaults": {
+      "ok": true,
+      "value": {
+        "source": "owner-defaults",
+        "repository": "atom/.github",
+        "ref": null,
+        "tracked": true,
+        "files": [
+          { "path": ".github/ISSUE_TEMPLATE/bug_report.md", "committed": true },
+          { "path": ".github/ISSUE_TEMPLATE/feature_request.md", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE/bug_fix.md", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE/documentation.md", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE/feature_change.md", "committed": true },
+          { "path": ".github/PULL_REQUEST_TEMPLATE/performance_improvement.md", "committed": true },
+          { "path": "CODE_OF_CONDUCT.md", "committed": true },
+          { "path": "CONTRIBUTING.md", "committed": true },
+          { "path": "PULL_REQUEST_TEMPLATE.md", "committed": true },
+          { "path": "README.md", "committed": true },
+          { "path": "SUPPORT.md", "committed": true },
+          { "path": "mistaken-pull-closer.yml", "committed": true }
+        ],
+        "truncated": false
+      }
+    },
+    "github": {
+      "auth": "token",
+      "rateLimit": null,
+      "repo": {
+        "ok": true,
+        "value": {
+          "hasDescription": true,
+          "hasHomepage": true,
+          "topicCount": 7,
+          "license": "MIT",
+          "visibility": "public",
+          "archived": true,
+          "fork": false,
+          "parent": null,
+          "defaultBranch": "master",
+          "hasIssues": true,
+          "hasDiscussions": true
+        }
+      },
+      "defaultBranch": {
+        "ok": true,
+        "value": { "name": "master", "protected": true, "lastCommitAt": "2022-11-22T16:11:57.000Z" }
+      },
+      "privateVulnerabilityReporting": {
+        "ok": false,
+        "reason": "error",
+        "message": "GitHub answered HTTP 422."
+      },
+      "goodFirstIssues": { "ok": true, "value": 0 },
+      "latestRelease": {
+        "ok": true,
+        "value": { "tagName": "v1.60.0", "publishedAt": "2022-03-08T09:58:25.000Z", "bodyLength": 8438 }
+      }
+    }
+  }
+]

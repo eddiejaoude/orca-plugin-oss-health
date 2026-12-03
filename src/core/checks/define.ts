@@ -2,6 +2,7 @@ import type { CheckDefinition, DocLink, FileCheck, ManualCheck, SettingCheck } f
 
 interface RuleInfo
   extends Pick<CheckDefinition, 'id' | 'title' | 'description' | 'category' | 'impact' | 'effort'> {
+  version?: number
   action: string
   steps: string[]
   link: DocLink
@@ -9,10 +10,10 @@ interface RuleInfo
 
 type Evaluate = CheckDefinition['evaluate']
 
-function base({ action, steps, link, ...metadata }: RuleInfo, evaluate: Evaluate) {
+function base({ action, steps, link, version = 1, ...metadata }: RuleInfo, evaluate: Evaluate) {
   return {
     ...metadata,
-    version: 1,
+    version,
     docs: [link],
     recommendation: { title: action, why: metadata.description, steps },
     evaluate,

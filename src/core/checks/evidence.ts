@@ -36,6 +36,8 @@ export const licenceQuery: readonly FileQuery[] = [
       'UNLICENSE-*',
       'UNLICENSE_*',
       'UNLICENSE.*',
+      'MIT-LICENSE',
+      'MIT-LICENSE.*',
     ],
   },
   { locations: ['root'], directory: 'LICENSES', names: ['*'] },

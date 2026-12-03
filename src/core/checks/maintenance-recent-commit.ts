@@ -4,9 +4,10 @@ import { monthsBefore, outcome } from './evidence.ts'
 export const recentCommit = manualRule(
   {
     id: 'maintenance.recent-commit',
+    version: 2,
     title: 'Recent maintenance',
     category: 'security',
-    impact: 'medium',
+    impact: 'low',
     effort: 'high',
     description: 'A sign of recent maintenance helps users decide whether to adopt the project.',
     action: 'Clarify the maintenance status',
