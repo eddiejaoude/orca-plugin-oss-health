@@ -16,9 +16,10 @@
     "boundaries": "node scripts/check-boundaries.ts",
     "vendor:check": "node scripts/check-vendor.ts",
     "manifest:check": "node scripts/validate-manifest.ts",
-    "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" scripts/boundaries.spec.ts",
     "orca:types": "node scripts/sync-orca-types.ts",
     "orca:validate": "orca plugin validate .",
+    "orca:test": "orca plugin test .",
     "vendor:preact": "node scripts/vendor-preact.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
