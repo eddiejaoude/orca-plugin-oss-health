@@ -8,9 +8,9 @@ Only the latest release of Open Source Health receives security fixes.
 
 Please do not open a public issue.
 
-Report it privately with GitHub's [Report a vulnerability](https://github.com/eddiejaoude/orca-plugin-oss-health/security/advisories/new)
-form, or email eddie@jaoudestudios.com. Include the steps to reproduce, the impact, and the plugin and Orca
-versions.
+Use GitHub's private [Report a vulnerability](https://github.com/eddiejaoude/orca-plugin-oss-health/security/advisories/new)
+form if it is available, or email eddie@jaoudestudios.com. Include the steps to reproduce, the impact,
+and the plugin and Orca versions.
 
 You will get an acknowledgement within 3 working days and a status update at least weekly until the issue is
 resolved. Once a fix ships, we credit you in the advisory unless you prefer not to be named.

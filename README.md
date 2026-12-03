@@ -15,8 +15,8 @@ Requires Orca 1.4.260 or later. Run:
 orca plugin install eddiejaoude/orca-plugin-oss-health
 ```
 
-Orca shows the requested permissions and prints a command to approve the exact plugin version. While this
-repository is private, Orca's host needs Git authentication with read access to clone it. If you already
+Orca shows the requested permissions and prints a command to approve the exact plugin version. For a
+private repository, Orca's host needs Git authentication with read access to clone it. If you already
 have a checkout, run `orca plugin dev load .` from its root instead. Neither installation method needs
 Node.js or a build step.
 
