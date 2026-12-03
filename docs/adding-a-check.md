@@ -18,10 +18,14 @@ issue first. A good check is:
 // src/core/checks/contrib-contributing.ts: check 5, without its placeholder rule
 import { findFiles, readContent } from '../files.ts'
 import type { CheckDefinition } from '../types.ts'
+import { checkThresholds } from './thresholds.ts'
+
+const thresholds = checkThresholds.contributing
 
 export const contributing: CheckDefinition = {
   id: 'contrib.contributing',
   version: 1,
+  thresholds,
   title: 'Contributing guide',
   description: 'A CONTRIBUTING file tells new contributors how to set up, test and submit changes.',
   category: 'contributors',
@@ -50,8 +54,8 @@ export const contributing: CheckDefinition = {
     const text = readContent(ctx, file)
     if (text === null)
       return { status: 'pass', evidence: [`Found ${file.path}; content not checked.`], ...found }
-    if (text.trim().length < 200) {
-      return { status: 'warn', evidence: [`${file.path} is under 200 characters.`], ...found }
+    if (text.trim().length < thresholds.minCharacters) {
+      return { status: 'warn', evidence: [`${file.path} is under ${thresholds.minCharacters} characters.`], ...found }
     }
     return { status: 'pass', evidence: [`Found ${file.path}.`], ...found }
   },
@@ -71,8 +75,9 @@ Rules:
 - **Use `ctx.now` for dates**, never `Date.now()`.
 - **`impact` sets the weight** (critical 5, high 3, medium 2, low 1). Use `critical` only for checks whose
   failure means the project isn't usable as open source.
-- **Bump `version` whenever the logic or a threshold changes.** It feeds `rulesetVersion`, which keeps score
-  history honest.
+- **Define numeric cutoffs in `src/core/checks/thresholds.ts`.** Declare the rule's entry as `thresholds`
+  and use it for evaluation, evidence and any recommendations that quote the cutoff. Changing a cutoff
+  changes `rulesetVersion` automatically. **Bump `version` for other changes to evaluation logic.**
 - **`agentTask` is a fixed instruction, and `agentPaths` its constant paths.** The task may use only the
   `{repo}`, `{branch}` and `{paths}` placeholders, `{paths}` is filled only from `agentPaths`, and neither may
   include text from the repository. A file name the check found never reaches a prompt: `files` and

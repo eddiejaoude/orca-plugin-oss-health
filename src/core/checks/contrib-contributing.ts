@@ -1,9 +1,13 @@
 import { fileRule } from './define.ts'
 import { communityFile } from './evidence.ts'
+import { checkThresholds } from './thresholds.ts'
+
+const thresholds = checkThresholds.contributing
 
 export const contributing = fileRule(
   {
     id: 'contrib.contributing',
+    thresholds,
     title: 'Contributing guide',
     category: 'contributors',
     impact: 'high',
@@ -18,5 +22,6 @@ export const contributing = fileRule(
   },
   ['CONTRIBUTING.md'],
   'Document the repository’s real setup, test and pull request process in {paths}.',
-  (ctx) => communityFile(ctx, 'CONTRIBUTING', 'Contributing guide', 'CONTRIBUTING.md', 200),
+  (ctx) =>
+    communityFile(ctx, 'CONTRIBUTING', 'Contributing guide', 'CONTRIBUTING.md', thresholds.minCharacters),
 )

@@ -214,7 +214,7 @@ function Change({ report, previous }: { report: AuditReport; previous: PreviousA
         title={
           previous.comparableScore === null
             ? 'Not enough shared evidence for a comparison'
-            : `Previous score on shared checks: ${previous.comparableScore}/100`
+            : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
         }
       >
         Scoring rules changed

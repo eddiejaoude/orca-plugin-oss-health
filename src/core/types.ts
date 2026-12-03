@@ -258,8 +258,10 @@ export interface Recommendation {
 interface CheckBase {
   /** Stable dotted id, e.g. `docs.readme`. A public contract: never renamed or reused. */
   id: string
-  /** Bump when evaluation or thresholds change; it feeds `rulesetVersion`. */
+  /** Bump when evaluation logic changes; threshold values are fingerprinted separately. */
   version: number
+  /** Named numeric cutoffs used by the evaluator, included in `rulesetVersion`. */
+  thresholds?: Readonly<Record<string, number>>
   title: string
   description: string
   category: CategoryId

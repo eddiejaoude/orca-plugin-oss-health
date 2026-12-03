@@ -362,10 +362,10 @@ note. Critical checks can't be ignored. If a check is both ignored and not appli
 
 A quick win has critical or high impact and low effort.
 
-**Ruleset version.** `rulesetVersion` is a short FNV-1a hash of every check's id, version, impact and fix,
-plus all scoring constants. Every stored audit and export records it. The previous-audit comparison applies
-only within one ruleset version. Across versions, the older audit is re-scored over the check ids both versions
-share, and the panel says the rules changed.
+**Ruleset version.** `rulesetVersion` is a short FNV-1a hash of each check's identity, version, scoring
+metadata and declared thresholds, plus the scoring constants. Every stored audit and export records it.
+The regular score delta is shown only within one ruleset version. Across versions, the previous score
+uses current weights on the shared checks' stored outcomes; those outcomes are not re-evaluated.
 
 **Invariants (tested):**
 

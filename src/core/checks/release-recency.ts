@@ -1,9 +1,15 @@
 import { manualRule } from './define.ts'
-import { monthsBefore, outcome } from './evidence.ts'
+import { monthCount, monthsBefore, outcome } from './evidence.ts'
+import { checkThresholds } from './thresholds.ts'
+
+const thresholds = checkThresholds.releaseRecency
+const { warnAfterMonths } = thresholds
+const warnAge = monthCount(warnAfterMonths)
 
 export const releaseRecency = manualRule(
   {
     id: 'release.recency',
+    thresholds,
     title: 'Release recency',
     category: 'releases',
     impact: 'low',
@@ -25,8 +31,8 @@ export const releaseRecency = manualRule(
     const branch = ctx.need(ctx.snapshot.github.defaultBranch)
     if (!branch) return outcome('not_applicable', 'No default-branch commits to compare.')
     const published = Date.parse(release.publishedAt)
-    return published < monthsBefore(ctx.now, 12) && Date.parse(branch.lastCommitAt) > published
-      ? outcome('warn', 'The default branch has moved since a release over twelve months ago.')
+    return published < monthsBefore(ctx.now, warnAfterMonths) && Date.parse(branch.lastCommitAt) > published
+      ? outcome('warn', `The default branch has moved since a release over ${warnAge} ago.`)
       : outcome('pass', 'No ageing release with newer default-branch commits.')
   },
 )

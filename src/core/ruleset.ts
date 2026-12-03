@@ -13,7 +13,14 @@ import type { CheckDefinition, CheckResult } from './types.ts'
 
 export function rulesetVersion(checks: readonly CheckDefinition[]): string {
   const rules = checks
-    .map(({ id, version, impact, fix, category }) => [id, version, impact, fix, category])
+    .map(({ id, version, impact, fix, category, thresholds }) => [
+      id,
+      version,
+      impact,
+      fix,
+      category,
+      thresholds && Object.entries(thresholds).sort(),
+    ])
     .sort()
   const input = JSON.stringify([
     rules,

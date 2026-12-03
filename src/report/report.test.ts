@@ -117,7 +117,10 @@ test('Markdown records excluded notes, worktree provenance and a ruleset change 
   })
   assert.match(markdown, /Ruleset: [0-9a-f]{8}/)
   assert.match(markdown, /Scoring rules changed/)
-  assert.match(markdown, /Previous score on shared checks: 52\/100/)
+  assert.match(
+    markdown,
+    /Previous score reweighted on shared checks: 52\/100\. Stored outcomes were not re-evaluated\./,
+  )
   assert.match(markdown, /Exclusion reason: Decided not to\. Docs are in this repository\./)
   assert.match(markdown, /in your working tree, not committed/)
   assert.match(markdown, /Passing file checks not verified on the default branch: 1/)

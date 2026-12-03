@@ -1,10 +1,14 @@
 import { findFiles, readContent } from '../files.ts'
 import { fileRule } from './define.ts'
 import { outcome, readmeQuery } from './evidence.ts'
+import { checkThresholds } from './thresholds.ts'
+
+const thresholds = checkThresholds.readme
 
 export const readme = fileRule(
   {
     id: 'docs.readme',
+    thresholds,
     title: 'Project README',
     category: 'documentation',
     impact: 'critical',
@@ -28,7 +32,8 @@ export const readme = fileRule(
     if (!file) return outcome('fail', 'No README found.', undefined, ['README.md'])
     const content = readContent(ctx, file)
     if (content === null) return outcome('pass', 'README found; content not checked.', files)
-    if (content.trim().length < 300) return outcome('warn', 'The README is under 300 characters.', files)
+    if (content.trim().length < thresholds.minCharacters)
+      return outcome('warn', `The README is under ${thresholds.minCharacters} characters.`, files)
     return outcome('pass', 'README found.', files)
   },
 )

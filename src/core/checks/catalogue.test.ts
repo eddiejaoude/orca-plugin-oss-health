@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { buildReport } from '../audit.ts'
 import { impactWeight } from '../categories.ts'
 import {
   available,
@@ -13,6 +14,7 @@ import {
 import { runChecks } from '../runner.ts'
 import type { CheckStatus, RepoSnapshot } from '../types.ts'
 import { checks } from './index.ts'
+import { checkThresholds } from './thresholds.ts'
 
 const now = fixtureNow
 const empty = emptySnapshot()
@@ -192,23 +194,86 @@ test('private and archived repositories are not penalised by checks that do not 
   expectStatus(privateRepo, 'contrib.good-first-issues', 'not_applicable')
 })
 
-test('commit age and release recency compare evidence, not project popularity', () => {
-  const branch = { name: 'main', protected: true, lastCommitAt: '2025-12-01T12:00:00Z' }
-  const compare = (lastCommitAt: string) =>
-    emptySnapshot({ github: { defaultBranch: available({ ...branch, lastCommitAt }) } })
-  expectStatus(compare(branch.lastCommitAt), 'maintenance.recent-commit', 'pass')
-  expectStatus(compare('2025-12-01T11:59:59Z'), 'maintenance.recent-commit', 'warn')
-  expectStatus(compare('2025-05-29T12:00:00Z'), 'maintenance.recent-commit', 'fail')
-  const old = { ...release, publishedAt: '2025-04-25T12:00:00Z' }
-  expectStatus(emptySnapshot({ github: { latestRelease: available(old) } }), 'release.recency', 'warn')
-  expectStatus(
-    emptySnapshot({
-      github: {
-        latestRelease: available(old),
-        defaultBranch: available({ ...branch, lastCommitAt: old.publishedAt }),
-      },
-    }),
-    'release.recency',
-    'pass',
+test('short documentation warns only below its trimmed length cutoff', () => {
+  const documents = [
+    ['docs.readme', 'README.md', checkThresholds.readme.minCharacters],
+    ['contrib.contributing', 'CONTRIBUTING.md', checkThresholds.contributing.minCharacters],
+  ] as const
+  for (const [id, path, minimum] of documents) {
+    const short = expectStatus(withFiles({ [path]: ` ${'x'.repeat(minimum - 1)} ` }), id, 'warn')
+    assert.match(short?.evidence[0] ?? '', new RegExp(`under ${minimum} characters`))
+    expectStatus(withFiles({ [path]: 'x'.repeat(minimum) }), id, 'pass')
+    expectStatus(withFiles({ [path]: 'x'.repeat(minimum + 1) }), id, 'pass')
+  }
+})
+
+test('the topic threshold controls both the result and its recommendation', () => {
+  const { minTopics } = checkThresholds.topics
+  const snapshot = (topicCount: number) =>
+    emptySnapshot({ github: { repo: available(emptyRepo({ topicCount })) } })
+  const report = buildReport(checks, snapshot(minTopics - 1), { now })
+  const recommendation = report.recommendations.find(({ checkId }) => checkId === 'discover.topics')
+  assert.equal(recommendation?.status, 'warn')
+  assert.deepEqual(recommendation.evidence, [`${minTopics - 1} of ${minTopics} suggested topics set.`])
+  assert.match(recommendation.steps.join(' '), new RegExp(`Pick ${minTopics} or more topics`))
+  expectStatus(snapshot(minTopics), 'discover.topics', 'pass')
+  expectStatus(snapshot(minTopics + 1), 'discover.topics', 'pass')
+})
+
+// The audit fixture is noon UTC on the first day of a month.
+const cutoff = (months: number) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1, 12)
+
+test('commit recency includes each cutoff in the better status', () => {
+  const { passWithinMonths, warnWithinMonths } = checkThresholds.recentCommit
+  const evaluate = (at: number, status: CheckStatus) =>
+    expectStatus(
+      emptySnapshot({
+        github: {
+          defaultBranch: available({
+            name: 'main',
+            protected: true,
+            lastCommitAt: new Date(at).toISOString(),
+          }),
+        },
+      }),
+      'maintenance.recent-commit',
+      status,
+    )
+  const passCutoff = cutoff(passWithinMonths)
+  const warnCutoff = cutoff(warnWithinMonths)
+  evaluate(passCutoff + 1, 'pass')
+  assert.match(
+    evaluate(passCutoff, 'pass')?.evidence[0] ?? '',
+    new RegExp(`within ${passWithinMonths} months?`),
   )
+  evaluate(passCutoff - 1, 'warn')
+  evaluate(warnCutoff + 1, 'warn')
+  evaluate(warnCutoff, 'warn')
+  assert.match(
+    evaluate(warnCutoff - 1, 'fail')?.evidence[0] ?? '',
+    new RegExp(`more than ${warnWithinMonths} months?`),
+  )
+})
+
+test('a release warns only past its age cutoff and with a newer default-branch commit', () => {
+  const { warnAfterMonths } = checkThresholds.releaseRecency
+  const evaluate = (at: number, status: CheckStatus, lastCommitAt = now.toISOString()) =>
+    expectStatus(
+      emptySnapshot({
+        github: {
+          defaultBranch: available({ name: 'main', protected: true, lastCommitAt }),
+          latestRelease: available({ ...release, publishedAt: new Date(at).toISOString() }),
+        },
+      }),
+      'release.recency',
+      status,
+    )
+  const releaseCutoff = cutoff(warnAfterMonths)
+  evaluate(releaseCutoff + 1, 'pass')
+  evaluate(releaseCutoff, 'pass')
+  assert.match(
+    evaluate(releaseCutoff - 1, 'warn')?.evidence[0] ?? '',
+    new RegExp(`over ${warnAfterMonths} months?`),
+  )
+  evaluate(releaseCutoff - 1, 'pass', new Date(releaseCutoff - 1).toISOString())
 })

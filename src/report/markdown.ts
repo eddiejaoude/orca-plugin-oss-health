@@ -98,7 +98,7 @@ export function toMarkdown(report: AuditReport, { workspaceName, previous }: Exp
       `Scoring rules changed since ${previous.generatedAt.slice(0, 10)}.${
         previous.comparableScore === null
           ? ''
-          : ` Previous score on shared checks: ${previous.comparableScore}/100.`
+          : ` Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
       }`,
     )
   } else if (previous && previous.score !== null && score.value !== null) {

@@ -1,10 +1,17 @@
 import { manualRule } from './define.ts'
-import { monthsBefore, outcome } from './evidence.ts'
+import { monthCount, monthsBefore, outcome } from './evidence.ts'
+import { checkThresholds } from './thresholds.ts'
+
+const thresholds = checkThresholds.recentCommit
+const { passWithinMonths, warnWithinMonths } = thresholds
+const passAge = monthCount(passWithinMonths)
+const warnAge = monthCount(warnWithinMonths)
 
 export const recentCommit = manualRule(
   {
     id: 'maintenance.recent-commit',
     version: 2,
+    thresholds,
     title: 'Recent maintenance',
     category: 'security',
     impact: 'low',
@@ -26,10 +33,10 @@ export const recentCommit = manualRule(
     const branch = ctx.need(ctx.snapshot.github.defaultBranch)
     if (!branch) return outcome('not_applicable', 'No default-branch commits yet.')
     const commit = Date.parse(branch.lastCommitAt)
-    if (commit >= monthsBefore(ctx.now, 6))
-      return outcome('pass', 'The default branch has a commit within six months.')
-    if (commit >= monthsBefore(ctx.now, 12))
-      return outcome('warn', 'The latest default-branch commit was more than six months ago.')
-    return outcome('fail', 'The latest default-branch commit was more than twelve months ago.')
+    if (commit >= monthsBefore(ctx.now, passWithinMonths))
+      return outcome('pass', `The default branch has a commit within ${passAge}.`)
+    if (commit >= monthsBefore(ctx.now, warnWithinMonths))
+      return outcome('warn', `The latest default-branch commit was more than ${passAge} ago.`)
+    return outcome('fail', `The latest default-branch commit was more than ${warnAge} ago.`)
   },
 )

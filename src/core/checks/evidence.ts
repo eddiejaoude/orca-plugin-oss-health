@@ -125,6 +125,10 @@ export function communityFile(
   return outcome('pass', `${label} found.`, files)
 }
 
+export function monthCount(months: number): string {
+  return `${months} ${months === 1 ? 'month' : 'months'}`
+}
+
 export function monthsBefore(date: Date, months: number): number {
   const boundary = new Date(date)
   const requestedDay = boundary.getUTCDate()

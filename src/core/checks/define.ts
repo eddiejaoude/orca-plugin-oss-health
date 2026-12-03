@@ -1,7 +1,10 @@
 import type { CheckDefinition, DocLink, FileCheck, ManualCheck, SettingCheck } from '../types.ts'
 
 interface RuleInfo
-  extends Pick<CheckDefinition, 'id' | 'title' | 'description' | 'category' | 'impact' | 'effort'> {
+  extends Pick<
+    CheckDefinition,
+    'id' | 'title' | 'description' | 'category' | 'impact' | 'effort' | 'thresholds'
+  > {
   version?: number
   action: string
   steps: string[]

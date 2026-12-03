@@ -207,3 +207,12 @@ test('hashes rule changes but not ordering, and rescoring uses only shared check
   assert.equal(rescore(previous.results, current), 39)
   assert.equal(rescore(previous.results, current.slice(1)), null)
 })
+
+test('audit fingerprints change with a threshold but not with threshold key order', () => {
+  const rule = check('recency', 'pass')
+  const fingerprint = (thresholds: Readonly<Record<string, number>>) =>
+    buildReport([{ ...rule, thresholds }], snapshot, { now }).rulesetVersion
+  const original = fingerprint({ passWithinMonths: 6, warnWithinMonths: 12 })
+  assert.equal(original, fingerprint({ warnWithinMonths: 12, passWithinMonths: 6 }))
+  assert.notEqual(original, fingerprint({ passWithinMonths: 6, warnWithinMonths: 18 }))
+})
