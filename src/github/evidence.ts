@@ -1,0 +1,70 @@
+import type { BranchInfo, Fact, FileListing, GitHubEvidence, RepoRef } from '../core/types.ts'
+import type { GitHubClient } from './client.ts'
+import { branchMetadata, firstIssueCount, latestRelease, repoMetadata, reportingEnabled } from './decode.ts'
+import { readOwnerDefaults, readRepositoryTree, readRootTree } from './trees.ts'
+
+export interface CollectedGitHubEvidence {
+  github: GitHubEvidence
+  repoTree?: Fact<FileListing>
+  ownerDefaults: Fact<FileListing>
+}
+
+export async function collectGitHubEvidence(
+  client: GitHubClient,
+  target: RepoRef,
+  { needRepoTree = false, force = false } = {},
+): Promise<CollectedGitHubEvidence> {
+  await client.plan(needRepoTree ? 12 : 8, force)
+  const route = `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`
+  const repo = await client.get(route, repoMetadata)
+  const ownerDefaults = await readOwnerDefaults(client, target.owner)
+  if (!repo.ok) {
+    return {
+      github: {
+        auth: client.auth,
+        rateLimit: client.rateLimit,
+        repo,
+        defaultBranch: repo,
+        privateVulnerabilityReporting: repo,
+        goodFirstIssues: repo,
+        latestRelease: repo,
+      },
+      ownerDefaults,
+      ...(needRepoTree ? { repoTree: repo } : {}),
+    }
+  }
+  const branch = repo.value.defaultBranch
+  let defaultBranch = await client.get<BranchInfo | null>(
+    `${route}/branches/${encodeURIComponent(branch)}`,
+    branchMetadata,
+    { conflict: null },
+  )
+  let repoTree: Fact<FileListing> | undefined
+  if (needRepoTree || (!defaultBranch.ok && defaultBranch.reason === 'not_found')) {
+    const root = await readRootTree(client, route, branch)
+    if (root.ok && root.value.empty) defaultBranch = { ok: true, value: null, cachedAt: root.cachedAt }
+    if (needRepoTree) repoTree = await readRepositoryTree(client, route, branch, root)
+  }
+  const privateVulnerabilityReporting = await client.get(
+    `${route}/private-vulnerability-reporting`,
+    reportingEnabled,
+  )
+  const goodFirstIssues =
+    repo.value.hasIssues && !repo.value.archived
+      ? await client.get(`${route}/issues?state=open&labels=good%20first%20issue&per_page=5`, firstIssueCount)
+      : ({ ok: true, value: 0 } as const)
+  const release = await client.get(`${route}/releases/latest`, latestRelease, { notFound: null })
+  return {
+    github: {
+      auth: client.auth,
+      rateLimit: client.rateLimit,
+      repo,
+      defaultBranch,
+      privateVulnerabilityReporting,
+      goodFirstIssues,
+      latestRelease: release,
+    },
+    ownerDefaults,
+    ...(repoTree ? { repoTree } : {}),
+  }
+}

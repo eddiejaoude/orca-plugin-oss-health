@@ -54,14 +54,13 @@ export type UnavailableReason =
  * an unavailable fact through `ctx.need` makes the check `not_verified` (or `not_applicable` for
  * `not_github`).
  */
-export type Fact<T> =
-  | {
-      ok: true
-      value: T
-      /** ISO 8601, set when the value came from cache instead of a fresh request. */
-      cachedAt?: string
-    }
+export type Fact<T> = (
+  | { ok: true; value: T }
   | { ok: false; reason: UnavailableReason; message: string; retryAfter?: string }
+) & {
+  /** ISO 8601, set when reused instead of obtained from a fresh request. */
+  cachedAt?: string
+}
 
 // ---------------------------------------------------------------------------------------------
 // Snapshot: everything collected about one repository at one moment.
@@ -172,9 +171,9 @@ export interface GitHubEvidence {
 }
 
 export interface GitHubRepo {
-  description: string | null
-  homepage: string | null
-  topics: string[]
+  hasDescription: boolean
+  hasHomepage: boolean
+  topicCount: number
   /** SPDX id, `NOASSERTION` for an unrecognised licence, null for none. */
   license: string | null
   visibility: 'public' | 'private' | 'internal'
@@ -445,6 +444,8 @@ export interface AuditReport {
   repository: {
     /** Null when the repository isn't on GitHub or its evidence was unavailable. */
     defaultBranch: string | null
+    /** Null when GitHub could not verify visibility. */
+    visibility: GitHubRepo['visibility'] | null
     /** Shows the archived banner; false when unknown. */
     archived: boolean
     /** The default branch fact confirmed that the repository has no commits. */

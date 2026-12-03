@@ -22,9 +22,9 @@ export function unavailable<T>(reason: UnavailableReason, message = `unavailable
 
 export function emptyRepo(overrides: Partial<GitHubRepo> = {}): GitHubRepo {
   return {
-    description: null,
-    homepage: null,
-    topics: [],
+    hasDescription: false,
+    hasHomepage: false,
+    topicCount: 0,
     license: null,
     visibility: 'public',
     archived: false,

@@ -32,7 +32,7 @@ export function buildReport(
   ]
   let cachedAt: string | undefined
   for (const fact of githubFacts) {
-    if (fact.ok && fact.cachedAt && (!cachedAt || fact.cachedAt < cachedAt)) cachedAt = fact.cachedAt
+    if (fact.cachedAt && (!cachedAt || fact.cachedAt < cachedAt)) cachedAt = fact.cachedAt
   }
   return {
     schemaVersion: 1,
@@ -41,6 +41,7 @@ export function buildReport(
     generatedAt: options.now.toISOString(),
     repository: {
       defaultBranch: metadata?.defaultBranch ?? null,
+      visibility: metadata?.visibility ?? null,
       archived: metadata?.archived ?? false,
       empty,
       fileSource,
