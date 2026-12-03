@@ -18,7 +18,7 @@ someone becomes a maintainer.
   without reading other issues. A pull request that changes a file, function or API that a good first
   issue cites updates that issue too.
 - **A lighter first contribution.** See [your first contribution](CONTRIBUTING.md#your-first-contribution):
-  drafts are welcome and the maintainer fixes naming at merge.
+  drafts and any branch name are welcome, and the maintainer fixes the title and commit message at merge.
 - **A reason when the answer is no.** A pull request or proposal that won't be accepted is closed with the
   reason and, where possible, what would make a similar change acceptable.
 

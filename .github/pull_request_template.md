@@ -1,4 +1,4 @@
-<!-- First contribution? Draft pull requests are welcome, and the maintainer fixes branch, title and commit naming when merging. -->
+<!-- First contribution? Draft pull requests and any branch name are welcome, and the maintainer fixes the title and commit message when merging. -->
 
 Closes #
 

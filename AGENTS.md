@@ -63,15 +63,18 @@ under `src` lives in one of these folders, and test files are `*.test.ts`, the o
   opening the pull request, and say in it what you checked.
 - Update a branch from `main` with a merge commit. Never rebase a pushed branch, force-push or `--no-verify`.
 - Pull requests are squash-merged once CI is green and every review finding is fixed or answered.
-- Outside contributors' first pull requests follow the lighter path in CONTRIBUTING.md: drafts are fine,
-  and the maintainer fixes branch, title and commit naming at squash-merge. Don't ask them to redo it.
+- Outside contributors' first pull requests follow the lighter path in CONTRIBUTING.md: drafts and any
+  branch name are fine, and the maintainer fixes the pull request title and the squash-commit message at
+  merge. Don't ask them to redo either, or to rename their branch (renaming a head branch closes the pull
+  request).
 - Every issue gets a type and an area label, and every issue and first-time pull request a human reply,
   within 5 working days (GOVERNANCE.md).
 - A pull request that adds a check runs it on this repository and makes it pass in the same pull
   request, or records an exception (docs/mvp-spec.md, "Self-audit exceptions").
 - Public-facing text (README, CONTRIBUTING, SUPPORT, SECURITY, GOVERNANCE, the issue and pull request
   templates and the Orca listing) is re-read at every release and every change of repository visibility.
-  `CHANGELOG.md` and the GitHub release notes carry the same text.
+  `CHANGELOG.md` and the GitHub release notes carry the same text; the notes may add only the attribution
+  footer below.
 
 ## Review
 

@@ -22,8 +22,8 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
    as early as you like. Drafts are welcome; ask questions on it.
 
 The branch, commit and title conventions under [making a change](#making-a-change) are what we aim for,
-but don't let them stop you. On a first contribution, the maintainer fixes naming when squash-merging, which
-rewrites the commit anyway.
+but don't let them stop you. On a first contribution, any branch name on your fork is fine, and the
+maintainer fixes the pull request title and the commit message when squash-merging.
 
 AI-assisted contributions are welcome when you say so: name the tool in the pull request and what it did.
 You are responsible for the change, so read it, run it and be ready to explain it in review.
@@ -41,18 +41,27 @@ You are responsible for the change, so read it, run it and be ready to explain i
 ## Set up
 
 [Fork the repository](https://github.com/eddiejaoude/orca-plugin-oss-health/fork) on GitHub, then clone
-your fork, replacing `<your-username>`:
+your fork, replacing `YOUR-USERNAME` with your GitHub username:
 
 ```sh
-git clone https://github.com/<your-username>/orca-plugin-oss-health.git
+git clone https://github.com/YOUR-USERNAME/orca-plugin-oss-health.git
 cd orca-plugin-oss-health
 git remote add upstream https://github.com/eddiejaoude/orca-plugin-oss-health.git
 corepack enable
 pnpm install
 ```
 
-With the [GitHub CLI](https://cli.github.com), `gh repo fork eddiejaoude/orca-plugin-oss-health --clone`
-does the first three steps. To update your fork later, run `git pull upstream main`.
+With the [GitHub CLI](https://cli.github.com), one command forks, clones and adds the `upstream` remote,
+replacing the `git clone` and `git remote add` steps. You still need to change into the folder:
+
+```sh
+gh repo fork eddiejaoude/orca-plugin-oss-health --clone
+cd orca-plugin-oss-health
+corepack enable
+pnpm install
+```
+
+To update your fork later, run `git pull upstream main`.
 
 `pnpm install` also installs a pre-push hook that runs the same checks as CI.
 

@@ -561,14 +561,17 @@ The quality bar is "feels like Apple and Vercel". These are the checks that make
    repository's visibility, status or features. Do this again whenever the repository's visibility changes.
 5. Check the discoverability metadata: the description says what the plugin does and who it is for; the
    topics describe the subject (repository health, community health, maintainers) and include
-   `orca-plugin`; the homepage is the Orca listing; the social preview is `assets/social-preview.png`
-   (1280 × 640) and still matches the panel; and the
+   `orca-plugin`; the homepage is the Orca listing; and the social preview is
+   `assets/social-preview.png` (1280 × 640) and still matches the panel.
+6. Bump `version` in `orca-plugin.json` and `package.json`, and add the release's `CHANGELOG.md` entry.
+   Credit everyone whose work ships in it, including bug reports, check proposals, reviews,
+   documentation and triage.
+7. Tag `vX.Y.Z` from `main`.
+8. Publish the GitHub release with the `CHANGELOG.md` entry as its notes, word for word. The notes may add
+   only the attribution footer that `AGENTS.md` requires when an agent writes them.
+9. After publication, check that the
    [Orca listing](https://orca.dev/plugins/eddiejaoude/orca-plugin-oss-health) shows the new version,
    description and screenshots.
-6. Bump `version` in `orca-plugin.json` and `package.json`, and add the release's `CHANGELOG.md` entry.
-7. Tag `vX.Y.Z` from `main`.
-8. Publish the GitHub release with the `CHANGELOG.md` entry as its notes, word for word. Credit everyone
-   whose work shipped, including bug reports, check proposals, reviews, documentation and triage.
 
 In coordination with [#30](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/30), verify or
 enable the publication protections: require a pull request and the CI `check` job for `main`, block
@@ -589,9 +592,10 @@ None recorded.
 
 Every change has an issue and a pull request into `main` that says `Closes #N`. A trivial fix (a typo, a
 dependency bump) may skip the issue. A pull request is merged with squash once CI is green and every
-review finding is fixed or answered on the thread. A first-time contributor's branch, title and commit
-naming are fixed by the maintainer at squash-merge. Every issue and first-time pull request gets a human
-reply, and every issue a type and an area label, within 5 working days ([governance](../GOVERNANCE.md)).
+review finding is fixed or answered on the thread. On a first-time contributor's pull request, any branch
+name is accepted and the maintainer fixes the title and squash-commit message at merge. Every issue and
+first-time pull request gets a human reply, and every issue a type and an area label, within 5 working
+days ([governance](../GOVERNANCE.md)).
 
 ## 12. Dependencies
 
