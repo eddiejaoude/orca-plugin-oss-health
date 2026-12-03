@@ -163,8 +163,8 @@ The community profile endpoint is not used at runtime. It returns `null` for YAM
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
 **File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
-CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree files have no
-contents. Section 4 says what each check does without them.
+SUPPORT, CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree
+files have no contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
@@ -232,7 +232,7 @@ The **Result** column is the only source of each check's outcomes.
 | 8 | `contrib.pr-template` | Contributor experience | low (1) | low | file | `PULL_REQUEST_TEMPLATE*` file, or a `PULL_REQUEST_TEMPLATE/` directory with a file, in a community location (inheritable) | pass / fail |
 | 9 | `contrib.good-first-issues` | Contributor experience | medium (2) | medium | manual | open issues labelled `good first issue` | pass at 1 or more / warn at 0; N/A when issues are disabled or the repository is archived |
 | 10 | `contrib.feedback-channel` | Contributor experience | medium (2) | low | setting | `has_issues` or `has_discussions` | pass / fail |
-| 11 | `contrib.support` | Contributor experience | low (1) | low | file | SUPPORT (inheritable) | pass / fail |
+| 11 | `contrib.support` | Contributor experience | low (1) | low | file | SUPPORT (inheritable), except `support.yml` and `support.yaml` (the Support Requests app's config) | pass / fail; warn when readable and containing a placeholder |
 | 12 | `discover.description` | Discoverability | high (3) | low | setting | `description` not empty | pass / fail |
 | 13 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
 | 14 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |

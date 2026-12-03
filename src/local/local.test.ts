@@ -129,6 +129,9 @@ test('falls back without git, refuses oversized or linked document contents', as
   await writeFile(join(root, 'SECURITY.md'), Buffer.alloc(256 * 1024 + 1, 'a'))
   await writeFile(join(temp, 'outside.md'), 'File outside the workspace')
   if (process.platform !== 'win32') await symlink(join(temp, 'outside.md'), join(root, 'CONTRIBUTING.md'))
+  await writeFile(join(root, 'SUPPORT.md'), 'Ask in Discussions.')
+  await mkdir(join(root, '.github'))
+  await writeFile(join(root, '.github/support.yml'), 'supportLabel: question')
 
   assert.deepEqual(await findRepositoryRoot({ path: root, hostId: null }, noGit), { ok: true, value: root })
   const evidence = await collectWorktree(root, { git: noGit })
@@ -137,4 +140,6 @@ test('falls back without git, refuses oversized or linked document contents', as
   assert.equal(evidence.value.contents['README.md'], 'Readdir sees my README.')
   assert.equal(evidence.value.contents['SECURITY.md'], undefined)
   assert.equal(evidence.value.contents['CONTRIBUTING.md'], undefined)
+  assert.equal(evidence.value.contents['SUPPORT.md'], 'Ask in Discussions.')
+  assert.equal(evidence.value.contents['.github/support.yml'], undefined)
 })

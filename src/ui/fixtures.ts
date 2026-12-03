@@ -85,7 +85,7 @@ export const examples: { label: string; state: PanelState }[] = [
         workspaceKey: 'northstar',
         step: 'Reading the working tree',
         done: 0,
-        total: 23,
+        total: checks.length,
         results: [],
       },
     },

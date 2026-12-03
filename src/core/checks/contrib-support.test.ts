@@ -14,10 +14,30 @@ test('passes with a support file in .github/, the root or docs/', () => {
   }
 })
 
-test('passes with a file inherited from the owner’s .github repository', () => {
+test('passes with a file inherited from the owner’s .github repository, content not checked', () => {
   const outcome = run(emptySnapshot({ ownerDefaults: ['SUPPORT.md'] }))
   assert.equal(outcome.status, 'pass')
   assert.equal(outcome.files?.[0]?.source, 'owner-defaults')
+  assert.match(outcome.evidence.join(' '), /content not checked/)
+})
+
+test('warns when the file is empty or still holds placeholders', () => {
+  for (const text of ['', '# Support\n<!-- List the channels. -->', 'Ask at [INSERT FORUM].', 'TODO:\n']) {
+    const outcome = run(emptySnapshot({ files: { 'SUPPORT.md': text } }))
+    assert.equal(outcome.status, 'warn', JSON.stringify(text))
+    assert.match(outcome.evidence.join(' '), /empty or still contains template placeholders/)
+  }
+})
+
+test('does not count the Support Requests app config as a support file', () => {
+  for (const path of ['.github/support.yml', '.github/support.yaml']) {
+    assert.equal(run(emptySnapshot({ files: { [path]: 'supportLabel: question' } })).status, 'fail', path)
+  }
+  const both = run(
+    emptySnapshot({ files: { '.github/support.yml': '', 'SUPPORT.md': 'Ask in Discussions.' } }),
+  )
+  assert.equal(both.status, 'pass')
+  assert.equal(both.files?.[0]?.path, 'SUPPORT.md')
 })
 
 test('fails without one and suggests SUPPORT.md', () => {
