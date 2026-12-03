@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { impactWeight } from '../categories.ts'
+import {
+  available,
+  emptyRepo,
+  emptySnapshot,
+  fixtureNow,
+  listing,
+  unavailable,
+  worktree,
+} from '../fixtures.ts'
+import { runChecks } from '../runner.ts'
+import type { CheckStatus, RepoSnapshot } from '../types.ts'
+import { checks } from './index.ts'
+
+const now = fixtureNow
+const empty = emptySnapshot()
+const withFiles = (files: Record<string, string>) => emptySnapshot({ files })
+const project = withFiles({
+  'README.md': `# Project\n\n${'A clear explanation of what the project does. '.repeat(10)}\n## Quick start\n## Usage\n`,
+  'LICENSE-MIT': 'Licence',
+  'CONTRIBUTING.md': 'Follow the contribution guide. '.repeat(10),
+  'CODE_OF_CONDUCT.md': 'Please be respectful and report problems privately.',
+  '.github/ISSUE_TEMPLATE/report.yml': 'name: Report a problem',
+  'docs/PULL_REQUEST_TEMPLATE/change.md': 'Explain and verify the change.',
+  'SECURITY.md': 'Report vulnerabilities to the maintainer privately.',
+  'package.json': '{"private": false}',
+  'CHANGELOG-1.x.md': 'Notable changes',
+  '.gitlab-ci.yml': 'CI runs tests',
+  '.renovaterc': '{}',
+})
+const release = { tagName: 'v1.0.0', publishedAt: '2026-01-01T12:00:00Z', bodyLength: 30 }
+const healthy: RepoSnapshot = {
+  ...project,
+  github: {
+    ...project.github,
+    repo: available(emptyRepo({ hasDescription: true, topicCount: 3, hasHomepage: true, license: 'MIT' })),
+    privateVulnerabilityReporting: available(true),
+    goodFirstIssues: available(2),
+    defaultBranch: available({ name: 'main', protected: true, lastCommitAt: '2026-05-29T12:00:00Z' }),
+    latestRelease: available(release),
+  },
+}
+
+function expectStatus(snapshot: RepoSnapshot, id: string, status: CheckStatus) {
+  const check = checks.find((candidate) => candidate.id === id)
+  if (!check) assert.fail(`No check ${id}`)
+  const [result] = runChecks([check], snapshot, { now })
+  assert.equal(result?.status, status, `${id}: ${result?.message ?? result?.evidence.join(' ')}`)
+  return result
+}
+
+test('all 23 rules pass when their evidence is present', () => {
+  assert.equal(new Set(checks.map(({ id }) => id)).size, 23)
+  assert.equal(
+    checks.reduce((total, check) => total + impactWeight[check.impact], 0),
+    55,
+  )
+  for (const check of checks) expectStatus(healthy, check.id, 'pass')
+})
+
+test('missing practices have predictable outcomes; inapplicable checks do not fail', () => {
+  const expected: [string, CheckStatus][] = [
+    ['docs.readme', 'fail'],
+    ['docs.readme-install', 'not_applicable'],
+    ['docs.readme-usage', 'not_applicable'],
+    ['docs.license-file', 'fail'],
+    ['contrib.contributing', 'fail'],
+    ['contrib.code-of-conduct', 'fail'],
+    ['contrib.issue-templates', 'fail'],
+    ['contrib.pr-template', 'fail'],
+    ['contrib.good-first-issues', 'warn'],
+    ['discover.description', 'fail'],
+    ['discover.topics', 'fail'],
+    ['discover.homepage', 'warn'],
+    ['discover.license-detected', 'not_applicable'],
+    ['security.policy', 'fail'],
+    ['security.private-reporting', 'fail'],
+    ['security.dependency-updates', 'not_applicable'],
+    ['security.ci', 'fail'],
+    ['security.default-branch-protected', 'fail'],
+    ['release.published', 'not_applicable'],
+    ['release.changelog', 'not_applicable'],
+    ['release.recency', 'not_applicable'],
+  ]
+  for (const [id, status] of expected) expectStatus(empty, id, status)
+  const noFeedback: RepoSnapshot = {
+    ...empty,
+    github: { ...empty.github, repo: available(emptyRepo({ hasIssues: false })) },
+  }
+  expectStatus(noFeedback, 'contrib.feedback-channel', 'fail')
+  expectStatus(noFeedback, 'contrib.issue-templates', 'not_applicable')
+  expectStatus(noFeedback, 'contrib.good-first-issues', 'not_applicable')
+})
+
+test('every rule distinguishes unavailable facts from a missing practice', () => {
+  const missing = unavailable<never>('network')
+  const offline: RepoSnapshot = {
+    ...empty,
+    worktree: missing,
+    ownerDefaults: missing,
+    github: {
+      ...empty.github,
+      repo: missing,
+      defaultBranch: missing,
+      privateVulnerabilityReporting: missing,
+      goodFirstIssues: missing,
+      latestRelease: missing,
+    },
+  }
+  for (const check of checks) expectStatus(offline, check.id, 'not_verified')
+})
+
+test('Markdown headings in fences do not count, and non-Markdown and remote README are distinct', () => {
+  const fenced = withFiles({ 'README.md': '~~~~markdown\n## Install\n~~~\n# Still fenced\n~~~~\n' })
+  expectStatus(fenced, 'docs.readme-install', 'warn')
+  expectStatus(fenced, 'docs.readme-usage', 'pass')
+  expectStatus(withFiles({ 'README.md': 'Quick start\n-----------\n' }), 'docs.readme-install', 'pass')
+  expectStatus(withFiles({ 'README.md': '# Hello' }), 'docs.readme-usage', 'warn')
+  expectStatus(withFiles({ 'README.rst': '# Install' }), 'docs.readme-install', 'not_applicable')
+  const remote = emptySnapshot({ repoTree: ['README.md'] })
+  expectStatus(remote, 'docs.readme', 'pass')
+  expectStatus(remote, 'docs.readme-install', 'not_verified')
+  expectStatus(remote, 'docs.readme-usage', 'not_verified')
+})
+
+test('community warnings require readable content and inheritable alternatives work offline', () => {
+  const placeholder = withFiles({
+    'CODE_OF_CONDUCT.md': '# Conduct\n<!-- guidance -->',
+    'SECURITY.md': 'Send reports to {{email}}.',
+  })
+  expectStatus(placeholder, 'contrib.code-of-conduct', 'warn')
+  expectStatus(placeholder, 'security.policy', 'warn')
+  const inherited = emptySnapshot({ ownerDefaults: ['SECURITY.md', 'CONTRIBUTING.md'] })
+  const result = expectStatus(inherited, 'security.policy', 'pass')
+  assert.equal(result?.files[0]?.source, 'owner-defaults')
+  assert.match(result?.evidence[0] ?? '', /content not checked/)
+  const local = withFiles({
+    '.github/ISSUE_TEMPLATE/config.yml': '',
+    'ISSUE_TEMPLATE.md': '',
+    'PULL_REQUEST_TEMPLATE/pr.md': '',
+  })
+  const offline: RepoSnapshot = { ...local, ownerDefaults: unavailable('network') }
+  expectStatus(offline, 'contrib.issue-templates', 'pass')
+  expectStatus(offline, 'contrib.pr-template', 'pass')
+  expectStatus(withFiles({ '.github/ISSUE_TEMPLATE/config.yml': '' }), 'contrib.issue-templates', 'fail')
+})
+
+test('file alternatives work with truncated evidence and do not match lookalike filenames', () => {
+  const files = ['LICENSES/MIT.txt', '.circleci/config.yml', '.github/renovate.json', 'go.mod']
+  const partial: RepoSnapshot = {
+    ...empty,
+    worktree: available(worktree({}, { listing: listing('worktree', files, { truncated: true }) })),
+  }
+  expectStatus(partial, 'docs.license-file', 'pass')
+  expectStatus(partial, 'security.ci', 'pass')
+  expectStatus(partial, 'security.dependency-updates', 'pass')
+  expectStatus(withFiles({ 'Jenkinsfile.yml': '', 'setup.json': '' }), 'security.ci', 'fail')
+  expectStatus(
+    withFiles({ 'Jenkinsfile.yml': '', 'setup.json': '' }),
+    'security.dependency-updates',
+    'not_applicable',
+  )
+  expectStatus(withFiles({ 'go.mod': '' }), 'security.dependency-updates', 'fail')
+  expectStatus(withFiles({ 'LICENSE.APACHE': '' }), 'discover.license-detected', 'warn')
+})
+
+test('release checks distinguish private packages and release notes from missing evidence', () => {
+  const privateNpm = withFiles({ 'package.json': '{"private":true}', 'CHANGELOG.md': '' })
+  expectStatus(privateNpm, 'release.published', 'not_applicable')
+  expectStatus(privateNpm, 'release.changelog', 'not_applicable')
+  const mixed = withFiles({ 'package.json': '{"private":true}', 'library.gemspec': '' })
+  expectStatus(mixed, 'release.published', 'fail')
+  expectStatus(mixed, 'release.changelog', 'fail')
+  expectStatus(emptySnapshot({ github: { latestRelease: available(release) } }), 'release.changelog', 'pass')
+  const offGithub: RepoSnapshot = {
+    ...mixed,
+    github: { ...mixed.github, latestRelease: unavailable('not_github') },
+  }
+  expectStatus(offGithub, 'release.changelog', 'fail')
+  expectStatus(offGithub, 'release.published', 'not_applicable')
+})
+
+test('private and archived repositories are not penalised by checks that do not apply', () => {
+  const privateRepo = emptySnapshot({
+    github: { repo: available(emptyRepo({ visibility: 'private', archived: true })) },
+  })
+  expectStatus(privateRepo, 'security.private-reporting', 'not_applicable')
+  expectStatus(privateRepo, 'security.default-branch-protected', 'not_applicable')
+  expectStatus(privateRepo, 'maintenance.recent-commit', 'not_applicable')
+  expectStatus(privateRepo, 'contrib.good-first-issues', 'not_applicable')
+})
+
+test('commit age and release recency compare evidence, not project popularity', () => {
+  const branch = { name: 'main', protected: true, lastCommitAt: '2025-12-01T12:00:00Z' }
+  const compare = (lastCommitAt: string) =>
+    emptySnapshot({ github: { defaultBranch: available({ ...branch, lastCommitAt }) } })
+  expectStatus(compare(branch.lastCommitAt), 'maintenance.recent-commit', 'pass')
+  expectStatus(compare('2025-12-01T11:59:59Z'), 'maintenance.recent-commit', 'warn')
+  expectStatus(compare('2025-05-29T12:00:00Z'), 'maintenance.recent-commit', 'fail')
+  const old = { ...release, publishedAt: '2025-04-25T12:00:00Z' }
+  expectStatus(emptySnapshot({ github: { latestRelease: available(old) } }), 'release.recency', 'warn')
+  expectStatus(
+    emptySnapshot({
+      github: {
+        latestRelease: available(old),
+        defaultBranch: available({ ...branch, lastCommitAt: old.publishedAt }),
+      },
+    }),
+    'release.recency',
+    'pass',
+  )
+})

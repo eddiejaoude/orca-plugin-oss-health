@@ -22,6 +22,8 @@ export type FileQuery = {
   locations?: readonly Location[]
   /** Optional directory within each location; only direct children count. */
   directory?: string
+  /** Return every matching basename at this location, instead of just the best match. */
+  all?: true
   /** File names to skip, e.g. `config.yml` in `.github/ISSUE_TEMPLATE/`. */
   exclude?: readonly string[]
 } & (
@@ -72,7 +74,7 @@ export function selectFiles(listing: FileListing, queries: readonly FileQuery[])
     for (const location of query.locations ?? communityLocations) {
       const prefix = `${pathPrefix[location]}${query.directory ? `${query.directory}/` : ''}`.toLowerCase()
       let best: FileEntry | undefined
-      const children: FileEntry[] | undefined = query.directory ? [] : undefined
+      const children: FileEntry[] | undefined = query.directory || query.all ? [] : undefined
       for (const file of listing.files) {
         if (!file.path.toLowerCase().startsWith(prefix)) continue
         const name = file.path.slice(prefix.length)

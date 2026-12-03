@@ -1,0 +1,133 @@
+import { type FileQuery, findFiles, readContent } from '../files.ts'
+import type { CheckContext, CheckOutcome, FileEvidence, OutcomeStatus } from '../types.ts'
+
+export function outcome(
+  status: OutcomeStatus,
+  evidence: string,
+  files?: FileEvidence[],
+  suggestedPaths?: string[],
+): CheckOutcome {
+  return {
+    status,
+    evidence: [evidence],
+    ...(files ? { files } : {}),
+    ...(suggestedPaths ? { suggestedPaths } : {}),
+  }
+}
+
+export const readmeQuery: readonly FileQuery[] = [{ communityStems: ['README'] }]
+export const licenceQuery: readonly FileQuery[] = [
+  {
+    locations: ['root'],
+    names: [
+      'LICENSE',
+      'LICENCE',
+      'COPYING',
+      'UNLICENSE',
+      'LICENSE-*',
+      'LICENSE_*',
+      'LICENSE.*',
+      'LICENCE-*',
+      'LICENCE_*',
+      'LICENCE.*',
+      'COPYING-*',
+      'COPYING_*',
+      'COPYING.*',
+      'UNLICENSE-*',
+      'UNLICENSE_*',
+      'UNLICENSE.*',
+    ],
+  },
+  { locations: ['root'], directory: 'LICENSES', names: ['*'] },
+]
+export const ciQuery: readonly FileQuery[] = [
+  { locations: ['.github'], directory: 'workflows', names: ['*.yml', '*.yaml'] },
+  { locations: ['.circleci'], names: ['config.yml'] },
+  { locations: ['root'], names: ['.gitlab-ci.yml', 'azure-pipelines.yml', 'Jenkinsfile'] },
+]
+
+const publishableNames = [
+  'package.json',
+  'pyproject.toml',
+  'setup.py',
+  'setup.cfg',
+  'Cargo.toml',
+  'go.mod',
+  '*.gemspec',
+  'composer.json',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  '*.csproj',
+  'mix.exs',
+  'pubspec.yaml',
+]
+export const manifestQuery: FileQuery = {
+  locations: ['root'],
+  names: [
+    ...publishableNames,
+    'requirements*.txt',
+    'Gemfile',
+    'Pipfile',
+    'environment.yml',
+    'package-lock.json',
+    'pnpm-lock.yaml',
+    'yarn.lock',
+    'bun.lock*',
+    'poetry.lock',
+    'uv.lock',
+    'Cargo.lock',
+    'go.sum',
+    'Gemfile.lock',
+    'composer.lock',
+  ],
+}
+
+export function publishableManifest(ctx: CheckContext): FileEvidence | undefined {
+  for (const file of findFiles(ctx, [{ locations: ['root'], names: publishableNames, all: true }])) {
+    if (file.path.toLowerCase() !== 'package.json') return file
+    const content = readContent(ctx, file)
+    if (content === null) return file
+    try {
+      const manifest: unknown = JSON.parse(content)
+      if (typeof manifest !== 'object' || !manifest || !('private' in manifest) || manifest.private !== true)
+        return file
+    } catch {
+      // An unreadable package manifest is not proof that the project is private.
+      return file
+    }
+  }
+  return undefined
+}
+
+const placeholders = /\[INSERT |\{\{[^}]*\}\}|<(?:your|project)|^\s*TODO:\s*$/im
+
+export function communityFile(
+  ctx: CheckContext,
+  stem: string,
+  label: string,
+  path: string,
+  minLength = 0,
+): CheckOutcome {
+  const files = findFiles(ctx, [{ communityStems: [stem], inheritable: true }])
+  const [file] = files
+  if (!file) return outcome('fail', `No ${label} found.`, undefined, [path])
+  const text = readContent(ctx, file)
+  if (text === null) return outcome('pass', `${label} found; content not checked.`, files)
+  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, '')
+  if (placeholders.test(text) || !withoutComments.replace(/^\s{0,3}#{1,6}\s.*$/gm, '').trim()) {
+    return outcome('warn', `${label} is empty or still contains template placeholders.`, files)
+  }
+  if (text.trim().length < minLength)
+    return outcome('warn', `${label} is under ${minLength} characters.`, files)
+  return outcome('pass', `${label} found.`, files)
+}
+
+export function monthsBefore(date: Date, months: number): number {
+  const boundary = new Date(date)
+  const requestedDay = boundary.getUTCDate()
+  boundary.setUTCDate(1)
+  boundary.setUTCMonth(boundary.getUTCMonth() - months + 1, 0)
+  if (boundary.getUTCDate() > requestedDay) boundary.setUTCDate(requestedDay)
+  return boundary.getTime()
+}
