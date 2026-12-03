@@ -14,7 +14,7 @@ import type {
   RepoRef,
   RepoSnapshot,
 } from '../core/types.ts'
-import { ghCliToken, resolveAuth } from '../github/auth.ts'
+import { ghCliToken, hasGhCli, resolveAuth } from '../github/auth.ts'
 import { createClient } from '../github/client.ts'
 import { collectGitHubEvidence } from '../github/evidence.ts'
 import type { GitReader } from '../local/git.ts'
@@ -77,6 +77,7 @@ interface WorkerOptions {
   fetch?: typeof fetch
   now?: () => number
   cliToken?: () => Promise<string | null>
+  cliAvailable?: () => Promise<boolean>
 }
 
 function refuse(code: HostErrorCode, message: string): never {
@@ -474,6 +475,9 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   orca.panels.handle('exception.clear', async (input) =>
     setException(await guarded(input), input.checkId, null),
   )
+  orca.panels.handle('auth.checkGhCli', async () => ({
+    available: await (options.cliAvailable ?? hasGhCli)(),
+  }))
   orca.panels.handle('auth.saveToken', async ({ token }) => {
     await refreshAuth()
     if (!auth.canSaveToken) refuse('not_permitted', 'Orca cannot use the OS keyring to protect this token.')

@@ -1,4 +1,4 @@
-import { categories, levels } from '../core/categories.ts'
+import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
 import type {
   AuditReport,
@@ -39,6 +39,20 @@ const statusIcon: Readonly<Record<CheckStatus, IconName>> = {
 }
 const integer = (value: number) => Math.round(value)
 
+type Tone = 'bad' | 'warning' | 'good'
+const toneLabel: Record<Tone, string> = { bad: 'Needs attention', warning: 'Fair', good: 'Good' }
+
+function healthTone(score: number | null): Tone | undefined {
+  if (score === null) return
+  const level = levels.find(({ min }) => score >= min)?.id
+  if (level === 'exemplary' || level === 'thriving') return 'good'
+  return level === 'established' ? 'warning' : 'bad'
+}
+
+function coverageTone(coverage: number): Tone {
+  return coverage >= gates.full ? 'good' : coverage >= gates.partial ? 'warning' : 'bad'
+}
+
 function Status({ status }: { status: CheckStatus }) {
   return (
     <span class={`status status-${status}`}>
@@ -52,14 +66,16 @@ function Banner({
   title,
   children,
   action,
+  tone,
 }: {
   title: string
   children?: ComponentChildren
   action?: ComponentChildren
+  tone?: Tone
 }) {
   return (
-    <div class="banner">
-      <Icon name="info" />
+    <div class="banner" data-tone={tone}>
+      <Icon name={tone ? 'warning' : 'info'} />
       <div>
         <strong>{title}</strong>
         {children ? <p>{children}</p> : null}
@@ -156,8 +172,20 @@ function ScoreRing({ report, running }: { report: AuditReport | null; running: b
   const score = report?.score.value ?? null
   const mark = score ?? (report ? report.score.coverage * 100 : 0)
   const caption = score === null ? (report ? 'Verified' : 'Awaiting audit') : 'out of 100'
+  const tone = !report ? undefined : score === null ? coverageTone(report.score.coverage) : healthTone(score)
+  const label =
+    score !== null && tone
+      ? `Health score ${score} out of 100 · ${toneLabel[tone]}`
+      : report
+        ? `${integer(mark)}% of audit evidence verified`
+        : caption
   return (
-    <div class={`score-ring${running && !report ? ' ring-pending' : ''}`}>
+    <div
+      class={`score-ring${running && !report ? ' ring-pending' : ''}`}
+      data-tone={tone}
+      role="img"
+      aria-label={label}
+    >
       <svg viewBox="0 0 88 88" aria-hidden="true">
         <circle cx="44" cy="44" r="38" class="ring-track" />
         <circle
@@ -196,7 +224,7 @@ function Change({ report, previous }: { report: AuditReport; previous: PreviousA
   if (score === null || previous.score === null) return null
   const delta = score - previous.score
   return (
-    <span class={`chip ${delta > 0 ? 'positive' : ''}`}>
+    <span class="chip" data-tone={delta > 0 ? 'good' : delta < 0 ? 'bad' : undefined}>
       {delta > 0 ? '+' : ''}
       {delta} since{' '}
       {new Date(previous.generatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
@@ -238,7 +266,7 @@ function Hero({ state, actions }: { state: RepoState; actions: DashboardActions 
             ) : null}
           </div>
           <div class="hero-status">
-            <p>
+            <p data-tone={healthTone(report?.score.value ?? null)}>
               {report?.score.display === 'partial'
                 ? `Partial audit · ${integer(report.score.coverage * 100)}% verified`
                 : (level ?? (verification || 'Ready when you are'))}
@@ -295,6 +323,7 @@ function CategorySummary({ report }: { report: AuditReport }) {
         </div>
         <span
           class="chip"
+          data-tone={coverageTone(report.score.coverage)}
           title={`${report.score.evaluatedCount} checks of ${report.score.applicableCount} verified; coverage is weighted by impact.`}
         >
           {integer(report.score.coverage * 100)}% verified
@@ -303,28 +332,35 @@ function CategorySummary({ report }: { report: AuditReport }) {
       <div class="category-card">
         {report.categories
           .filter((category) => category.scored)
-          .map((category) => (
-            <div
-              class="category-row"
-              key={category.id}
-              title={`${category.counts.pass} passed, ${category.counts.warn} warnings, ${category.counts.fail} failed`}
-            >
-              <span>{category.title}</span>
-              <span class="meter" aria-hidden="true">
-                <span style={{ width: `${category.score ?? 0}%` }} />
-              </span>
-              <span class="category-score">
-                {category.score === null ? (
-                  <>
-                    <span aria-hidden="true">—</span>
-                    <span class="sr-only">Insufficient evidence</span>
-                  </>
-                ) : (
-                  integer(category.score)
-                )}
-              </span>
-            </div>
-          ))}
+          .map((category) => {
+            const tone = healthTone(category.score)
+            return (
+              <div
+                class="category-row"
+                data-tone={tone}
+                key={category.id}
+                title={`${category.counts.pass} passed, ${category.counts.warn} warnings, ${category.counts.fail} failed`}
+              >
+                <span>{category.title}</span>
+                <span class="meter" aria-hidden="true">
+                  <span style={{ width: `${category.score ?? 0}%` }} />
+                </span>
+                <span class="category-score">
+                  {category.score === null ? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span class="sr-only">Insufficient evidence</span>
+                    </>
+                  ) : (
+                    <>
+                      {integer(category.score)}
+                      {tone ? <span class="sr-only"> · {toneLabel[tone]}</span> : null}
+                    </>
+                  )}
+                </span>
+              </div>
+            )
+          })}
       </div>
       <div class="signals">
         <div>
@@ -484,10 +520,11 @@ function Recommendation({
 }) {
   const result = report.results.find(({ id }) => id === item.checkId)
   const delta = item.gain > 0 ? (item.gain < 1 ? 'Up to <1 pt' : `Up to +${integer(item.gain)} pts`) : null
+  const tone = item.impact === 'medium' ? 'warning' : item.impact === 'low' ? undefined : 'bad'
   return (
     <details class="recommendation">
       <summary>
-        <span class={`recommend-symbol ${item.quickWin ? 'quick' : ''}`}>
+        <span class="recommend-symbol" data-tone={tone}>
           <Icon name={item.quickWin ? 'spark' : 'activity'} size={15} />
         </span>
         <span class="recommend-copy">
@@ -587,12 +624,19 @@ function AllChecks({ state, actions }: { state: RepoState; actions: DashboardAct
         {categories.map((category) => {
           const group = results.filter((result) => result.category === category.id)
           if (!group.length) return null
+          let passed = 0
+          let tone: Tone | undefined
+          for (const { status } of group) {
+            if (status === 'pass') passed += 1
+            if (status === 'fail' || status === 'error') tone = 'bad'
+            else if (tone !== 'bad' && (status === 'warn' || status === 'not_verified')) tone = 'warning'
+          }
           return (
             <details class="check-group" key={category.id}>
               <summary>
                 <strong>{category.title}</strong>
-                <span>
-                  {group.filter(({ status }) => status === 'pass').length}/{group.length} passed
+                <span class="check-summary" data-tone={tone ?? (passed > 0 ? 'good' : undefined)}>
+                  {passed}/{group.length} passed
                 </span>
                 <span class="disclosure">
                   <Icon name="chevron" size={14} />
@@ -654,6 +698,7 @@ function SourceBanner({ state, actions }: { state: RepoState; actions: Dashboard
     return (
       <Banner
         title="GitHub connection needs attention"
+        tone="warning"
         action={
           <button class="button" type="button" onClick={actions.settings}>
             Connection settings
@@ -686,6 +731,7 @@ function SourceBanner({ state, actions }: { state: RepoState; actions: Dashboard
     return (
       <Banner
         title="Some GitHub evidence is unavailable"
+        tone="warning"
         action={
           <button class="button" type="button" onClick={actions.settings}>
             Connect GitHub
@@ -699,6 +745,7 @@ function SourceBanner({ state, actions }: { state: RepoState; actions: Dashboard
     return (
       <Banner
         title={source.reason === 'network' ? 'GitHub is unreachable' : 'GitHub request limit reached'}
+        tone="warning"
         action={
           <button class="button" type="button" onClick={actions.audit} disabled={state.running}>
             Re-audit
@@ -739,8 +786,11 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
         {!target.repo
           ? 'No GitHub target'
           : auth.mode === 'anonymous'
-            ? 'Not connected · 60/h'
+            ? report?.repository.visibility === 'public'
+              ? 'Public repo · no sign-in needed'
+              : 'Anonymous GitHub access'
             : 'GitHub connected'}
+        {target.repo && auth.mode === 'anonymous' ? ' · 60/h' : ''}
         {source?.rateLimit ? ` · ${source.rateLimit.remaining} left` : ''}
         {age ? ` · Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago` : ''}
       </span>
@@ -762,7 +812,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
       <p>Self-assessed. An improvement indicator, not a certification.</p>
       <div class="action-row">
         <button class="button" type="button" onClick={actions.settings}>
-          {auth.mode === 'anonymous' ? 'Connect GitHub' : 'Settings'}
+          {target.repo ? 'GitHub settings' : 'Settings'}
         </button>
         <button class="button" type="button" onClick={actions.exportReport} disabled={!report}>
           <Icon name="download" size={14} />
@@ -789,6 +839,7 @@ export function Dashboard({
         {problem ? (
           <Banner
             title="Could not complete the request"
+            tone="bad"
             action={
               <button class="button" type="button" onClick={actions.refresh}>
                 Refresh
@@ -820,8 +871,16 @@ export function Dashboard({
           <>
             <Hero state={state} actions={actions} />
             <SourceBanner state={state} actions={actions} />
-            {state.error ? <Banner title="The audit could not finish">{state.error}</Banner> : null}
-            {state.saveError ? <Banner title="Audit not saved">{state.saveError}</Banner> : null}
+            {state.error ? (
+              <Banner title="The audit could not finish" tone="bad">
+                {state.error}
+              </Banner>
+            ) : null}
+            {state.saveError ? (
+              <Banner title="Audit not saved" tone="warning">
+                {state.saveError}
+              </Banner>
+            ) : null}
             {state.report ? (
               <>
                 <CategorySummary report={state.report} />

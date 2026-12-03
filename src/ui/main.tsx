@@ -17,6 +17,8 @@ function problemText(error: unknown): string {
   return error instanceof Error ? redactSecrets(error.message) : 'Please try again.'
 }
 
+const detectCli = () => orca.plugin.request('auth.checkGhCli', {})
+
 function App() {
   const [state, setState] = useState<PanelState | null>(null)
   const [modal, setModal] = useState<Modal | null>(null)
@@ -257,6 +259,7 @@ function App() {
           save={(token) => updateAuth(() => orca.plugin.request('auth.saveToken', { token }))}
           clear={() => updateAuth(() => orca.plugin.request('auth.clearToken', {}))}
           cli={(enabled) => updateAuth(() => orca.plugin.request('auth.useGhCli', { enabled }))}
+          detectCli={detectCli}
         />
       ) : null}
       {modal?.kind === 'exclude' ? (

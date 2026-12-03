@@ -42,10 +42,11 @@ See the [scoring rules](docs/mvp-spec.md#5-scoring) for details.
 
 ## Privacy and GitHub access
 
-The plugin works without an account on public repositories. To audit private GitHub metadata, choose
-**Connect GitHub** in settings and provide a fine-grained token with read-only **Metadata**, **Contents**
-and **Issues** for the selected repositories, or explicitly opt into using your existing GitHub CLI
-login. The plugin sends only `GET` requests to `api.github.com`, even if the CLI token can write.
+Public GitHub repositories need no sign-in. Anonymous audits share GitHub's 60-requests-per-hour limit.
+To audit private metadata or raise the limit, open **GitHub settings**. Use a fine-grained token with
+read-only **Metadata**, **Contents** and **Issues** for the repositories you choose, or opt into your
+existing GitHub CLI login. Settings detects `gh` automatically without checking or reading its login.
+The plugin sends only `GET` requests to `api.github.com`, even if the CLI token can write.
 
 GitHub tokens are never included in reports or prompts. Source files inspected in the worktree stay
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,

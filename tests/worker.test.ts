@@ -29,6 +29,8 @@ async function setup(
     fetch?: typeof fetch
     token?: string
     protection?: boolean
+    cliAvailable?: () => Promise<boolean>
+    cliToken?: () => Promise<string | null>
   } = {},
 ) {
   const root = await realpath(await mkdtemp(`${tmpdir()}/oss-health-worker-`))
@@ -55,7 +57,8 @@ async function setup(
         registerAuditWorker(orca, {
           now: () => Date.parse(iso),
           fetch: options.fetch,
-          cliToken: async () => 'ghp_cli_fixture',
+          cliAvailable: options.cliAvailable,
+          cliToken: options.cliToken ?? (async () => 'ghp_cli_fixture'),
           git: async (_, args) => {
             if (options.remote) assert.fail('Remote workspaces must not read local Git')
             if (args[0] === 'rev-parse')
@@ -156,6 +159,52 @@ test('remote workspace requests its repository and never treats a 404 as confirm
   assert.equal(complete.report?.repository.empty, false)
   assert.equal(complete.report?.results.find(({ id }) => id === 'docs.readme')?.status, 'not_verified')
   assert.deepEqual(seen, ['/rate_limit', '/repos/acme/widget', '/repos/acme/.github/git/trees/HEAD'])
+})
+
+test('CLI detection neither reads a credential nor opts public audits into authentication', async (t) => {
+  let installed = false
+  let tokenReads = 0
+  const headers: (string | null)[] = []
+  const { worker, workspaceKey } = await setup(t, {
+    remoteUrl: 'git@github.com:acme/widget.git',
+    cliAvailable: async () => installed,
+    cliToken: async () => {
+      tokenReads += 1
+      return 'ghp_cli_fixture'
+    },
+    fetch: async (input, init) => {
+      headers.push(new Headers(init?.headers).get('Authorization'))
+      if (new URL(String(input)).pathname === '/repos/acme/widget') {
+        return Response.json({
+          visibility: 'public',
+          default_branch: 'main',
+          description: null,
+          homepage: null,
+          topics: [],
+          archived: false,
+          fork: false,
+          has_issues: true,
+          has_discussions: false,
+        })
+      }
+      return new Response(null, { status: 404 })
+    },
+  })
+  assert.deepEqual(await worker.request('auth.checkGhCli', {}), { available: false })
+  installed = true
+  assert.deepEqual(await worker.request('auth.checkGhCli', {}), { available: true })
+  await worker.request('audit.run', { workspaceKey })
+  const audit = await finished(worker)
+  assert.equal(audit.report?.repository.visibility, 'public')
+  assert.equal(audit.report?.sources.github.auth, 'anonymous')
+  assert.deepEqual([...new Set(headers)], [null])
+  assert.equal(tokenReads, 0)
+
+  await worker.request('auth.useGhCli', { enabled: true })
+  await worker.request('audit.run', { workspaceKey })
+  assert.equal((await finished(worker)).report?.sources.github.auth, 'gh-cli')
+  assert.equal(tokenReads, 1)
+  assert.ok(headers.includes('Bearer ghp_cli_fixture'))
 })
 
 test('auth requires a protected secret and refused credentials never fall through', async (t) => {

@@ -389,7 +389,7 @@ a test asserts.
 | State | Detected by | Shown | Gate |
 | --- | --- | --- | --- |
 | No workspace, or no Git repository | `readContext()` is `null`; the path has no `.git` (a folder row with a `.git` is audited normally) | "Open a Git repository in Orca to audit it." | no audit |
-| Public GitHub repository, no credential | remote parses to github.com | Local results first, then GitHub checks as they arrive. Footer: "Not connected · 60 requests an hour · N left" and **Connect GitHub** | score and level |
+| Public GitHub repository, no credential | GitHub returns public metadata | Local results first, then GitHub checks as they arrive. Footer: "Public repo · no sign-in needed · 60/h" and optional **GitHub settings** | score and level |
 | Private repository, no credential | 404 from `GET /repos/{o}/{r}` | "GitHub answered 404. The repository may be private, or the name may be wrong. Local checks ran." with **Connect GitHub** | no overall number when coverage is below the gate |
 | Credential without access (fine-grained scope, SAML SSO) | 403 or 404 with a token; `X-GitHub-SSO` header | The cause by name. Never falls through to another credential silently | no overall number |
 | Remote not on GitHub, no remote, unparsable host alias | host is not github.com | "This repository isn't on GitHub, so GitHub checks are skipped." Plus a manual `owner/repo` override | GitHub-only checks are `not_applicable`; the score comes from local checks when at least 8 are scored |
@@ -421,13 +421,14 @@ evidence follows section 3.
 ## 7. Authentication and network
 
 - **Default: no credential.** Public repositories work fully.
-- **Connect GitHub** offers two choices. Both are explicit, and neither happens silently.
+- **GitHub settings** offers two opt-in choices for private repositories or higher limits:
   - **Paste a token.** Recommended: a fine-grained token with read-only "Metadata", "Contents" and "Issues"
     access to the repositories you choose. It is saved with `secrets.set` under `githubToken`. When
     `secrets.protection` is `unavailable`, this option is disabled, with the reason shown.
-  - **Use my GitHub CLI login.** One click, with the warning that this token can also write. The opt-in is
-    stored in `auth` (global). The worker runs `gh auth token --hostname github.com` for each audit and never
-    stores the result. If `gh` is missing or logged out, the panel says so.
+  - **Use my GitHub CLI login.** Opening settings runs `gh --version` on the Orca host to detect the CLI,
+    without looking up or using a credential. The opt-in is stored in `auth` (global). The worker only runs
+    `gh auth token --hostname github.com` when an audit needs it and never stores the result. The CLI
+    credential may have write access; this plugin uses it only for GitHub `GET` requests.
 - **Disconnect** is available for each: deleting the secret, or clearing the opt-in.
 - A saved token takes precedence over the GitHub CLI login. If the chosen credential is refused, the audit
   reports it and does not try another.

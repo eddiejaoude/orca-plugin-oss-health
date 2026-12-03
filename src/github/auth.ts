@@ -23,18 +23,31 @@ export function resolveAuth({
   return { mode: 'anonymous', problem: 'GitHub CLI is unavailable or not logged in to github.com.' }
 }
 
-export async function ghCliToken(): Promise<string | null> {
+function runGh(args: string[], timeout: number) {
   const env: NodeJS.ProcessEnv = { ...process.env, GH_PROMPT_DISABLED: '1' }
   delete env.GH_TOKEN
   delete env.GITHUB_TOKEN
+  return run('gh', args, {
+    env,
+    timeout,
+    maxBuffer: 16 * 1024,
+    windowsHide: true,
+    encoding: 'utf8',
+  })
+}
+
+export async function hasGhCli(): Promise<boolean> {
   try {
-    const { stdout } = await run('gh', ['auth', 'token', '--hostname', 'github.com'], {
-      env,
-      timeout: 5000,
-      maxBuffer: 16 * 1024,
-      windowsHide: true,
-      encoding: 'utf8',
-    })
+    await runGh(['--version'], 2000)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function ghCliToken(): Promise<string | null> {
+  try {
+    const { stdout } = await runGh(['auth', 'token', '--hostname', 'github.com'], 5000)
     return stdout.trim() || null
   } catch {
     return null

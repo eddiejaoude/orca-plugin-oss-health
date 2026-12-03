@@ -186,6 +186,8 @@ declare module 'orca' {
     'report.markdown': { input: WorkspaceRequest; output: { markdown: string; suggestedName: string } }
     'auth.saveToken': { input: { token: string }; output: AuthStatus }
     'auth.clearToken': { input: Record<string, never>; output: AuthStatus }
+    /** Detects the executable on the Orca host without checking or loading credentials. */
+    'auth.checkGhCli': { input: Record<string, never>; output: { available: boolean } }
     'auth.useGhCli': { input: { enabled: boolean }; output: AuthStatus }
   }
   interface PluginPanelEvents {

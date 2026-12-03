@@ -10,7 +10,7 @@
   --focus: var(--orca-ring);
   --quiet: color-mix(in srgb, var(--surface) 92%, var(--ink));
   --tint: color-mix(in srgb, var(--surface) 94%, var(--accent));
-  --fail: var(--orca-destructive);
+  --fail: #b42330;
   --pass: #20664a;
   --warn: #875518;
   --radius: clamp(8px, var(--orca-radius, 10px), 12px);
@@ -20,6 +20,17 @@
 :root.dark {
   --pass: #81d7af;
   --warn: #edbd76;
+  --fail: #ff8b91;
+}
+
+[data-tone="bad"] {
+  --tone: var(--fail);
+}
+[data-tone="warning"] {
+  --tone: var(--warn);
+}
+[data-tone="good"] {
+  --tone: var(--pass);
 }
 
 * {
@@ -249,8 +260,11 @@ summary {
   border-radius: 999px;
   font-weight: 560;
 }
-.positive,
-.status-pass {
+.hero-status p[data-tone],
+.chip[data-tone] {
+  color: var(--tone);
+}
+.positive {
   color: var(--pass);
 }
 .score-ring {
@@ -269,10 +283,10 @@ summary {
   stroke-width: 4;
 }
 .ring-track {
-  stroke: var(--edge);
+  stroke: color-mix(in srgb, var(--tone, var(--edge)) 18%, var(--edge));
 }
 .ring-value {
-  stroke: var(--accent);
+  stroke: var(--tone, var(--accent));
   stroke-linecap: round;
   transition: stroke-dasharray 0.45s ease-out;
 }
@@ -376,14 +390,14 @@ summary {
 .meter > span {
   height: 100%;
   display: block;
-  background: var(--accent);
+  background: var(--tone, var(--accent));
   border-radius: inherit;
   transition: width 0.3s ease-out;
 }
 .category-score {
   text-align: end;
   font: 500 12px / 1.4 var(--mono);
-  color: var(--secondary);
+  color: var(--tone, var(--secondary));
 }
 .signals {
   display: grid;
@@ -503,9 +517,9 @@ summary::-webkit-details-marker {
   border-radius: 8px;
   flex: 0 0 auto;
 }
-.recommend-symbol.quick {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--surface) 85%, var(--accent));
+.recommend-symbol[data-tone] {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--surface) 88%, var(--tone));
 }
 .recommend-copy {
   flex: 1 1 auto;
@@ -609,6 +623,9 @@ details[open] > summary > .disclosure {
   white-space: nowrap;
   font-size: 11px;
 }
+.check-group > summary > .check-summary[data-tone] {
+  color: var(--tone);
+}
 .check-detail {
   border-top: 1px solid var(--edge);
 }
@@ -690,6 +707,10 @@ details[open] > summary > .disclosure {
   margin-top: 8px;
   background: var(--tint);
 }
+.banner[data-tone] {
+  border-color: color-mix(in srgb, var(--tone) 25%, var(--edge));
+  background: color-mix(in srgb, var(--surface) 94%, var(--tone));
+}
 .banner > div {
   min-width: 0;
 }
@@ -706,6 +727,9 @@ details[open] > summary > .disclosure {
 }
 .banner svg {
   margin-top: 2px;
+}
+.banner[data-tone] > svg {
+  color: var(--tone);
 }
 .footer {
   display: grid;

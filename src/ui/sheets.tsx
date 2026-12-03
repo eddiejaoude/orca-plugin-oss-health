@@ -55,12 +55,38 @@ interface SettingsProps {
   save: (token: string) => Promise<boolean>
   clear: () => Promise<boolean>
   cli: (enabled: boolean) => Promise<boolean>
+  detectCli: () => Promise<{ available: boolean }>
 }
 
-export function Settings({ auth, override, close, setTarget, save, clear, cli, problem }: SettingsProps) {
+export function Settings({
+  auth,
+  override,
+  close,
+  setTarget,
+  save,
+  clear,
+  cli,
+  detectCli,
+  problem,
+}: SettingsProps) {
   const [token, setToken] = useState('')
   const [target, setRepo] = useState(override ?? '')
   const [busy, setBusy] = useState(false)
+  const [cliStatus, setCliStatus] = useState<'checking' | 'available' | 'missing' | 'unknown'>('checking')
+  useEffect(() => {
+    let listening = true
+    void detectCli().then(
+      ({ available }) => {
+        if (listening) setCliStatus(available ? 'available' : 'missing')
+      },
+      () => {
+        if (listening) setCliStatus('unknown')
+      },
+    )
+    return () => {
+      listening = false
+    }
+  }, [detectCli])
   async function change(callback: () => Promise<boolean>) {
     setBusy(true)
     try {
@@ -82,6 +108,9 @@ export function Settings({ auth, override, close, setTarget, save, clear, cli, p
       ) : null}
       <section class="sheet-section">
         <h3>GitHub connection</h3>
+        <p class="hint">
+          Public repositories need no sign-in. Connect for private repositories or higher API limits.
+        </p>
         {auth?.problem ? <p class="inline-error">{auth.problem}</p> : null}
         {auth?.tokenSaved ? (
           <div class="action-row">
@@ -132,7 +161,8 @@ export function Settings({ auth, override, close, setTarget, save, clear, cli, p
           <input
             type="checkbox"
             checked={auth?.ghCliEnabled ?? false}
-            disabled={busy || !auth}
+            aria-describedby="github-cli-status github-cli-permissions"
+            disabled={busy || !auth || (!auth.ghCliEnabled && cliStatus !== 'available')}
             onChange={(event) => {
               const checked = event.currentTarget.checked
               void change(() => cli(checked))
@@ -140,7 +170,16 @@ export function Settings({ auth, override, close, setTarget, save, clear, cli, p
           />
           Use my GitHub CLI login
         </label>
-        <p class="hint">
+        <p class="hint" id="github-cli-status" role="status">
+          {cliStatus === 'checking'
+            ? 'Checking for GitHub CLI…'
+            : cliStatus === 'available'
+              ? 'GitHub CLI found. We only check your login if you choose to use it.'
+              : cliStatus === 'missing'
+                ? 'GitHub CLI not found on the Orca host. Install gh or use a token.'
+                : 'Could not check for GitHub CLI. Reopen Settings to try again.'}
+        </p>
+        <p class="hint" id="github-cli-permissions">
           Your CLI token may have write access. Open Source Health only makes read-only requests and prefers a
           saved token.
         </p>
