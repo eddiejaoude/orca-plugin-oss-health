@@ -95,6 +95,11 @@ read-only **Metadata**, **Contents** and **Issues** for the repositories you cho
 existing GitHub CLI login. Settings detects `gh` automatically without checking or reading its login.
 The plugin sends only `GET` requests to `api.github.com`, even if the CLI token can write.
 
+If your credential has admin rights on the repository, the panel also shows **Repository settings**:
+branch protection, secret scanning, Dependabot security updates, merge settings and unused features. They
+are not part of the score, so the score is the same with any credential. A fine-grained token also needs
+read-only **Administration** access to read branch protection.
+
 GitHub tokens are never included in reports or prompts. Source files inspected in the worktree stay
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,
 Orca sends the prompt you approved to that agent; this is separate from the audit.

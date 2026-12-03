@@ -2,6 +2,7 @@ import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
 import type {
   AuditReport,
+  BesideScoreSection,
   CategoryId,
   CheckStatus,
   FileEvidence,
@@ -673,6 +674,79 @@ function AllChecks({ state, actions }: { state: RepoState; actions: DashboardAct
   )
 }
 
+function BesideScore({ section, actions }: { section: BesideScoreSection; actions: DashboardActions }) {
+  const { source, items } = section
+  const headingId = `beside-${section.id}`
+  let passed = 0
+  let tone: Tone | undefined
+  for (const { status } of items) {
+    if (status === 'pass') passed += 1
+    if (status === 'fail') tone = 'bad'
+    else if (tone !== 'bad' && (status === 'warn' || status === 'not_verified')) tone = 'warning'
+  }
+  const needsCredential = source.reason === 'unauthenticated' || source.reason === 'forbidden'
+  return (
+    <section class="section" aria-labelledby={headingId}>
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Not scored</div>
+          <h2 id={headingId}>{section.title}</h2>
+        </div>
+        <span class="chip" data-tone={source.available ? (tone ?? 'good') : undefined}>
+          {source.available
+            ? `${passed}/${items.length} passed`
+            : needsCredential
+              ? 'Needs access'
+              : 'Unavailable'}
+        </span>
+      </div>
+      <p class="section-note">{section.description}</p>
+      {source.available ? (
+        <div class="checks">
+          {items.map((item) => (
+            <details class="check-detail" key={item.id}>
+              <summary>
+                <span>{item.title}</span>
+                <Status status={item.status} />
+              </summary>
+              <div class="check-evidence">
+                {item.message ? <p>{item.message}</p> : null}
+                {item.evidence.map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+                {item.advice ? <p>{item.advice}</p> : null}
+                {item.settingsUrl ? (
+                  <button
+                    class="button"
+                    type="button"
+                    onClick={() => {
+                      if (item.settingsUrl) actions.external(item.settingsUrl)
+                    }}
+                  >
+                    Open settings <Icon name="arrow" size={13} />
+                  </button>
+                ) : null}
+              </div>
+            </details>
+          ))}
+        </div>
+      ) : (
+        <div class="empty-list beside-unavailable">
+          <Icon name="info" />
+          <div>
+            <p>{source.message}</p>
+            {needsCredential ? (
+              <button class="button" type="button" onClick={actions.settings}>
+                GitHub settings
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function SourceBanner({ state, actions }: { state: RepoState; actions: DashboardActions }) {
   const { report, target, auth } = state
   const source = report?.sources.github
@@ -885,6 +959,11 @@ export function Dashboard({
               <>
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
+                {state.report.besideScore
+                  ?.filter(({ source }) => source.reason !== 'not_github')
+                  .map((section) => (
+                    <BesideScore key={section.id} section={section} actions={actions} />
+                  ))}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

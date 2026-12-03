@@ -1,6 +1,25 @@
-import type { BranchInfo, Fact, FileListing, GitHubEvidence, RepoRef } from '../core/types.ts'
+import type {
+  AdminEvidence,
+  BranchInfo,
+  BranchRules,
+  Fact,
+  FileListing,
+  GitHubEvidence,
+  GitHubRepo,
+  RepoRef,
+  RepoSettings,
+} from '../core/types.ts'
 import type { GitHubClient } from './client.ts'
-import { branchMetadata, firstIssuePage, latestRelease, repoMetadata, reportingEnabled } from './decode.ts'
+import {
+  branchMetadata,
+  classicProtection,
+  firstIssuePage,
+  latestRelease,
+  recentActivity,
+  repoDetails,
+  reportingEnabled,
+  rulesetRules,
+} from './decode.ts'
 import { readOwnerDefaults, readRepositoryTree, readRootTree } from './trees.ts'
 
 export interface CollectedGitHubEvidence {
@@ -31,6 +50,40 @@ async function countGoodFirstIssues(client: GitHubClient, route: string): Promis
   return { ok: false, reason: 'error', message: 'The labelled issue list exceeded the audit page limit.' }
 }
 
+function coversEveryRule(rules: Fact<BranchRules>): boolean {
+  if (!rules.ok) return false
+  const { pullRequest, statusChecks, forcePushesBlocked, deletionsBlocked } = rules.value
+  return pullRequest && statusChecks && forcePushesBlocked && deletionsBlocked
+}
+
+/**
+ * Only with admin rights, after the public evidence, and at most three requests: the default
+ * branch's ruleset rules, classic protection when the rulesets don't cover every rule, and one page
+ * of recent events when the wiki or Discussions is on. A 403 or 404 leaves that evidence unavailable.
+ */
+async function collectAdminEvidence(
+  client: GitHubClient,
+  route: string,
+  repo: GitHubRepo,
+  settings: RepoSettings,
+  branch: Fact<BranchInfo | null>,
+): Promise<AdminEvidence> {
+  let rulesets: Fact<BranchRules> | null = null
+  let classic: Fact<BranchRules> | null = null
+  if (branch.ok && branch.value?.protected) {
+    const name = encodeURIComponent(repo.defaultBranch)
+    rulesets = await client.get(`${route}/rules/branches/${name}?per_page=100`, rulesetRules)
+    if (!coversEveryRule(rulesets)) {
+      classic = await client.get(`${route}/branches/${name}/protection`, classicProtection)
+    }
+  }
+  const activity =
+    settings.hasWiki || repo.hasDiscussions
+      ? await client.get(`${route}/events?per_page=100`, recentActivity)
+      : null
+  return { settings, rulesets, classic, activity }
+}
+
 export async function collectGitHubEvidence(
   client: GitHubClient,
   target: RepoRef,
@@ -38,23 +91,27 @@ export async function collectGitHubEvidence(
 ): Promise<CollectedGitHubEvidence> {
   await client.plan(needRepoTree ? 12 : 8, force)
   const route = `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`
-  const repo = await client.get(route, repoMetadata)
+  // The settings an admin can read come with the same response, so the cached shape differs.
+  const details = await client.get(route, repoDetails, { cacheVariant: 'settings' })
   const ownerDefaults = await readOwnerDefaults(client, target.owner)
-  if (!repo.ok) {
+  if (!details.ok) {
     return {
       github: {
         auth: client.auth,
         rateLimit: client.rateLimit,
-        repo,
-        defaultBranch: repo,
-        privateVulnerabilityReporting: repo,
-        goodFirstIssues: repo,
-        latestRelease: repo,
+        repo: details,
+        defaultBranch: details,
+        privateVulnerabilityReporting: details,
+        goodFirstIssues: details,
+        latestRelease: details,
+        admin: details,
       },
       ownerDefaults,
-      ...(needRepoTree ? { repoTree: repo } : {}),
+      ...(needRepoTree ? { repoTree: details } : {}),
     }
   }
+  const { metadata, settings } = details.value
+  const repo = { ...details, value: metadata }
   const branch = repo.value.defaultBranch
   let defaultBranch = await client.get<BranchInfo | null>(
     `${route}/branches/${encodeURIComponent(branch)}`,
@@ -76,6 +133,9 @@ export async function collectGitHubEvidence(
     repo.value.hasIssues && !repo.value.archived
       ? await countGoodFirstIssues(client, route)
       : ({ ok: true, value: 0 } as const)
+  const admin: Fact<AdminEvidence | null> = settings
+    ? { ok: true, value: await collectAdminEvidence(client, route, repo.value, settings, defaultBranch) }
+    : { ok: true, value: null }
   return {
     github: {
       auth: client.auth,
@@ -85,6 +145,7 @@ export async function collectGitHubEvidence(
       privateVulnerabilityReporting,
       goodFirstIssues,
       latestRelease: release,
+      admin,
     },
     ownerDefaults,
     ...(repoTree ? { repoTree } : {}),

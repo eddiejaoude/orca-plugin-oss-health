@@ -134,6 +134,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -267,6 +268,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -691,6 +693,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -895,6 +898,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1024,6 +1028,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1132,6 +1137,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1254,6 +1260,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1591,6 +1598,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1677,6 +1685,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1771,6 +1780,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1871,6 +1881,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -1952,6 +1963,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2039,6 +2051,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2224,6 +2237,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2320,6 +2334,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2421,6 +2436,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2545,6 +2561,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2737,6 +2754,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2825,6 +2843,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {
@@ -2932,6 +2951,7 @@
     "github": {
       "auth": "token",
       "rateLimit": null,
+      "admin": { "ok": true, "value": null },
       "repo": {
         "ok": true,
         "value": {

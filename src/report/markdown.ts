@@ -156,6 +156,23 @@ export function toMarkdown(report: AuditReport, { workspaceName, previous }: Exp
     }
     lines.push('')
   }
+  const besideScore = (report.besideScore ?? []).filter(({ source }) => source.reason !== 'not_github')
+  if (besideScore.length) lines.push('## Reported beside the score', '')
+  for (const section of besideScore) {
+    lines.push(`### ${plain(section.title)}`, '', plain(section.description), '')
+    if (!section.source.available) lines.push(plain(section.source.message ?? 'Not available.'), '')
+    for (const item of section.items) {
+      const details = [
+        ...(item.message ? [item.message] : []),
+        ...item.evidence,
+        ...(item.advice ? [item.advice] : []),
+      ]
+      lines.push(
+        `- **${statusLabels[item.status]}** · ${plain(item.title)}${details.length ? ` — ${details.map(plain).join(' ')}` : ''}`,
+      )
+    }
+    if (section.items.length) lines.push('')
+  }
   lines.push(
     `Passing file checks not verified on the default branch: ${pendingDefaultBranchCount(report)}.`,
     '',

@@ -76,6 +76,7 @@ export function emptyGitHub(overrides: Partial<GitHubEvidence> = {}): GitHubEvid
     goodFirstIssues: available(0),
     latestRelease: available(null),
     rateLimit: null,
+    admin: available(null),
     ...overrides,
   }
 }

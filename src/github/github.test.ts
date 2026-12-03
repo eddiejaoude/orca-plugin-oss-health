@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { emptySnapshot } from '../core/fixtures.ts'
+import type { GitHubEvidence } from '../core/types.ts'
 import { resolveAuth } from './auth.ts'
 import { type CacheEntry, createClient } from './client.ts'
 import { text } from './decode.ts'
@@ -145,6 +146,113 @@ test('a repository 404 suppresses dependent requests, not the independent public
   )
   const auth = calls.map(({ init }) => new Headers(init?.headers).get('authorization'))
   assert.deepEqual(auth, ['Bearer ghp_fixture_secret', 'Bearer ghp_fixture_secret', null])
+})
+
+const rulesRoute = `${route}/rules/branches/main?per_page=100`
+const protectionRoute = `${branchRoute}/protection`
+const eventsRoute = `${route}/events?per_page=100`
+const adminRepoMeta = {
+  ...repoMeta,
+  permissions: { admin: true, push: true, pull: true },
+  security_and_analysis: {
+    secret_scanning: { status: 'enabled' },
+    secret_scanning_push_protection: { status: 'disabled' },
+    dependabot_security_updates: { status: 'disabled' },
+  },
+  delete_branch_on_merge: true,
+  allow_merge_commit: false,
+  allow_squash_merge: true,
+  allow_rebase_merge: false,
+  has_wiki: true,
+  has_projects: false,
+}
+
+function adminItems(github: GitHubEvidence) {
+  const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+  return Object.fromEntries((report.besideScore?.[0]?.items ?? []).map(({ id, status }) => [id, status]))
+}
+
+test('admin settings are requested only with admin rights', async () => {
+  for (const [token, meta] of [
+    [undefined, repoMeta],
+    ['ghp_fixture_secret', { ...repoMeta, permissions: { admin: false, push: true, pull: true } }],
+    ['ghp_fixture_secret', { ...repoMeta, security_and_analysis: adminRepoMeta.security_and_analysis }],
+  ] as const) {
+    const { routes, request, cache, calls } = harness()
+    routes.set(route, () => Response.json(meta))
+    const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request, token }), repo)
+    assert.deepEqual(github.admin, { ok: true, value: null })
+    assert.ok(calls.every(({ url }) => !/\/(rules|protection|events)\b/.test(url.pathname)))
+  }
+})
+
+test('with admin rights, settings come after public evidence, within the budget, as GETs', async () => {
+  const { routes, request, cache, calls, data } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request', parameters: { required_approving_review_count: 0 } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  routes.set(protectionRoute, () => Response.json({ message: 'Branch not protected' }, { status: 404 }))
+  routes.set(eventsRoute, () =>
+    Response.json([
+      { type: 'PushEvent', payload: { head: 'Do not cache this' } },
+      { type: 'GollumEvent', payload: { pages: [{ title: 'Do not cache this either' }] } },
+    ]),
+  )
+  const client = createClient({ cache, fetch: request, token: 'ghp_fixture_secret' })
+  const { github } = await collectGitHubEvidence(client, repo)
+  const paths = calls.map(({ url }) => url.pathname + url.search)
+  assert.deepEqual(paths.slice(-3), [rulesRoute, protectionRoute, eventsRoute])
+  assert.ok(paths.filter((path) => path !== '/rate_limit' && path !== ownerTree).length <= 8)
+  for (const { url, init } of calls) {
+    assert.equal(url.origin, 'https://api.github.com')
+    assert.equal(init?.method, 'GET')
+  }
+  assert.deepEqual(adminItems(github), {
+    'branch-protection': 'not_verified',
+    'secret-scanning': 'warn',
+    'dependabot-security-updates': 'fail',
+    'delete-branch-on-merge': 'pass',
+    'merge-methods': 'pass',
+    wiki: 'pass',
+    discussions: 'pass',
+    projects: 'pass',
+  })
+  assert.doesNotMatch(JSON.stringify([...data]), /Do not cache|ghp_fixture_secret/)
+})
+
+test('admin endpoints that refuse access leave settings not verified, never failed', async () => {
+  const { routes, request, cache, calls } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () => Response.json([{ type: 'deletion' }]))
+  for (const path of [protectionRoute, eventsRoute])
+    routes.set(path, () => new Response(null, { status: 403 }))
+  const { github } = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  const items = adminItems(github)
+  assert.equal(items['branch-protection'], 'not_verified')
+  assert.equal(items.wiki, 'not_verified')
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request' },
+      { type: 'required_status_checks' },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  const before = calls.length
+  const covered = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  assert.ok(calls.slice(before).every(({ url }) => !url.pathname.endsWith('/protection')))
+  assert.equal(adminItems(covered.github)['branch-protection'], 'pass')
 })
 
 test('a branch 404 is not empty unless the root tree confirms it', async () => {
