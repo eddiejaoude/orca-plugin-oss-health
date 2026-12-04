@@ -4,26 +4,22 @@ Open Source Health is in preview. Every phase is free, open-source functionality
 or telemetry. The [project brief](project-brief.md) has the reasoning behind each phase, and the
 [MVP specification](mvp-spec.md) has the detail of what ships now.
 
-## Now: the MVP (v0.1.0 preview)
+## Now: the v0.2.0 preview
 
-- 23 deterministic checks over local files and public GitHub evidence, with a score, coverage and levels.
+- 25 deterministic checks over local files and public GitHub evidence, with a score, coverage and levels.
 - Prioritised next steps, quick wins and per-repository exclusions.
-- Markdown export, and implementation prompts you review before starting an Orca coding agent.
+- Markdown export, and implementation prompts you review before starting an Orca coding agent, in this
+  workspace or in a new worktree, for one fix or several.
+- Score history with category trends and completed recommendations.
 - Private repositories with an explicit token or GitHub CLI opt-in.
-- Since v0.1.0, on `main` for the next release: the
-  [SUPPORT file check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/27), the
-  [CITATION.cff check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/28), an unscored
-  [funding information signal](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/29), and
-  unscored [community engagement metrics](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/17)
-  with a GitHub credential.
+- Unscored context: funding information, community engagement metrics with a GitHub credential,
+  repository settings for admins and opt-in OpenSSF Scorecard results.
 
 ## Next: more checks and deeper Orca integration
 
-- [Audit history and trends](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/14).
-- [A new worktree per fix, and grouped fixes](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/15).
-- [Admin-scoped repository configuration checks](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/16).
-- [Opt-in OpenSSF Scorecard enrichment](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/18).
 - [Auditing SSH and runtime workspaces from their files](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/19).
+- New checks proposed with the
+  [new check form](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/new?template=new_check.yml).
 
 ## Later: sharing
 
