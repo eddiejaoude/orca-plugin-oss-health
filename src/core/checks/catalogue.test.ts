@@ -27,6 +27,7 @@ const project = withFiles({
   '.github/ISSUE_TEMPLATE/report.yml': 'name: Report a problem',
   'docs/PULL_REQUEST_TEMPLATE/change.md': 'Explain and verify the change.',
   'SECURITY.md': 'Report vulnerabilities to the maintainer privately.',
+  'docs/SUPPORT.md': 'Ask questions in Discussions.',
   'package.json': '{"private": false}',
   'CHANGELOG-1.x.md': 'Notable changes',
   '.gitlab-ci.yml': 'CI runs tests',
@@ -53,11 +54,11 @@ function expectStatus(snapshot: RepoSnapshot, id: string, status: CheckStatus) {
   return result
 }
 
-test('all 23 rules pass when their evidence is present', () => {
-  assert.equal(new Set(checks.map(({ id }) => id)).size, 23)
+test('all 24 rules pass when their evidence is present', () => {
+  assert.equal(new Set(checks.map(({ id }) => id)).size, 24)
   assert.equal(
     checks.reduce((total, check) => total + impactWeight[check.impact], 0),
-    52,
+    53,
   )
   for (const check of checks) expectStatus(healthy, check.id, 'pass')
 })
@@ -73,6 +74,7 @@ test('missing practices have predictable outcomes; inapplicable checks do not fa
     ['contrib.issue-templates', 'fail'],
     ['contrib.pr-template', 'fail'],
     ['contrib.good-first-issues', 'warn'],
+    ['contrib.support', 'fail'],
     ['discover.description', 'fail'],
     ['discover.topics', 'fail'],
     ['discover.homepage', 'warn'],

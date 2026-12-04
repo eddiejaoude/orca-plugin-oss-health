@@ -1,7 +1,14 @@
 // The contract between the panel (src/ui) and the worker (src/plugin/worker.ts). Both sides
 // type-check against these declarations; Orca carries the JSON between them. Requests answer
 // quickly; an audit runs as a worker job and reports through `audit.progress` and `state.changed`.
-import type { AuditReport, AuthMode, CheckException, CheckResult, RepoRef } from '../core/types.ts'
+import type {
+  AuditReport,
+  AuthMode,
+  CategoryId,
+  CheckException,
+  CheckResult,
+  RepoRef,
+} from '../core/types.ts'
 
 export interface WorkspaceInfo {
   /**
@@ -60,9 +67,60 @@ export interface PreviousAudit {
   /** ISO 8601 */
   generatedAt: string
   score: number | null
-  /** Previous score re-scored over the current ruleset's shared checks when the rules changed. */
+  /**
+   * Previous score re-scored over the current ruleset's shared checks when the rules changed. Null
+   * when too little shared evidence is left, or while `awaitingAudit`.
+   */
   comparableScore: number | null
   rulesChanged: boolean
+  /**
+   * The latest audit predates the scoring rules the plugin ships, so no comparison is offered until
+   * the next audit.
+   */
+  awaitingAudit?: true
+}
+
+/**
+ * Earlier audits of this workspace's current repository, for the score-over-time chart. Scores
+ * compare directly only within one ruleset version; a point audited under other rules is re-scored
+ * over the checks both rule sets share (docs/mvp-spec.md §5 ruleset versions).
+ */
+export interface AuditHistory {
+  /** Oldest first; the last point is the latest audit. */
+  points: HistoryPoint[]
+  /** The scored categories, in display order. */
+  categories: CategoryTrend[]
+  /**
+   * Recommendations an audit found passing whose last verified result under the same rules was a
+   * fail or warning, and whose last verified result is still a pass, newest first.
+   */
+  completed: CompletedRecommendation[]
+}
+
+export interface HistoryPoint {
+  /** ISO 8601 */
+  generatedAt: string
+  /** Null when the score was hidden (too little evidence or no commits). */
+  score: number | null
+  /** Audited under other scoring rules: the score is re-scored with the current rules. */
+  rescored: boolean
+}
+
+export interface CategoryTrend {
+  id: CategoryId
+  title: string
+  /** Rounded scores aligned with `AuditHistory.points`; null with too little evidence. */
+  scores: (number | null)[]
+  /** Latest score minus the one before it; null when either is missing. */
+  change: number | null
+}
+
+export interface CompletedRecommendation {
+  checkId: string
+  /** The recommendation's title from the check catalogue. */
+  title: string
+  /** ISO 8601 of the audit that first found it done. */
+  completedAt: string
 }
 
 export interface AuditProgress {
@@ -94,6 +152,8 @@ export type PanelState =
       /** Names the exact report revision that can be exported. */
       reportId: string | null
       previous: PreviousAudit | null
+      /** Null before the first audit. */
+      history: AuditHistory | null
       exceptions: CheckException[]
       running: boolean
       progress: AuditProgress | null

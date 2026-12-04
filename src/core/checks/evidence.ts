@@ -16,6 +16,11 @@ export function outcome(
 }
 
 export const readmeQuery: readonly FileQuery[] = [{ communityStems: ['README'] }]
+/** `support.yml` is the retired Support Requests app's config, not a support document. */
+export const supportQuery: FileQuery = {
+  communityStems: ['SUPPORT'],
+  exclude: ['support.yml', 'support.yaml'],
+}
 export const licenceQuery: readonly FileQuery[] = [
   {
     locations: ['root'],
@@ -104,14 +109,16 @@ export function publishableManifest(ctx: CheckContext): FileEvidence | undefined
 
 const placeholders = /\[INSERT |\{\{[^}]*\}\}|<(?:your|project)|^\s*TODO:\s*$/im
 
+/** A community document by its stem, or by a query when some files with that stem are not documents. */
 export function communityFile(
   ctx: CheckContext,
-  stem: string,
+  document: string | FileQuery,
   label: string,
   path: string,
   minLength = 0,
 ): CheckOutcome {
-  const files = findFiles(ctx, [{ communityStems: [stem], inheritable: true }])
+  const query = typeof document === 'string' ? { communityStems: [document] } : document
+  const files = findFiles(ctx, [{ ...query, inheritable: true }])
   const [file] = files
   if (!file) return outcome('fail', `No ${label} found.`, undefined, [path])
   const text = readContent(ctx, file)

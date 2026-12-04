@@ -9,6 +9,7 @@ import type {
 } from '../core/types.ts'
 import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
+import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { useState } from './vendor/preact/hooks/src/index.js'
 import type { ComponentChildren } from './vendor/preact/src/index.js'
@@ -212,9 +213,11 @@ function Change({ report, previous }: { report: AuditReport; previous: PreviousA
       <span
         class="chip"
         title={
-          previous.comparableScore === null
-            ? 'Not enough shared evidence for a comparison'
-            : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
+          previous.awaitingAudit
+            ? 'Re-audit to compare with the previous score under the current rules'
+            : previous.comparableScore === null
+              ? 'Not enough shared evidence for a comparison'
+              : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
         }
       >
         Scoring rules changed
@@ -885,6 +888,7 @@ export function Dashboard({
               <>
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
+                {state.history ? <History history={state.history} /> : null}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

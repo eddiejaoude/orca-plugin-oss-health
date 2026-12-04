@@ -130,14 +130,14 @@ test('is not verified when the owner defaults could not be read', () => {
 ## 4. Integrate and calibrate it
 
 - Update the healthy snapshot in [`catalogue.test.ts`](../src/core/checks/catalogue.test.ts) with
-  evidence that makes the new check pass. Update the expected check count (currently 23) and total
-  weight (currently 52), and cover absent, unavailable and inapplicable evidence as appropriate.
+  evidence that makes the new check pass. Update the expected check count (currently 24) and total
+  weight (currently 53), and cover absent, unavailable and inapplicable evidence as appropriate.
 - Review the recorded public audits in [`public-audits.json`](../src/core/__fixtures__/public-audits.json).
   If the rule needs a new fact, update the relevant fixtures with representative evidence rather than
   treating missing evidence as failure. Run [`calibration.test.ts`](../src/core/calibration.test.ts) to
   check that reference projects still clear 85 and the README-and-licence starter stays below 40.
   Fix unintended scoring changes rather than relaxing these guarantees to make the new check pass.
-- Update the [check catalogue](mvp-spec.md#4-check-catalogue-23-scored-checks), including the new rule's
+- Update the [check catalogue](mvp-spec.md#4-check-catalogue-24-scored-checks), including the new rule's
   evidence and outcomes, and update the count and weight totals in the specification and the count in
   the [README](../README.md).
 - Run the new check on this repository: the project adopts every check it ships. If this repository

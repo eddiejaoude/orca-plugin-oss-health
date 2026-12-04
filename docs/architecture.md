@@ -70,7 +70,7 @@ API responses are never stored; storage is an unencrypted file.
 
 | Key | Value | Per |
 | --- | --- | --- |
-| `audit:<workspace key>` | `{ savedAt, latest, previous, reportId?, handoff? }`: save time, the latest and previous reports, an export revision ID and agent hand-off state. The repository is part of the report; no workspace path is stored here. `previous` only compares audits of the same repository | workspace |
+| `audit:<workspace key>` | `{ savedAt, latest, history, reportId?, handoff? }`: save time, the latest report, a summary of each earlier audit, an export revision ID and agent hand-off state. A summary keeps the score, the scored categories' scores and each check's outcome, without evidence. `history` holds only audits of the same repository, oldest first, at most 30 summaries and 48 KiB. An audit with the same rules, scores and outcomes as the newest summary is not added, so unchanged re-audits never push out an earlier change; beyond the bound the oldest are dropped first. A value stored before history (`previous`, a full report) is read as a history of that one audit. The repository is part of the report; no workspace path is stored here | workspace |
 | `target:<workspace key>` | the `owner/name` override | workspace |
 | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
 | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |

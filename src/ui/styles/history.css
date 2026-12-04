@@ -1,0 +1,154 @@
+/* Score history and trends (src/ui/history.tsx). Tokens come from base.css. */
+.history-card {
+  padding: 12px 12px 0;
+}
+.history-chart {
+  margin: 0;
+  /* Room for the score ticks, which sit left of the plot. */
+  padding-inline-start: 28px;
+}
+/* The plot stretches with the panel; text, strokes and points keep their size at any width. */
+.chart-plot {
+  position: relative;
+  height: 112px;
+  margin: 6px 6px 0 0;
+}
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.chart-grid {
+  stroke: var(--edge);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.chart-tick {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  color: var(--secondary);
+  font: 500 11px / 1 var(--mono);
+}
+.chart-point {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.chart-point.latest {
+  width: 10px;
+  height: 10px;
+}
+.chart-point.rescored {
+  border: 2px solid var(--accent);
+  background: var(--surface);
+}
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 6px 0 0;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.history-note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.trend-note {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+}
+.legend-point {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.trend-list,
+.completed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.trend-list {
+  margin: 12px -12px 0;
+  border-top: 1px solid var(--edge);
+}
+.trend-row,
+.completed-list li {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  min-height: 36px;
+  font-size: 12px;
+}
+.trend-row {
+  grid-template-columns: minmax(96px, 1fr) 60px 24px 32px;
+}
+.completed-list li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.trend-row + .trend-row,
+.completed-list li + li {
+  border-top: 1px solid var(--edge);
+}
+.sparkline {
+  width: 100%;
+  height: 16px;
+  overflow: visible;
+}
+.sparkline path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.trend-change {
+  text-align: end;
+  font: 500 11px / 1.4 var(--mono);
+  color: var(--tone, var(--secondary));
+}
+.history-subheading {
+  margin: 16px 0 8px;
+  font-size: 13px;
+}
+.completed-list {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.completed-list time {
+  color: var(--secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@media (max-width: 350px) {
+  .trend-row {
+    grid-template-columns: minmax(0, 1fr) 40px 24px 28px;
+  }
+}
