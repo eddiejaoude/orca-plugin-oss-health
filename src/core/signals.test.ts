@@ -117,7 +117,7 @@ test('FUNDING.yml is found in .github/, the root or docs/, here and in the owner
   )
 })
 
-test('FUNDING.yaml counts too, and FUNDING.yml wins in the same folder', () => {
+test('FUNDING.yaml counts too, and wins over FUNDING.yml in the same folder, as on GitHub', () => {
   const found = (snapshot: RepoSnapshot) => {
     const file = funding(build(snapshot))?.file
     return file && `${file.source}:${file.path}`
@@ -126,15 +126,36 @@ test('FUNDING.yaml counts too, and FUNDING.yml wins in the same folder', () => {
   assert.equal(found(emptySnapshot({ repoTree: ['.github/FUNDING.yaml'] })), 'repo-tree:.github/FUNDING.yaml')
   assert.equal(found(emptySnapshot({ repoTree: ['docs/funding.yaml'] })), 'repo-tree:docs/funding.yaml')
   assert.equal(found(emptySnapshot({ ownerDefaults: ['FUNDING.yaml'] })), 'owner-defaults:FUNDING.yaml')
-  assert.equal(found(emptySnapshot({ repoTree: ['FUNDING.yaml', 'FUNDING.yml'] })), 'repo-tree:FUNDING.yml')
+  // krewire/krewire keeps different files under both names in `.github/`; GitHub shows FUNDING.yaml.
+  assert.equal(
+    found(emptySnapshot({ repoTree: ['.github/FUNDING.yml', '.github/FUNDING.yaml'] })),
+    'repo-tree:.github/FUNDING.yaml',
+  )
+  assert.equal(found(emptySnapshot({ repoTree: ['FUNDING.yml', 'FUNDING.yaml'] })), 'repo-tree:FUNDING.yaml')
+  assert.equal(
+    found(emptySnapshot({ ownerDefaults: ['FUNDING.yml', 'FUNDING.yaml'] })),
+    'owner-defaults:FUNDING.yaml',
+  )
   // The folder order still comes first: `.github/` before the root, whatever the extension.
+  assert.equal(
+    found(emptySnapshot({ repoTree: ['FUNDING.yaml', '.github/FUNDING.yml'] })),
+    'repo-tree:.github/FUNDING.yml',
+  )
   assert.equal(
     found(emptySnapshot({ repoTree: ['FUNDING.yml', '.github/FUNDING.yaml'] })),
     'repo-tree:.github/FUNDING.yaml',
   )
   const local = funding(
-    build(emptySnapshot({ files: { 'FUNDING.yaml': 'ko_fi: octocat\ngithub: [octocat]' } })),
+    build(
+      emptySnapshot({
+        files: {
+          '.github/FUNDING.yml': 'patreon: octocat',
+          '.github/FUNDING.yaml': 'ko_fi: octocat\ngithub: [octocat]',
+        },
+      }),
+    ),
   )
+  assert.equal(local?.file?.path, '.github/FUNDING.yaml')
   assert.deepEqual(local?.platforms, ['github', 'ko_fi'])
 })
 

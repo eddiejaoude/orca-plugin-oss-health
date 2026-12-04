@@ -272,11 +272,14 @@ unscored signals that come from evidence the audit already collects: open good f
 last commit, and the funding file. The funding file is `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub
 show a Sponsor button. It is found like any inheritable file (section 3): in `.github/`, the root or `docs/`
 of the worktree or the default branch's tree, else in the same places in the owner's `.github` repository.
-Within one folder `FUNDING.yml` wins over `FUNDING.yaml`; the folder order comes first. GitHub's
-documentation names only `.github/FUNDING.yml`, but GitHub shows the button for the other places and for
-`.yaml` too. It is reported as present or absent, with its provenance and, when its content was read, the
-platforms it names. Only the platform keys GitHub recognises (its documented table, plus
-`lfx_crowdfunding`) are matched and recorded, never the usernames or URLs beside them. Many healthy
+Within one folder `FUNDING.yaml` wins over `FUNDING.yml`, as on GitHub: of about 1,150 repositories with a
+`FUNDING.yaml`, 10 also have a `FUNDING.yml` in `.github/`, and in the only one where the two differ
+([krewire/krewire](https://github.com/krewire/krewire)) GitHub's Sponsor button follows `FUNDING.yaml`
+(checked 2026-12-04). The folder order comes first, so `.github/FUNDING.yml` still wins over a root
+`FUNDING.yaml`. GitHub's documentation names only `.github/FUNDING.yml`, but GitHub shows the button for
+the other places and for `.yaml` too. It is reported as present or absent, with its provenance and, when its
+content was read, the platforms it names. Only the platform keys GitHub recognises (its documented table,
+plus `lfx_crowdfunding`) are matched and recorded, never the usernames or URLs beside them. Many healthy
 projects don't take funding, so it is never a check.
 
 **Constants** (part of each check and of `rulesetVersion`):

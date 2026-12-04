@@ -120,9 +120,11 @@ reads either shape, and leaves out ids this version doesn't know, so a report sa
 (the plugin slot is shared between builds) still renders.
 
 The funding signal finds `FUNDING.yml` or `FUNDING.yaml` with the file matcher in `.github/`, the root, then
-`docs/`, inheritable from the same places in the owner's `.github` repository; within one folder the shorter
-name, `FUNDING.yml`, wins. Only a local worktree's copy is read, and only its top-level keys are matched
-against the platforms GitHub recognises. The report keeps those keys, never the values beside them.
+`docs/`, inheritable from the same places in the owner's `.github` repository. Within one folder
+`FUNDING.yaml` wins, as GitHub does (docs/mvp-spec.md §4), so the lookup uses one query per folder and name
+instead of the matcher's shorter-name preference; other community files are unaffected. Only a local
+worktree's copy is read, and only its top-level keys are matched against the platforms GitHub recognises.
+The report keeps those keys, never the values beside them.
 
 ## Storage
 

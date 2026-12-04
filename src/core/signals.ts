@@ -2,15 +2,23 @@
 // They come from evidence the audit already collects and change neither the score, coverage nor
 // `rulesetVersion`.
 import { createContext, NotVerifiedError } from './context.ts'
-import { type FileQuery, findFiles, readContent } from './files.ts'
+import { type FileQuery, findFiles, type Location, readContent } from './files.ts'
 import type { AuditReport, CheckContext, FundingPlatform, RepoSnapshot, Signal, SignalId } from './types.ts'
 
 /**
  * GitHub shows a Sponsor button for `FUNDING.yml` or `FUNDING.yaml` in the default branch's `.github/`
  * folder, root or `docs/`, else in the owner's `.github` repository: the order of every community file.
- * Within one folder the shorter name wins, so `FUNDING.yml` is chosen when both exist.
+ * Within one folder GitHub uses `FUNDING.yaml` when both exist (krewire/krewire, docs/mvp-spec.md §4),
+ * so each folder gets two queries, `.yaml` first; the matcher alone would prefer the shorter name.
  */
-export const fundingQuery: FileQuery = { names: ['FUNDING.yml', 'FUNDING.yaml'], inheritable: true }
+const fundingFolders: readonly Location[] = ['.github', 'root', 'docs']
+export const fundingQueries: readonly FileQuery[] = fundingFolders.flatMap((location) =>
+  ['FUNDING.yaml', 'FUNDING.yml'].map((name) => ({
+    names: [name],
+    locations: [location],
+    inheritable: true,
+  })),
+)
 
 /**
  * The platforms GitHub recognises in `FUNDING.yml`, by key: its documentation's table, plus
@@ -70,7 +78,7 @@ export function namedFundingPlatforms(text: string): FundingPlatform[] {
 
 function funding(ctx: CheckContext): Extract<Signal, { id: 'funding' }> {
   try {
-    const [file] = findFiles(ctx, [fundingQuery])
+    const [file] = findFiles(ctx, fundingQueries)
     if (!file) return { id: 'funding', value: { file: null, platforms: null } }
     const text = readContent(ctx, file)
     return { id: 'funding', value: { file, platforms: text === null ? null : namedFundingPlatforms(text) } }
