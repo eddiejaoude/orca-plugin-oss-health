@@ -101,7 +101,8 @@ GitHub tokens are never included in reports or prompts. Source files inspected i
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,
 Orca sends the prompt you approved to that agent; this is separate from the audit. Starting it in a
 new worktree asks Orca to create a branch and worktree in your project, which is why the plugin
-requests Orca's permission to create workspaces.
+requests Orca's permission to create workspaces. Orca runs your project's setup script in that
+worktree under its own setup settings, as for any new workspace.
 
 ### Troubleshoot GitHub evidence
 

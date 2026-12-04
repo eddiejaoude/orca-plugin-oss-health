@@ -349,7 +349,7 @@ export function Handoff({
   remote: boolean
   close: () => void
   copy: (text: string) => boolean
-  start: (id: string) => Promise<boolean>
+  start: (id: string, place: HandoffPlace) => Promise<boolean>
   error?: string
   retry: () => void
 }) {
@@ -483,7 +483,7 @@ export function Handoff({
               if (ready) {
                 setStarting(true)
                 try {
-                  await start(ready.previewId)
+                  await start(ready.previewId, ready.place)
                 } finally {
                   setStarting(false)
                 }

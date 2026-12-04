@@ -38,6 +38,8 @@ async function setup(
     create?: () => unknown
     /** An audit already stored for the workspace, in any format. */
     stored?: object
+    /** A new-worktree start an earlier worker recorded and never cleared. */
+    worktreeStartedAt?: number
   } = {},
 ) {
   const root = await realpath(await mkdtemp(`${tmpdir()}/oss-health-worker-`))
@@ -70,6 +72,7 @@ async function setup(
     storage: {
       ...(options.cliEnabled ? { auth: { ghCli: true } } : {}),
       ...(options.stored ? { [`audit:${key}`]: JSON.parse(JSON.stringify(options.stored)) } : {}),
+      ...(options.worktreeStartedAt ? { [`worktree:${key}`]: { startedAt: options.worktreeStartedAt } } : {}),
     },
     secrets: options.token ? { githubToken: options.token } : {},
   })
@@ -552,14 +555,18 @@ async function audited(t: TestContext, options: Parameters<typeof setup>[1] = {}
 
 test('while Orca is still creating a worktree, even after the panel gave up, no second one starts', async (t) => {
   let called = false
-  const { worker, host, workspaceKey, preview } = await audited(t, {
+  let storedWhileCreating: unknown
+  const context = await audited(t, {
     // Orca waits for setup and the agent; this stands for a create that outlasts the panel's request.
     create: async () => {
       called = true
+      // The reservation is stored too, so a worker that Orca stops while it waits still refuses.
+      storedWhileCreating = context.host.data().storage[`worktree:${context.workspaceKey}`]
       await delay(200)
       return { workspaceId: 'fix-ws', terminalId: 'fix-terminal' }
     },
   })
+  const { worker, host, workspaceKey, preview } = context
   const first = await preview('docs.readme')
   const pending = worker.request('agent.start', { workspaceKey, previewId: first.previewId })
   // Bounded wait for the worker to reach workspace.create; a new preview before then replaces the first.
@@ -570,27 +577,63 @@ test('while Orca is still creating a worktree, even after the panel gave up, no 
   await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: second.previewId }), {
     code: 'not_permitted',
   })
+  assert.match(JSON.stringify(storedWhileCreating), /^\{"startedAt":\d+\}$/)
   await pending
+  assert.equal(host.data().storage[`worktree:${workspaceKey}`], null)
   assert.equal((await preview('docs.license-file')).startDisabledReason, undefined)
-  assert.equal(host.callsOf('workspace.create').length, 1)
+  // The mock host records the params the worker sent, typed as unknown.
+  const created = host.callsOf('workspace.create') as { name: string }[]
+  assert.equal(created.length, 1)
+  assert.deepEqual(
+    worker.posts.filter(({ event }) => event === 'handoff.worktree').map(({ payload }) => payload),
+    [{ workspaceKey, worktreeName: created[0]?.name, error: null }],
+  )
 })
 
-test('a failed worktree start says what to do in Orca and needs a fresh preview', async (t) => {
-  const { worker, workspaceKey, preview } = await audited(t, {
-    create: () => {
-      throw hostError('action_failed', 'agent exited before it was ready; the workspace was created: ws-9')
-    },
+for (const [label, startedAgo, disabled] of [
+  ['a minute ago blocks another', 60_000, true],
+  ['over ten minutes ago no longer blocks', 11 * 60_000, false],
+] as const) {
+  test(`a worktree start a stopped worker recorded ${label}`, async (t) => {
+    const { preview } = await audited(t, { worktreeStartedAt: Date.parse(iso) - startedAgo })
+    const ready = await preview('docs.readme')
+    assert.equal(/still creating the worktree/.test(ready.startDisabledReason ?? ''), disabled)
   })
-  const ready = await preview('docs.readme')
-  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: ready.previewId }), {
-    code: 'action_failed',
-    message: /Orca created the new worktree, but the agent did not start/,
+}
+
+for (const [label, thrown, expected] of [
+  [
+    'an agent that failed after the worktree exists',
+    hostError('action_failed', 'agent exited before it was ready; the workspace was created: ws-9'),
+    /^Orca created the worktree oss-health-docs-readme-[0-9a-f]{6}, but the agent did not start/,
+  ],
+  [
+    'Orca timing out itself',
+    hostError('timeout', 'workspace.create timed out'),
+    /^Orca did not finish creating the worktree oss-health-docs-readme-[0-9a-f]{6} in time/,
+  ],
+] as const) {
+  test(`a failed worktree start (${label}) says what to do in Orca and needs a fresh preview`, async (t) => {
+    const { worker, workspaceKey, preview } = await audited(t, {
+      create: () => {
+        throw thrown
+      },
+    })
+    const ready = await preview('docs.readme')
+    // Never `timeout`: the panel reads that as its own request timing out with Orca still working.
+    await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: ready.previewId }), {
+      code: 'action_failed',
+      message: expected,
+    })
+    const outcomes = worker.posts.filter(({ event }) => event === 'handoff.worktree')
+    assert.equal(outcomes.length, 1)
+    assert.match(JSON.stringify(outcomes[0]?.payload), new RegExp(`"error":"${expected.source.slice(1)}`))
+    await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: ready.previewId }), {
+      code: 'conflict',
+    })
+    assert.equal((await preview('docs.readme')).startDisabledReason, undefined)
   })
-  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: ready.previewId }), {
-    code: 'conflict',
-  })
-  assert.equal((await preview('docs.readme')).startDisabledReason, undefined)
-})
+}
 
 test('an override to another repository disables a worktree start as well', async (t) => {
   const { worker, host, workspaceKey } = await setup(t, {

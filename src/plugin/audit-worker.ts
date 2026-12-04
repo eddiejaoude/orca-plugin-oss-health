@@ -42,6 +42,8 @@ import {
 import { preferenceKey, resolveWorkspace, sameRepo, selectTarget, type Workspace } from './workspace.ts'
 
 const recentMs = 10 * 60 * 1000
+/** How long a new-worktree start recorded in storage blocks another, after the worker restarted. */
+const worktreeReservationMs = 10 * 60 * 1000
 const saveError = 'Could not save this audit. It may be lost when Orca restarts.'
 const githubToken = 'githubToken'
 const noGithub: Fact<never> = {
@@ -100,28 +102,38 @@ function worktreeName(checkIds: readonly string[]): string {
   return `oss-health-${subject}-${randomUUID().slice(0, 6)}`
 }
 
-function launchFailed(error: unknown): never {
+function hostFailure(error: unknown, fallback: string): Error & { code: HostErrorCode } {
   const code =
     error && typeof error === 'object' && 'code' in error ? (error.code as HostErrorCode) : 'action_failed'
-  refuse(code, error instanceof Error ? redactSecrets(error.message) : 'The coding agent did not start.')
+  const message = error instanceof Error ? redactSecrets(error.message) : fallback
+  return Object.assign(new Error(message), { code })
+}
+
+function launchFailed(error: unknown): never {
+  throw hostFailure(error, 'The coding agent did not start.')
 }
 
 /** Orca words `workspace.create` errors for plugin authors; say what the user can do in Orca instead. */
-function worktreeFailed(error: unknown): never {
+function worktreeFailure(error: unknown, name: string): Error & { code: HostErrorCode } {
   const message = error instanceof Error ? error.message : ''
+  const failed = (text: string) => Object.assign(new Error(text), { code: 'action_failed' as const })
   if (/setup script needs a decision/i.test(message)) {
-    refuse(
-      'action_failed',
+    return failed(
       'Orca needs you to decide whether this project’s setup script runs. Create a workspace for the project in Orca once, then try again.',
     )
   }
   if (/workspace was created/i.test(message)) {
-    refuse(
-      'action_failed',
-      'Orca created the new worktree, but the agent did not start. Open the new workspace in Orca and start the agent there.',
+    return failed(
+      `Orca created the worktree ${name}, but the agent did not start. Open that workspace in Orca and start the agent there.`,
     )
   }
-  launchFailed(error)
+  // A host `timeout` is not the panel's own request timing out: Orca stopped waiting.
+  if (error && typeof error === 'object' && 'code' in error && error.code === 'timeout') {
+    return failed(
+      `Orca did not finish creating the worktree ${name} in time. Check Orca for it before you try again.`,
+    )
+  }
+  return hostFailure(error, 'The coding agent did not start.')
 }
 
 function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): GitHubEvidence {
@@ -509,12 +521,21 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     return agent ? agent.state !== 'done' : now() - record.handoff.startedAt < 10_000
   }
 
-  function worktreeUnavailable(sel: Selection): string | undefined {
+  /**
+   * Disables a new-worktree start, with the reason. A start in progress is kept in storage as well
+   * as memory: Orca can stop an idle worker while `workspace.create` is still running.
+   */
+  async function worktreeUnavailable(sel: Selection): Promise<string | undefined> {
     if (orca.api.minor < 8)
       return 'This version of Orca cannot start an agent in a new worktree. Update Orca, or use this workspace.'
     if (!sel.workspace.projectId)
       return 'Orca has no Git project for this workspace, so it cannot create a worktree for it.'
-    if (creating.has(sel.workspace.info.key))
+    const key = sel.workspace.info.key
+    const reserved = creating.has(key) ? null : await storage.read<{ startedAt: number }>(`worktree:${key}`)
+    if (
+      creating.has(key) ||
+      (typeof reserved?.startedAt === 'number' && now() - reserved.startedAt < worktreeReservationMs)
+    )
       return 'Orca is still creating the worktree for your last hand-off. Wait for it to appear in Orca, then preview again.'
   }
 
@@ -672,7 +693,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       (sel.workspace.detected && !sameRepo(sel.workspace.detected, sel.target.repo))
         ? 'This audit uses a different repository from the current worktree. Copy the prompt to use it there.'
         : place === 'worktree'
-          ? worktreeUnavailable(sel)
+          ? await worktreeUnavailable(sel)
           : (await agentBusy(sel, current))
             ? 'A hand-off is already running in this workspace.'
             : undefined
@@ -721,12 +742,16 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     if (place === 'worktree') {
       // Each fix gets its own branch, so a hand-off in this workspace does not block it.
       const { projectId, hostId } = sel.workspace
-      if (!projectId || worktreeUnavailable(sel))
+      const unavailable = await worktreeUnavailable(sel)
+      // Check and reserve with no await between them, so overlapping starts cannot both create.
+      if (!projectId || unavailable || creating.has(key) || previews.get(key) !== preview)
         refuse('conflict', 'Preview this recommendation again before starting an agent.')
       previews.delete(key)
       creating.add(key)
       const name = worktreeName(checkIds)
+      const reservation = `worktree:${key}`
       try {
+        await storage.save(reservation, { startedAt: now() }).catch(() => {})
         const created = await orca.host.call('workspace.create', {
           projectId,
           ...(hostId ? { hostId } : {}),
@@ -735,11 +760,20 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           agent,
           prompt,
         })
+        // The panel's request may have timed out by now; this tells it how the start ended.
+        orca.panels.post('handoff.worktree', { workspaceKey: key, worktreeName: name, error: null })
         return { place, terminalId: created.terminalId ?? null, worktreeName: name }
       } catch (error) {
-        worktreeFailed(error)
+        const failure = worktreeFailure(error, name)
+        orca.panels.post('handoff.worktree', {
+          workspaceKey: key,
+          worktreeName: name,
+          error: failure.message,
+        })
+        throw failure
       } finally {
         creating.delete(key)
+        await storage.save(reservation, null).catch(() => {})
       }
     }
     if ((await agentBusy(sel, record)) || starting.has(key) || previews.get(key) !== preview) {

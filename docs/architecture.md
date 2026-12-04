@@ -75,6 +75,7 @@ API responses are never stored; storage is an unencrypted file.
 | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
 | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
 | `auth` | `{ ghCli: boolean }` | global |
+| `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers | workspace |
 
 The GitHub token is kept only in Orca's encrypted `secrets`, under `githubToken`.
 

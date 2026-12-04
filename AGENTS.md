@@ -49,8 +49,10 @@ under `src` lives in one of these folders, and test files are `*.test.ts`, the o
   `gh auth token` at call time.
 - The plugin never writes to the audited repository or to GitHub itself. The one exception: after the user
   chooses **Start agent** with **New worktree**, the worker asks Orca (`workspace.create`) to create a branch
-  and worktree in the focused workspace's project, named from constants (docs/mvp-spec.md §7, §8). File
-  changes are made only by agents it launches, after the user asks them to.
+  and worktree in the focused workspace's project, named from constants and random characters, never
+  repository text (docs/mvp-spec.md §7, §8). Orca runs the project's setup script there under its own setup
+  policy, as for any new workspace. Every other file change is made by agents it launches, after the user
+  asks them to.
 - The only network host is `api.github.com`.
 
 ## Workflow

@@ -221,6 +221,13 @@ export interface WorkspaceRequest {
   workspaceKey: string
 }
 
+/** How a new-worktree start ended; `error` is the user-facing reason, null when the agent started. */
+export interface WorktreeOutcome {
+  workspaceKey: string
+  worktreeName: string
+  error: string | null
+}
+
 declare module 'orca' {
   interface PluginRequests {
     /**
@@ -293,5 +300,10 @@ declare module 'orca' {
      */
     'state.changed': PanelState
     'audit.progress': AuditProgress
+    /**
+     * A new-worktree start ended, posted whether or not the panel's `agent.start` request is still
+     * waiting: the panel uses it after that request timed out.
+     */
+    'handoff.worktree': WorktreeOutcome
   }
 }

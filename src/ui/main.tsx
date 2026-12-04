@@ -4,6 +4,7 @@ import type { CheckException, PrioritisedRecommendation } from '../core/types.ts
 import type { AuthStatus, HandoffPlace, PanelState, PromptPreview } from '../plugin/protocol.ts'
 import { Dashboard, type DashboardActions } from './dashboard.tsx'
 import { type ExportSelection, ReportExport } from './export.ts'
+import { startTimedOut, worktreeOutcome } from './handoff.ts'
 import { Exclusion, ExportConfirmation, Handoff, Settings } from './sheets.tsx'
 import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
 import { render } from './vendor/preact/src/index.js'
@@ -37,6 +38,8 @@ function App() {
   const previewSequence = useRef(0)
   const terminal = useRef<string | null>(null)
   const place = useRef<HandoffPlace>('workspace')
+  /** The workspace whose new-worktree start timed out in the panel and is still running in Orca. */
+  const awaitingWorktree = useRef<string | null>(null)
 
   function apply(next: PanelState) {
     if (reportExport.update(next)) setModal((current) => (current?.kind === 'export' ? null : current))
@@ -96,6 +99,12 @@ function App() {
           terminal.current = null
           setNotice('Agent finished. Review its changes, then Re-audit.')
         }
+      }),
+      orca.plugin.on('handoff.worktree', (outcome) => {
+        // Only a start whose request timed out is still waiting to hear how it ended.
+        if (outcome.workspaceKey !== awaitingWorktree.current) return
+        awaitingWorktree.current = null
+        setNotice(worktreeOutcome(outcome))
       }),
     ]
     void refresh()
@@ -166,7 +175,7 @@ function App() {
     setModal(null)
   }
 
-  async function launch(previewId: string): Promise<boolean> {
+  async function launch(previewId: string, place: HandoffPlace): Promise<boolean> {
     const workspaceKey = keyFor(live.current)
     if (!workspaceKey) return false
     try {
@@ -180,20 +189,20 @@ function App() {
         terminal.current = result.terminalId
         setNotice('Agent started. Review its changes before keeping them.')
       } else {
-        setNotice(
-          `Agent started in the new worktree ${result.worktreeName}. Review its branch before keeping the changes.`,
-        )
+        setNotice(worktreeOutcome({ workspaceKey, worktreeName: result.worktreeName, error: null }))
       }
       closeModal()
       return true
     } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'timeout') {
-        // The worker is still waiting for Orca, and refuses another worktree until it answers.
-        setNotice('Orca is still creating the worktree and starting the agent. Look for it in Orca shortly.')
+      const timedOut = startTimedOut(place, error)
+      if (timedOut?.close) {
+        // The worker is still waiting for Orca, refuses another worktree until it answers, then posts the outcome.
+        awaitingWorktree.current = workspaceKey
+        setNotice(timedOut.text)
         closeModal()
         return false
       }
-      setHandoffError(problemText(error))
+      setHandoffError(timedOut?.text ?? problemText(error))
       return false
     }
   }

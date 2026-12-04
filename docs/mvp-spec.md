@@ -98,10 +98,11 @@ The panel is desktop-only and English-only.
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
    | `auth` | `{ ghCli: boolean }` | global |
+   | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers (section 8) | workspace |
 
    - **Eviction.** Before each write, the worker counts keys and size. Above 900 keys or 4 MiB, it deletes the
      oldest `gh:` entries first, then the oldest `audit:` entries, until it is under 800 keys and 3.5 MiB.
-     `prefs:`, `target:` and `auth` are never evicted.
+     `prefs:`, `target:`, `worktree:` and `auth` are never evicted.
    - **A refused write** (`storage.set` rejects) never loses the audit on screen. The panel shows "Couldn't
      save this audit; it will be lost when Orca restarts."
    - `secrets.set` fails when `secrets.protection` is `unavailable`.
@@ -459,7 +460,9 @@ evidence follows section 3.
 - The plugin never writes to the audited repository or to GitHub itself. The one exception is a hand-off
   to a new worktree: only after the user chooses **Start agent** with **New worktree** does the worker ask
   Orca (`workspace.create`) to create a branch and worktree in the focused workspace's project, named from
-  constants. Every file change is the agent's, after the user starts it (section 8).
+  constants and random characters, never repository text. Orca runs the project's setup script there under
+  its own setup policy, as for any new workspace. Every other file change is made by the agent, after the
+  user starts it (section 8).
 
 ## 8. Agent hand-off and export
 
@@ -484,11 +487,15 @@ evidence follows section 3.
     `workspace.list` (Orca refuses worktrees for folder workspaces and folder projects), or while an earlier
     `workspace.create` for this workspace is still running.
   - `workspace.create` waits for the project's setup script and the agent, so the panel gives `agent.start`
-    the longest request timeout (120 s) and says Orca is creating the worktree while it waits. If the
-    request still times out, the sheet closes with a notice instead of offering a retry, and the worker
-    keeps refusing another worktree for the workspace until Orca answers, so a retry cannot create a second
-    one. Orca's errors for a setup script that needs a decision, or an agent that failed after the worktree
-    was created, are shown as what to do in Orca.
+    the longest request timeout (120 s) and says Orca is creating the worktree while it waits. If that
+    request times out, the sheet closes with a notice instead of offering a retry, and the worker posts
+    `handoff.worktree` when Orca answers, which the panel shows. Until then the worker refuses another
+    worktree for the workspace, so a retry cannot create a second one. The reservation is kept in memory
+    and under `worktree:<workspace key>` in storage, because Orca can stop an idle worker while it waits;
+    a stored reservation older than 10 minutes no longer blocks. A timed-out start in **This workspace**
+    stays in the sheet with its own message. Orca's errors for a setup script that needs a decision, an
+    agent that failed after the worktree was created, or Orca's own timeout are shown as what to do in
+    Orca, never as the panel's timeout.
 - **The prompt is a static template per check plus three typed parameters.** No other repository text and no
   API text goes into a prompt: no README excerpts, issue titles or descriptions.
   - **Repository:** owner `^[A-Za-z0-9-]{1,39}$` and name `^[A-Za-z0-9._-]{1,100}$`, joined by `/`. When there
