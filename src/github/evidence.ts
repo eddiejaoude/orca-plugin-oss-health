@@ -20,6 +20,7 @@ import {
   reportingEnabled,
   rulesetRules,
 } from './decode.ts'
+import { collectEngagement, unauthenticatedEngagement } from './engagement.ts'
 import { readOwnerDefaults, readRepositoryTree, readRootTree } from './trees.ts'
 
 export interface CollectedGitHubEvidence {
@@ -87,7 +88,7 @@ async function collectAdminEvidence(
 export async function collectGitHubEvidence(
   client: GitHubClient,
   target: RepoRef,
-  { needRepoTree = false, force = false } = {},
+  { needRepoTree = false, force = false, now = new Date() } = {},
 ): Promise<CollectedGitHubEvidence> {
   await client.plan(needRepoTree ? 12 : 8, force)
   const route = `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`
@@ -105,6 +106,7 @@ export async function collectGitHubEvidence(
         goodFirstIssues: details,
         latestRelease: details,
         admin: details,
+        engagement: client.auth === 'anonymous' ? unauthenticatedEngagement : details,
       },
       ownerDefaults,
       ...(needRepoTree ? { repoTree: details } : {}),
@@ -136,6 +138,11 @@ export async function collectGitHubEvidence(
   const admin: Fact<AdminEvidence | null> = settings
     ? { ok: true, value: await collectAdminEvidence(client, route, repo.value, settings, defaultBranch) }
     : { ok: true, value: null }
+  // Last, with its own budget, so the evidence above never goes short because of it.
+  const engagement = await collectEngagement(client, route, {
+    now,
+    empty: defaultBranch.ok && defaultBranch.value === null,
+  })
   return {
     github: {
       auth: client.auth,
@@ -146,6 +153,7 @@ export async function collectGitHubEvidence(
       goodFirstIssues,
       latestRelease: release,
       admin,
+      engagement,
     },
     ownerDefaults,
     ...(repoTree ? { repoTree } : {}),

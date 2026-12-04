@@ -150,6 +150,7 @@ function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): 
     goodFirstIssues: fact,
     rateLimit: null,
     admin: fact,
+    engagement: fact,
   }
 }
 
@@ -401,7 +402,11 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           signal,
           cache: storage.githubCache(target.repo.fullName, () => unsaved.add(key)),
         })
-        const collected = await collectGitHubEvidence(client, target.repo, { needRepoTree: treeOnly, force })
+        const collected = await collectGitHubEvidence(client, target.repo, {
+          needRepoTree: treeOnly,
+          force,
+          now: collectedAt,
+        })
         if (jobs.get(key) !== job) return
         const details = collected.github.repo
         if (sameRepo(sel.base, target.repo) && details.ok) {

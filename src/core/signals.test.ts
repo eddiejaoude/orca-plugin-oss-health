@@ -200,11 +200,17 @@ test('reports saved before signals became a list keep their signals', () => {
 
 test('signals saved by a newer version are left out instead of breaking older readers', () => {
   const report = build(emptySnapshot())
-  const stored = JSON.parse(
-    JSON.stringify([...listSignals(report.signals), { id: 'time-to-first-response', value: 4 }]),
-  )
+  const stored = JSON.parse(JSON.stringify([...listSignals(report.signals), { id: 'issue-age', value: 4 }]))
   assert.deepEqual(
     listSignals(stored).map(({ id }) => id),
-    ['good-first-issues', 'days-since-last-commit', 'funding'],
+    [
+      'good-first-issues',
+      'days-since-last-commit',
+      'funding',
+      'time-to-first-response',
+      'change-request-closure',
+      'release-frequency',
+      'contributor-absence',
+    ],
   )
 })

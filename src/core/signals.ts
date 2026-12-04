@@ -1,7 +1,13 @@
 // Unscored signals (docs/architecture.md, "Unscored signals"): facts the audit reports beside the score.
-// They come from evidence the audit already collects and change neither the score, coverage nor
-// `rulesetVersion`.
+// Most come from evidence the audit already collects; the community engagement metrics have their own
+// request budget. None changes the score, coverage nor `rulesetVersion`.
 import { createContext, NotVerifiedError } from './context.ts'
+import {
+  changeRequestClosure,
+  contributorAbsence,
+  releaseFrequency,
+  timeToFirstResponse,
+} from './engagement.ts'
 import { type FileQuery, findFiles, type Location, readContent } from './files.ts'
 import type { AuditReport, CheckContext, FundingPlatform, RepoSnapshot, Signal, SignalId } from './types.ts'
 
@@ -90,7 +96,7 @@ function funding(ctx: CheckContext): Extract<Signal, { id: 'funding' }> {
 
 /** Every signal, in display order. */
 export function collectSignals(snapshot: RepoSnapshot, now: Date): Signal[] {
-  const { goodFirstIssues, defaultBranch } = snapshot.github
+  const { goodFirstIssues, defaultBranch, engagement } = snapshot.github
   const branch = defaultBranch.ok ? defaultBranch.value : null
   return [
     goodFirstIssues.ok
@@ -104,6 +110,10 @@ export function collectSignals(snapshot: RepoSnapshot, now: Date): Signal[] {
       ...(defaultBranch.ok ? {} : { reason: defaultBranch.reason }),
     },
     funding(createContext(snapshot, now)),
+    timeToFirstResponse(engagement),
+    changeRequestClosure(engagement),
+    releaseFrequency(engagement),
+    contributorAbsence(engagement),
   ]
 }
 
@@ -112,6 +122,10 @@ const knownSignals: Readonly<Record<SignalId, true>> = {
   'good-first-issues': true,
   'days-since-last-commit': true,
   funding: true,
+  'time-to-first-response': true,
+  'change-request-closure': true,
+  'release-frequency': true,
+  'contributor-absence': true,
 }
 
 /**

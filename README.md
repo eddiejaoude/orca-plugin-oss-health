@@ -115,6 +115,14 @@ If your credential has admin rights on the repository, the panel also shows **Re
 branch protection, secret scanning, Dependabot security updates, merge settings and unused features. They
 are not part of the score, so the score is the same with any credential.
 
+With a credential, **Community engagement** also shows four
+[CHAOSS Starter Project Health](https://chaoss.community/kb/metrics-model-starter-project-health/) metrics:
+time to first response and pull request closure over the last 90 days, and release frequency and the
+contributor absence factor (how few people made half of the commits) over the last 12 months. Bots are left
+out, and only counts, durations and ratios are shown, never names or titles. They use at most 12 more
+requests per audit and are never part of the score. Without a credential the panel says they need GitHub
+access.
+
 GitHub tokens are never included in reports or prompts. Source files inspected in the worktree stay
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,
 Orca sends the prompt you approved to that agent; this is separate from the audit. Starting it in a

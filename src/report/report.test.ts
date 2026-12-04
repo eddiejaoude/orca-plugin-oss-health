@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { available, emptyRepo, emptySnapshot, fixtureNow, unavailable } from '../core/fixtures.ts'
+import { available, emptyRepo, emptySnapshot, engagement, fixtureNow, unavailable } from '../core/fixtures.ts'
 import { listSignals } from '../core/signals.ts'
 import type { FileCheck, FundingPlatform, RepoRef, RepoSnapshot, Signal } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
 import { buildPrompt, PromptError } from './prompt.ts'
-import { describeSignal } from './signals.ts'
+import { describeSignal, describeSignals } from './signals.ts'
 
 const snapshot = emptySnapshot()
 const doc = checks.find((check): check is FileCheck => check.fix === 'file' && check.id === 'docs.readme')
@@ -285,9 +285,101 @@ test('funding platforms say why they were not checked, and unknown signals never
     'Platforms not checked: only local files are read',
   ])
   const report = buildReport(checks, emptySnapshot(), { now: fixtureNow })
-  const signals = [...listSignals(report.signals), { id: 'time-to-first-response', value: 4 }] as Signal[]
+  const signals = [...listSignals(report.signals), { id: 'issue-age', value: 4 }] as unknown as Signal[]
   const markdown = toMarkdown({ ...report, signals }, { workspaceName: 'Widget' })
-  assert.match(markdown, /- Funding file: \*\*Absent\*\*\n\n## Recommendations/)
+  assert.match(
+    markdown,
+    /- Funding file: \*\*Absent\*\*\n\nTime to first response, [^\n]+\n\n## Recommendations/,
+  )
+  assert.doesNotMatch(markdown, /issue-age|Issue age/)
+})
+
+test('the export shows engagement metrics with their window, or says once that they need GitHub access', () => {
+  const items = available([
+    {
+      number: 1,
+      pullRequest: true,
+      author: 10,
+      bot: false,
+      maintainer: false,
+      firstTime: true,
+      open: true,
+      createdAt: '2026-05-30T09:00:00Z',
+      closedAt: null,
+      mergedAt: null,
+    },
+  ])
+  const withAccess = buildReport(
+    checks,
+    emptySnapshot({
+      github: {
+        auth: 'gh-cli',
+        engagement: available(
+          engagement({
+            items,
+            releases: available(['2026-01-10T12:00:00Z', '2026-04-12T12:00:00Z']),
+            commits: available([6, 2]),
+          }),
+        ),
+      },
+    }),
+    { now: fixtureNow },
+  )
+  const markdown = toMarkdown(withAccess, { workspaceName: 'Widget' })
+  const section = markdown.slice(
+    markdown.indexOf('## Community engagement'),
+    markdown.indexOf('## Recommendations'),
+  )
+  assert.match(
+    section,
+    /- Time to first response: \*\*No replies yet\*\* · Last 90 days, since 3 Mar 2026 · None of 1 issue or pull request answered · 1 from contributors waiting for a reply\n {2}- Suggestion: 1 first-time contributor is waiting for feedback\. A first reply helps them stay\.\n/,
+  )
+  assert.match(
+    section,
+    /- Change request closure: \*\*0%\*\* · Last 90 days, since 3 Mar 2026 · 0 pull requests closed \\\(0 merged\\\), 1 opened\n/,
+  )
+  assert.match(
+    section,
+    /- Release frequency: \*\*2 releases\*\* · Last 12 months, since 1 Jun 2025 · Median 92 days between releases\n/,
+  )
+  assert.match(
+    section,
+    /- Contributor absence factor: \*\*1\*\* · Last 12 months, since 1 Jun 2025 · 1 of 2 people made at least half of 8 commits\n {2}- Suggestion: One person/,
+  )
+  assert.doesNotMatch(section, /need GitHub access/)
+
+  const anonymous = toMarkdown(buildReport(checks, emptySnapshot(), { now: fixtureNow }), {
+    workspaceName: 'Widget',
+  })
+  assert.equal(anonymous.split('need GitHub access').length, 2)
+  assert.doesNotMatch(anonymous, /Time to first response:|Release frequency:/)
+
+  const truncated = describeSignals(
+    buildReport(
+      checks,
+      emptySnapshot({
+        github: { auth: 'token', engagement: available(engagement({ items: unavailable('truncated') })) },
+      }),
+      { now: fixtureNow },
+    ).signals,
+  ).views.find(({ id }) => id === 'change-request-closure')
+  assert.deepEqual(truncated?.details, [
+    'Last 90 days',
+    'More activity than the audit’s request budget reads',
+  ])
+  assert.equal(truncated?.value, null)
+})
+
+test('reports stored before the engagement metrics render without them or the access note', () => {
+  const report = buildReport(checks, emptySnapshot(), { now: fixtureNow })
+  const stored = listSignals(report.signals).filter(({ id }) =>
+    ['good-first-issues', 'days-since-last-commit', 'funding'].includes(id),
+  )
+  for (const signals of [stored, { goodFirstIssues: 2, daysSinceLastCommit: 5 }]) {
+    const markdown = toMarkdown({ ...report, signals }, { workspaceName: 'Widget' })
+    assert.doesNotMatch(markdown, /need GitHub access|Time to first response|Contributor absence/)
+    assert.deepEqual(describeSignals(signals).accessNote, null)
+  }
 })
 
 test('funding platforms this version doesn’t know are left out of the rendered list', () => {

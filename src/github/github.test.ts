@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { emptySnapshot, signalValue } from '../core/fixtures.ts'
+import { listSignals } from '../core/signals.ts'
 import type { GitHubEvidence } from '../core/types.ts'
 import { resolveAuth } from './auth.ts'
 import { type CacheEntry, createClient } from './client.ts'
@@ -206,8 +207,12 @@ test('with admin rights, settings come after public evidence, within the budget,
   const client = createClient({ cache, fetch: request, token: 'ghp_fixture_secret' })
   const { github } = await collectGitHubEvidence(client, repo)
   const paths = calls.map(({ url }) => url.pathname + url.search)
-  assert.deepEqual(paths.slice(-3), [rulesRoute, protectionRoute, eventsRoute])
-  assert.ok(paths.filter((path) => path !== '/rate_limit' && path !== ownerTree).length <= 8)
+  // The community engagement requests come last, with their own budget (engagement.test.ts).
+  const engagementStart = paths.indexOf(`${route}/stats/contributors`)
+  assert.ok(engagementStart > paths.indexOf(eventsRoute))
+  const evidence = paths.slice(0, engagementStart)
+  assert.deepEqual(evidence.slice(-3), [rulesRoute, protectionRoute, eventsRoute])
+  assert.ok(evidence.filter((path) => path !== '/rate_limit' && path !== ownerTree).length <= 8)
   for (const { url, init } of calls) {
     assert.equal(url.origin, 'https://api.github.com')
     assert.equal(init?.method, 'GET')
@@ -318,8 +323,12 @@ test('the collected score is the same for an anonymous audit and an admin, whate
       emptySnapshot({ github }),
       { now: new Date(now) },
     )
+    // The engagement metrics need a credential by design; every other signal is the same.
+    const shared = listSignals(signals).filter(({ id }) =>
+      ['good-first-issues', 'days-since-last-commit', 'funding'].includes(id),
+    )
     return {
-      report: { score, categories, results, recommendations, rulesetVersion, signals },
+      report: { score, categories, results, recommendations, rulesetVersion, signals: shared },
       calls: calls.length,
     }
   }

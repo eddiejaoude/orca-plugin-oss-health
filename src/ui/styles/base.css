@@ -433,6 +433,17 @@ p.signal-note {
   font-size: 12px;
   white-space: nowrap;
 }
+p.signal-advice {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--accent);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.signals-access {
+  margin-top: 8px;
+}
 
 summary {
   cursor: pointer;

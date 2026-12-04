@@ -46,7 +46,7 @@ export type UnavailableReason =
   | 'network' // offline, proxy or DNS failure
   | 'remote_workspace' // the files are not in a local worktree (SSH or runtime host, or a fork's parent)
   | 'not_github' // the repository is not on github.com; GitHub checks are not applicable
-  | 'truncated' // a listing was truncated and the file was not in it; set by the matcher only
+  | 'truncated' // a listing was truncated: by the matcher, or a paged list cut at its request budget
   | 'error' // a collector failed
 
 /**
@@ -186,6 +186,70 @@ export interface GitHubEvidence {
    * the score, never read by a scored check: the score must not depend on the credential.
    */
   admin: Fact<AdminEvidence | null>
+  /**
+   * Community engagement evidence, read only with a credential (`unauthenticated` without one) and
+   * within its own request budget. Feeds unscored signals only, never a scored check.
+   */
+  engagement: Fact<EngagementEvidence>
+}
+
+/**
+ * An issue or pull request from `GET /repos/{o}/{r}/issues`, narrowed to numbers, flags and dates.
+ * The author is GitHub's numeric user id, kept only to tell the author's own comments apart; never a
+ * login, and it never reaches a report.
+ */
+export interface EngagementItem {
+  number: number
+  pullRequest: boolean
+  /** Null for a deleted account. */
+  author: number | null
+  /** A user of type `Bot`, or a login ending in `[bot]`. */
+  bot: boolean
+  /** `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. */
+  maintainer: boolean
+  /** `author_association` is `FIRST_TIME_CONTRIBUTOR` or `FIRST_TIMER`. */
+  firstTime: boolean
+  open: boolean
+  /** ISO 8601 */
+  createdAt: string
+  /** ISO 8601; null while open. */
+  closedAt: string | null
+  /** ISO 8601, for a merged pull request. */
+  mergedAt: string | null
+}
+
+/** A comment by a person (never a bot) on an issue or pull request, narrowed like `EngagementItem`. */
+export interface EngagementComment {
+  /** The issue or pull request number. */
+  issue: number
+  author: number | null
+  /** ISO 8601 */
+  createdAt: string
+}
+
+/**
+ * What the community engagement signals are computed from (docs/architecture.md, "Unscored signals").
+ * Every list is complete for its window or unavailable: a list cut at its request budget is
+ * `truncated`, never a partial value.
+ */
+export interface EngagementEvidence {
+  /** ISO 8601: when the evidence was collected, the end of every window. */
+  until: string
+  /** First day (UTC, `YYYY-MM-DD`) of the 90-day window. */
+  recentSince: string
+  /** First day (UTC, `YYYY-MM-DD`) of the 12-month window. */
+  yearSince: string
+  /** Issues and pull requests by people, opened or closed since `recentSince`. */
+  items: Fact<EngagementItem[]>
+  /** Comments by people made since `recentSince`, oldest first. */
+  comments: Fact<EngagementComment[]>
+  /** Publication dates (ISO 8601) of the releases published since `yearSince`. */
+  releases: Fact<string[]>
+  /**
+   * Each person's commits in GitHub's weekly statistics for the weeks starting on or after
+   * `yearSince`, most first, without zeros or bots.
+   */
+  commits: Fact<number[]>
 }
 
 /** Repository settings from `GET /repos/{o}/{r}`; null where GitHub did not report the field. */
@@ -639,6 +703,50 @@ export interface FundingSignal {
   platforms: FundingPlatform[] | null
 }
 
+/** The window a community engagement signal covers. */
+export interface SignalWindow {
+  /** First day of the window (UTC, `YYYY-MM-DD`). */
+  since: string
+  /** ISO 8601: when the evidence was collected. */
+  until: string
+}
+
+/** CHAOSS time to first response, over issues and pull requests by people opened in the last 90 days. */
+export interface FirstResponseSignal extends SignalWindow {
+  opened: number
+  /** Those with a comment by someone other than the author or a bot. */
+  responded: number
+  /** Median minutes from opening to that first response; null when none was answered. */
+  medianMinutes: number | null
+  /** Still open and unanswered, opened by someone outside the maintainers. */
+  waiting: number
+  /** Distinct first-time contributors among the authors of `waiting`. */
+  waitingFirstTime: number
+}
+
+/** CHAOSS change request closure ratio: pull requests by people, in the last 90 days. */
+export interface ChangeRequestClosureSignal extends SignalWindow {
+  opened: number
+  /** Closed in the window, merged or not, whenever they were opened. */
+  closed: number
+  merged: number
+}
+
+/** CHAOSS release frequency: releases published in the last 12 months. */
+export interface ReleaseFrequencySignal extends SignalWindow {
+  releases: number
+  /** Median whole days between consecutive releases; null with fewer than two. */
+  medianIntervalDays: number | null
+}
+
+/** CHAOSS contributor absence factor: commits by people in the last 12 months. */
+export interface ContributorAbsenceSignal extends SignalWindow {
+  /** The fewest people who made at least half of the commits; 0 without commits. */
+  factor: number
+  contributors: number
+  commits: number
+}
+
 /** Each signal's value by id. A new signal adds an entry here, in `collectSignals` and in `describeSignal`. */
 export interface SignalValues {
   /** Open issues labelled `good first issue`, counted up to 5. */
@@ -646,6 +754,10 @@ export interface SignalValues {
   /** Whole days since the default branch's last commit. */
   'days-since-last-commit': number
   funding: FundingSignal
+  'time-to-first-response': FirstResponseSignal
+  'change-request-closure': ChangeRequestClosureSignal
+  'release-frequency': ReleaseFrequencySignal
+  'contributor-absence': ContributorAbsenceSignal
 }
 
 export type SignalId = keyof SignalValues
@@ -653,10 +765,16 @@ export type SignalId = keyof SignalValues
 /**
  * One unscored signal: its value, or null when its evidence was unavailable. `reason` says why, when
  * a fact was unavailable; it is absent on reports saved before it existed, and for a value that is
- * null by itself (no commits yet).
+ * null by itself (no commits yet). `recommendation` is one sentence built from a fixed template and
+ * numbers only, never repository text; signals never reach an agent prompt.
  */
 export type Signal = {
-  [K in SignalId]: { id: K; value: SignalValues[K] | null; reason?: UnavailableReason }
+  [K in SignalId]: {
+    id: K
+    value: SignalValues[K] | null
+    reason?: UnavailableReason
+    recommendation?: string
+  }
 }[SignalId]
 
 /** `AuditReport.signals` as reports saved before signals became a list hold it. */
