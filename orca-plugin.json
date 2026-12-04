@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "oss-health",
   "name": "Open Source Health",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Audit your repository's open-source health and get prioritised fixes you can hand to a coding agent.",
   "author": {
     "name": "Eddie Jaoude",

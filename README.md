@@ -28,6 +28,10 @@ private repository, Orca's host needs Git authentication with read access to clo
 have a checkout, run `orca plugin dev load .` from its root instead. Neither installation method needs
 Node.js or a build step.
 
+Orca updates the plugin to each new release. To update now, run
+`orca plugin update eddiejaoude.oss-health`. A release that asks for new permissions waits until you
+approve it.
+
 ## Quick start
 
 1. Open a GitHub repository in Orca, then open **Open Source Health** in the right sidebar.

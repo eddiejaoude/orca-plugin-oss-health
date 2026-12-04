@@ -24,7 +24,7 @@ body:
     attributes:
       label: Versions
       description: Plugin version, Orca version (`orca --version`) and OS.
-      placeholder: oss-health 0.1.0, Orca 1.4.282, macOS 26
+      placeholder: oss-health 0.2.0, Orca 1.4.282, macOS 26
     validations:
       required: true
   - type: textarea
