@@ -127,9 +127,16 @@ function harness(
       ...overrides,
     }),
   )
+  let inFlight = 0
+  const flight = { max: 0 }
   const request: typeof fetch = async (input, init) => {
     const url = new URL(String(input))
     calls.push({ url, init })
+    inFlight += 1
+    flight.max = Math.max(flight.max, inFlight)
+    // Yield a few turns, so requests started together overlap.
+    for (let turn = 0; turn < 8; turn += 1) await null
+    inFlight -= 1
     return routes.get(url.pathname + url.search)?.() ?? new Response(null, { status: 404 })
   }
   const cache = {
@@ -152,7 +159,7 @@ function harness(
   }
   const requested = () =>
     calls.map(({ url }) => url.pathname + url.search).filter((path) => path !== '/rate_limit')
-  return { data, calls, collect, requested }
+  return { data, calls, collect, requested, flight }
 }
 
 const reasons = (facts: { ok: boolean; reason?: string }[]) =>
@@ -179,6 +186,7 @@ test('engagement evidence is narrowed from GitHub’s answers, without automatio
     maintainer: false,
     firstTime: true,
     open: true,
+    draft: false,
     createdAt: '2026-05-01T09:00:00.000Z',
     closedAt: null,
     mergedAt: null,
@@ -220,6 +228,8 @@ test('engagement evidence is narrowed from GitHub’s answers, without automatio
     since: '2026-03-03',
     until: now.toISOString(),
     opened: 2,
+    pullRequests: 1,
+    pullRequestsSampled: 1,
     responded: 1,
     medianMinutes: 120,
     waiting: 1,
@@ -293,19 +303,33 @@ test('an item served twice across pages counts once', async () => {
   assert.deepEqual(fact.value.items.ok && fact.value.items.value.map(({ number }) => number), [1, 2, 3])
 })
 
-test('more pull requests than the review share leaves reviews unverified without a review request', async () => {
-  const pulls = Array.from({ length: engagementPages.reviews + 1 }, (_, index) =>
-    issue(index + 10, firstTimer, { pull_request: { merged_at: null } }),
-  )
-  const { collect, requested } = harness({ [itemsRoute]: () => Response.json(pulls) })
-  const fact = await collect()
-  assert.ok(fact.ok)
-  assert.deepEqual(reasons([fact.value.items, fact.value.comments, fact.value.reviews]), [
-    'ok',
-    'ok',
-    'truncated',
-  ])
-  assert.ok(!requested().some((path) => path.includes('/reviews')))
+test('reviews are read for the latest 10 pull requests opened, at most 4 at a time, within 22 requests', async () => {
+  assert.equal(engagementBudget, 22)
+  for (const count of [11, 10, 3]) {
+    // Pull request n opens on day n of May; the latest are the highest numbers.
+    const pulls = Array.from({ length: count }, (_, index) =>
+      issue(index + 1, firstTimer, {
+        pull_request: { merged_at: null },
+        created_at: `2026-05-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+      }),
+    )
+    const reviewRoutes = Object.fromEntries(
+      pulls.map(({ number }) => [reviewsRoute(number), () => Response.json([])]),
+    )
+    const { collect, requested, flight } = harness(
+      { [itemsRoute]: () => Response.json(pulls), ...reviewRoutes },
+      { visibility: 'private' },
+    )
+    const fact = await collect()
+    assert.ok(fact.ok)
+    assert.deepEqual(reasons([fact.value.items, fact.value.comments, fact.value.reviews]), ['ok', 'ok', 'ok'])
+    const reviewed = requested().filter((path) => path.includes('/reviews'))
+    const latest = Array.from({ length: Math.min(count, 10) }, (_, index) => reviewsRoute(count - index))
+    assert.deepEqual(reviewed.toSorted(), latest.toSorted(), `${count} opened`)
+    assert.ok(flight.max <= 4, `${count} opened`)
+    if (count > 4) assert.ok(flight.max > 1, `${count} opened: concurrent`)
+    assert.ok(requested().length <= engagementBudget, `${count} opened`)
+  }
 })
 
 test('nothing opened in the window asks for no comment or review, even with issues turned off', async () => {
@@ -330,6 +354,8 @@ test('a private repository confirms its issue list includes pull requests, or le
     ['refused', () => Response.json({ message: 'Resource not accessible' }, { status: 403 }), 'forbidden'],
     ['left out of the issue list', pullsVisible, 'forbidden'],
     ['none updated in the window', () => Response.json([{ updated_at: '2025-01-01T00:00:00Z' }]), 'ok'],
+    // GitHub answers 404 when pull requests are turned off: the issues still count.
+    ['pull requests turned off', () => new Response(null, { status: 404 }), 'ok'],
   ] as const) {
     const { collect, requested } = harness(
       { [itemsRoute]: () => Response.json(issuesOnly), [pullsRoute]: pulls },
@@ -388,7 +414,7 @@ test('403, 404, 202 and rate limits leave only the affected metrics unverified',
   assert.ok(fact.ok)
   const { commits, releases, items, comments, reviews } = fact.value
   assert.deepEqual(reasons([commits, releases, items, comments, reviews]), [
-    'error',
+    'not_ready',
     'not_found',
     'ok',
     'forbidden',

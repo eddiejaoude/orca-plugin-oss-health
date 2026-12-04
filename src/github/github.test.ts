@@ -205,14 +205,15 @@ test('with admin rights, settings come after public evidence, within the budget,
     ]),
   )
   const client = createClient({ cache, fetch: request, token: 'ghp_fixture_secret' })
-  const { github } = await collectGitHubEvidence(client, repo)
+  const { github, readEngagement } = await collectGitHubEvidence(client, repo)
   const paths = calls.map(({ url }) => url.pathname + url.search)
-  // The community engagement requests come last, with their own budget (engagement.test.ts).
-  const engagementStart = paths.indexOf(`${route}/stats/contributors`)
-  assert.ok(engagementStart > paths.indexOf(eventsRoute))
-  const evidence = paths.slice(0, engagementStart)
-  assert.deepEqual(evidence.slice(-3), [rulesRoute, protectionRoute, eventsRoute])
-  assert.ok(evidence.filter((path) => path !== '/rate_limit' && path !== ownerTree).length <= 8)
+  assert.deepEqual(paths.slice(-3), [rulesRoute, protectionRoute, eventsRoute])
+  assert.ok(paths.filter((path) => path !== '/rate_limit' && path !== ownerTree).length <= 8)
+  // The community engagement evidence is left to the caller, after the report is saved.
+  assert.equal(github.engagement, undefined)
+  assert.ok(readEngagement)
+  await readEngagement()
+  assert.equal(calls[paths.length]?.url.pathname, `${route}/stats/contributors`)
   for (const { url, init } of calls) {
     assert.equal(url.origin, 'https://api.github.com')
     assert.equal(init?.method, 'GET')

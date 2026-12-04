@@ -319,8 +319,16 @@ function Hero({ state, actions }: { state: RepoState; actions: DashboardActions 
   )
 }
 
-function CategorySummary({ report, actions }: { report: AuditReport; actions: DashboardActions }) {
-  const { views, accessNote } = describeSignals(report.signals)
+function CategorySummary({
+  report,
+  actions,
+  running,
+}: {
+  report: AuditReport
+  actions: DashboardActions
+  running: boolean
+}) {
+  const { views, accessNote, engagement } = describeSignals(report.signals)
   return (
     <section class="section" aria-labelledby="category-heading">
       <div class="section-heading">
@@ -395,6 +403,11 @@ function CategorySummary({ report, actions }: { report: AuditReport; actions: Da
             </div>
           ))}
         </div>
+        {running && !engagement ? (
+          <p class="signal-note signals-reading" role="status">
+            Reading response times, pull request closure, releases and contributors…
+          </p>
+        ) : null}
         {accessNote ? (
           <div class="empty-list beside-unavailable signals-access">
             <Icon name="info" />
@@ -1009,7 +1022,7 @@ export function Dashboard({
             ) : null}
             {state.report ? (
               <>
-                <CategorySummary report={state.report} actions={actions} />
+                <CategorySummary report={state.report} actions={actions} running={state.running} />
                 <Recommendations report={state.report} actions={actions} />
                 {state.history ? <History history={state.history} /> : null}
                 {state.report.besideScore?.map((section) => (

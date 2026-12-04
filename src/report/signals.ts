@@ -30,19 +30,23 @@ export const engagementAccessNote =
 
 /**
  * The report's signals as the panel and the export list them. Engagement metrics that needed a
- * credential are left out, and `accessNote` says so once.
+ * credential are left out, and `accessNote` says so once. `engagement` is false when the report holds
+ * none of the engagement metrics: saved before they existed, or still being read.
  */
 export function describeSignals(signals: AuditReport['signals']): {
   views: SignalView[]
   accessNote: string | null
+  engagement: boolean
 } {
   const views: SignalView[] = []
   let accessNote: string | null = null
+  let engagement = false
   for (const signal of listSignals(signals)) {
+    if (engagementSignals[signal.id]) engagement = true
     if (signal.reason === 'unauthenticated' && engagementSignals[signal.id]) accessNote = engagementAccessNote
     else views.push(describeSignal(signal))
   }
-  return { views, accessNote }
+  return { views, accessNote, engagement }
 }
 
 function day(date: string): string {
@@ -79,6 +83,8 @@ function unavailable(reason: UnavailableReason | undefined): string {
       return 'Can’t reach api.github.com'
     case 'not_github':
       return 'Only for repositories on GitHub'
+    case 'not_ready':
+      return 'GitHub is still computing this. Re-audit in a few minutes'
     default:
       return 'GitHub’s answer could not be read. Re-audit later'
   }
@@ -167,12 +173,23 @@ export function describeSignal(signal: Signal): SignalView {
         metric?.opened
           ? [
               metric.responded > 1
-                ? `Median of the ${metric.responded} answered, of ${count(metric.opened, 'issue or pull request', 'issues and pull requests')} opened`
+                ? `Median of the ${metric.responded} answered, of ${count(metric.opened, 'issue or pull request', 'issues and pull requests')}`
                 : `${metric.responded} of ${count(metric.opened, 'issue or pull request', 'issues and pull requests')} answered`,
-              ...(metric.waiting ? [`${metric.waiting} from contributors waiting for a reply`] : []),
+              ...(metric.pullRequests > metric.pullRequestsSampled
+                ? [
+                    `From every issue and the latest ${metric.pullRequestsSampled} of the ${metric.pullRequests} pull requests opened`,
+                  ]
+                : []),
+              ...(metric.waiting
+                ? [`${metric.waiting} from contributors waiting for a reply, drafts not counted`]
+                : []),
               'A response is a comment or review by someone other than the author or automation',
             ]
           : [],
+        {
+          forbidden:
+            'GitHub did not grant access. On a private repository, reviews need read-only “Pull requests” access',
+        },
       )
     }
     case 'change-request-closure': {
@@ -194,6 +211,10 @@ export function describeSignal(signal: Signal): SignalView {
               `${count(metric.closed, 'pull request', 'pull requests')} closed (${metric.merged} merged), ${metric.opened} opened`,
             ]
           : [],
+        {
+          forbidden:
+            'GitHub did not grant access. On a private repository, pull requests need read-only “Pull requests” access',
+        },
       )
     }
     case 'release-frequency': {
@@ -229,7 +250,8 @@ export function describeSignal(signal: Signal): SignalView {
         {
           truncated:
             'GitHub lists at most 100 contributors over the whole history, so this can’t be worked out here',
-          error: 'GitHub recomputes contributor statistics after each push. Re-audit in a few minutes',
+          not_ready:
+            'GitHub is still computing contributor statistics, as it does after each push. Re-audit in a few minutes',
         },
       )
     }

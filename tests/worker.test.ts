@@ -968,3 +968,44 @@ test('turning the setting off hides a stored Scorecard section from the panel at
   assert.doesNotMatch(exported, /OpenSSF Scorecard/)
   assert.match(JSON.stringify(host.data().storage[`audit:${workspaceKey}`]), /openssf-scorecard/)
 })
+
+test('with a credential, the score is saved and shown before the engagement signals are read', async (t) => {
+  const { fetch: github } = scorecardFetch({ visibility: 'public' })
+  // The project's lib target predates Promise.withResolvers.
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let engagementAsked = false
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    if (new URL(String(input)).pathname === '/repos/acme/widget/stats/contributors') {
+      engagementAsked = true
+      await gate
+    }
+    return github(input, init)
+  }
+  const { worker, workspaceKey } = await setup(t, {
+    remoteUrl: 'git@github.com:acme/widget.git',
+    token: 'ghp_valid_fixture_for_test',
+    fetch,
+  })
+  await worker.request('state.get', {})
+  await worker.request('audit.run', { workspaceKey })
+  const ids = (state: PanelState) =>
+    state.kind === 'repo' && state.report && Array.isArray(state.report.signals)
+      ? state.report.signals.map(({ id }) => id)
+      : []
+  let waiting: PanelState | undefined
+  for (let attempt = 0; attempt < 50 && !waiting; attempt += 1) {
+    const state = await worker.request('state.get', {})
+    if (engagementAsked && state.kind === 'repo' && state.report) waiting = state
+    else await delay(10)
+  }
+  assert.ok(waiting?.kind === 'repo' && waiting.running && waiting.report?.score)
+  assert.equal(waiting.progress?.step, 'Reading community engagement')
+  assert.ok(!ids(waiting).includes('time-to-first-response'))
+  release()
+  const done = await finished(worker)
+  assert.ok(ids(done).includes('time-to-first-response'))
+  assert.deepEqual(done.report?.score, waiting.report?.score)
+})

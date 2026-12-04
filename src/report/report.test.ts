@@ -303,6 +303,7 @@ test('the export shows engagement metrics with their window, or says once that t
       maintainer: false,
       firstTime: true,
       open: true,
+      draft: false,
       createdAt: '2026-05-30T09:00:00Z',
       closedAt: null,
       mergedAt: null,
@@ -331,7 +332,7 @@ test('the export shows engagement metrics with their window, or says once that t
   )
   assert.match(
     section,
-    /- Time to first response: \*\*No replies yet\*\* · Last 90 days, since 3 Mar 2026 · 0 of 1 issue or pull request answered · 1 from contributors waiting for a reply · A response is a comment or review by someone other than the author or automation\n {2}- Suggestion: 1 first-time contributor is waiting for feedback\. A first reply helps them stay\.\n/,
+    /- Time to first response: \*\*No replies yet\*\* · Last 90 days, since 3 Mar 2026 · 0 of 1 issue or pull request answered · 1 from contributors waiting for a reply, drafts not counted · A response is a comment or review by someone other than the author or automation\n {2}- Suggestion: 1 first-time contributor is waiting for feedback\. A first reply helps them stay\.\n/,
   )
   assert.match(
     section,
@@ -385,6 +386,7 @@ test('engagement copy at the edges says what the numbers mean', () => {
     maintainer: false,
     firstTime: false,
     open: closedAt === null,
+    draft: false,
     createdAt,
     closedAt,
     mergedAt: null,
@@ -416,8 +418,31 @@ test('engagement copy at the edges says what the numbers mean', () => {
     'Last 12 months',
     'GitHub lists at most 100 contributors over the whole history, so this can’t be worked out here',
   ])
-  const computing = view({ commits: unavailable('error') }, 'contributor-absence')
-  assert.match(computing?.details[1] ?? '', /recomputes contributor statistics after each push/)
+  const computing = view({ commits: unavailable('not_ready') }, 'contributor-absence')
+  assert.match(
+    computing?.details[1] ?? '',
+    /still computing contributor statistics, as it does after each push/,
+  )
+  // Any other failure doesn't claim a cause.
+  const unreadable = view({ commits: unavailable('error') }, 'contributor-absence')
+  assert.equal(unreadable?.details[1], 'GitHub’s answer could not be read. Re-audit later')
+  const refused = view({ reviews: unavailable('forbidden') }, 'time-to-first-response')
+  assert.match(refused?.details[1] ?? '', /read-only “Pull requests” access/)
+  // More than 10 pull requests opened: labelled with the sample and how many were opened.
+  const pulls = (count: number) =>
+    available(
+      Array.from({ length: count }, (_, index) =>
+        pull(index + 1, `2026-05-${String(index + 1).padStart(2, '0')}T00:00:00Z`, null),
+      ),
+    )
+  assert.ok(
+    view({ items: pulls(12) }, 'time-to-first-response')?.details.includes(
+      'From every issue and the latest 10 of the 12 pull requests opened',
+    ),
+  )
+  assert.ok(
+    !view({ items: pulls(10) }, 'time-to-first-response')?.details.some((text) => text.startsWith('From')),
+  )
 })
 
 test('reports stored before the engagement metrics render without them or the access note', () => {

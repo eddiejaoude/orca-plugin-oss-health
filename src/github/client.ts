@@ -198,7 +198,7 @@ export function createClient({
       return (
         cached ??
         failure(
-          'error',
+          'not_ready',
           'GitHub is still computing these statistics, as it does after each push. Re-audit in a few minutes.',
         )
       )

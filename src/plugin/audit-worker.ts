@@ -388,6 +388,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           )
       update(job, target.repo ? 'Checking GitHub' : 'Scoring local evidence', first)
       let snapshot: RepoSnapshot = provisional
+      let readEngagement: (() => Promise<Pick<GitHubEvidence, 'engagement' | 'rateLimit'>>) | undefined
       if (target.repo) {
         const token = await orca.secrets.get(githubToken).catch(() => null)
         signal.throwIfAborted()
@@ -408,6 +409,8 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           now: collectedAt,
         })
         if (jobs.get(key) !== job) return
+        const read = collected.readEngagement
+        if (read) readEngagement = async () => ({ engagement: await read(), rateLimit: client.rateLimit })
         const details = collected.github.repo
         if (sameRepo(sel.base, target.repo) && details.ok) {
           const parent = details.value.fork ? (details.value.parent ?? undefined) : undefined
@@ -474,6 +477,26 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
         ...(current?.handoff ? { handoff: current.handoff } : {}),
       })
       failures.delete(key)
+      if (readEngagement && jobs.get(key) === job) {
+        // The score is saved and shown; the engagement signals follow with their own request budget.
+        update(
+          job,
+          'Reading community engagement',
+          latest.results.map(({ gain: _, ...result }) => result),
+        )
+        await postState(sel, job)
+        const github = { ...snapshot.github, ...(await readEngagement()) }
+        if (jobs.get(key) !== job) return
+        const withSignals = buildReport(checks, { ...snapshot, github }, { now: collectedAt, exceptions })
+        const saved = await stored(key)
+        if (jobs.get(key) !== job || !saved) return
+        await saveAudit(key, {
+          ...saved,
+          reportId: randomUUID(),
+          latest: withSignals,
+          savedAt: new Date(now()).toISOString(),
+        })
+      }
     } catch {
       if (jobs.get(key) === job) {
         failures.set(key, 'The audit could not finish. Try Re-audit to collect the evidence again.')

@@ -54,8 +54,9 @@ flowchart LR
    8 requests for a worktree audit or 12 for a repository-tree audit. These are budgeting estimates, not
    request counts: cache hits can avoid calls, and tree lookups or up to four pages of labelled issues
    can add calls. Public owner defaults are requested anonymously with their own rate limit. With a
-   credential, the community engagement evidence follows, last, within its own budget of 42 requests
-   (below).
+   credential, `collectGitHubEvidence` also returns `readEngagement`, which the worker calls after it has
+   saved the report: the community engagement evidence follows within its own budget of 22 requests
+   (below), and the report is saved again with those signals.
 4. With the `scorecard` setting on, and only when GitHub confirmed the repository is public,
    `src/github/scorecard.ts` reads the repository's OpenSSF Scorecard results (below).
 5. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
@@ -165,17 +166,23 @@ contributor absence factor over the last 12 months (docs/mvp-spec.md §5). They 
 requests of their own. `collectEngagement` in `src/github/engagement.ts` runs after every other GitHub
 request, and only with a credential; without one, `GitHubEvidence.engagement` is `unauthenticated`, and
 `describeSignals` replaces the four signals with one note, which the panel shows with a **GitHub settings**
-button. Its budget, `engagementBudget`, is 42 requests, beside the evidence budget of 8 or 12 and counted
-separately (`engagementPages`): one request for contributor statistics, up to 2 pages of releases, 4 of
-issues and pull requests, 4 of comments, one request per pull request opened in the window for its reviews
-(30 at most), and one that checks a private repository's issue list includes pull requests. It makes no
-request when `/rate_limit` reported fewer left. A list that needs more than its share is `truncated`, and
-its signals are null with that reason, never a value from part of the list; contributor statistics at
-GitHub's cap of 100 people are `truncated` too, with their own phrase. Automation (users of type `Bot`,
-logins ending in `[bot]`, and the fixed `automationLogins` list) is dropped while each page is narrowed,
-so neither the cache nor the snapshot holds it. A narrowed page keeps numbers, dates, flags and numeric
-user ids, never a title, body or login. The ids only tell an author's own responses apart: they stay in
-the cache and the snapshot and never reach a report.
+button. With one, the worker saves and shows the report first, with `engagement` absent (the four
+signals left out, and the panel says it is reading them while the audit runs), then calls
+`readEngagement`, rebuilds the report with the evidence and saves it again under the same history. Its
+budget, `engagementBudget`, is 22 requests, beside the evidence budget of 8 or 12 and counted separately
+(`engagementPages`): one request for contributor statistics, up to 2 pages of releases, 4 of issues and
+pull requests, 4 of comments, one that checks a private repository's issue list includes pull requests,
+and one review request for each of the 10 most recently opened pull requests in the window
+(`sampledPulls` in `src/core/engagement.ts`, which the core uses to pick the same ones), 4 at a time.
+Time to first response covers every issue opened in the window and those pull requests, and says so when
+more were opened. It makes no request when `/rate_limit` reported fewer left. A list that needs more than
+its share is `truncated`, and its signals are null with that reason, never a value from part of the list;
+contributor statistics at GitHub's cap of 100 people are `truncated` too, with their own phrase, and
+GitHub's 202 while it computes them is `not_ready`. Automation (users of type `Bot`, logins ending in
+`[bot]`, and the fixed `automationLogins` list) is dropped while each page is narrowed, so neither the
+cache nor the snapshot holds it. A narrowed page keeps numbers, dates, flags and numeric user ids, never a
+title, body or login. The ids only tell an author's own responses apart: they stay in the cache and the
+snapshot and never reach a report.
 
 ## Storage
 
@@ -187,7 +194,7 @@ API responses are never stored; storage is an unencrypted file.
 | `audit:<workspace key>` | `{ savedAt, latest, history, reportId?, handoff? }`: save time, the latest report, a summary of each earlier audit, an export revision ID and agent hand-off state. A summary keeps the score, the scored categories' scores and each check's outcome, without evidence. `history` holds only audits of the same repository, oldest first, at most 30 summaries and 48 KiB. An audit with the same rules, scores and outcomes as the newest summary is not added, so unchanged re-audits never push out an earlier change; beyond the bound the oldest are dropped first. A value stored before history (`previous`, a full report) is read as a history of that one audit. The repository is part of the report; no workspace path is stored here | workspace |
 | `target:<workspace key>` | the `owner/name` override | workspace |
 | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
-| `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time. A community engagement page is keyed with its window's first day, so a day's audits share it. A page of 100 narrowed items is about 20 KiB and a page of comments about 7 KiB, so a busy repository writes up to about 110 KiB a day. Earlier days' pages are never read again and stay, with the numeric user ids they hold, until eviction removes them like any `gh:` entry | repository |
+| `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time. The community engagement lists and contributor statistics are keyed with their window's first day, so a day's audits share them; a page of 100 narrowed items is about 20 KiB and a page of comments about 7 KiB, so a busy repository writes up to about 110 KiB a day. Review pages (one key per sampled pull request, a few hundred bytes) and the pull request check are not day-keyed: their narrowing doesn't depend on the window, so they are revalidated across days. Keys no longer read stay, with the numeric user ids they hold, until eviction removes them like any `gh:` entry | repository |
 | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time; written only after a request to Scorecard and read only while the setting is on, reused for a day, or 10 minutes on Re-audit. Turning the setting off doesn't delete it; it stays unread until overwritten or evicted like `gh:` entries | repository |
 | `auth` | `{ ghCli: boolean }` | global |
 | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers | workspace |

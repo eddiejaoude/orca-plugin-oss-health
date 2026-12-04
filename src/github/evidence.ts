@@ -2,6 +2,7 @@ import type {
   AdminEvidence,
   BranchInfo,
   BranchRules,
+  EngagementEvidence,
   Fact,
   FileListing,
   GitHubEvidence,
@@ -27,6 +28,11 @@ export interface CollectedGitHubEvidence {
   github: GitHubEvidence
   repoTree?: Fact<FileListing>
   ownerDefaults: Fact<FileListing>
+  /**
+   * Reads the community engagement evidence, with its own budget, when it needs requests:
+   * `github.engagement` is then absent. Called after the report is saved, so the score never waits.
+   */
+  readEngagement?: () => Promise<Fact<EngagementEvidence>>
 }
 
 const issueCountCap = 5
@@ -138,12 +144,16 @@ export async function collectGitHubEvidence(
   const admin: Fact<AdminEvidence | null> = settings
     ? { ok: true, value: await collectAdminEvidence(client, route, repo.value, settings, defaultBranch) }
     : { ok: true, value: null }
-  // Last, with its own budget, so the evidence above never goes short because of it.
-  const engagement = await collectEngagement(client, route, {
-    now,
-    empty: defaultBranch.ok && defaultBranch.value === null,
-    visibility: repo.value.visibility,
-  })
+  // Last, with its own budget, and only once the caller has shown the score.
+  const readEngagement =
+    client.auth === 'anonymous'
+      ? undefined
+      : () =>
+          collectEngagement(client, route, {
+            now,
+            empty: defaultBranch.ok && defaultBranch.value === null,
+            visibility: repo.value.visibility,
+          })
   return {
     github: {
       auth: client.auth,
@@ -154,9 +164,10 @@ export async function collectGitHubEvidence(
       goodFirstIssues,
       latestRelease: release,
       admin,
-      engagement,
+      ...(readEngagement ? {} : { engagement: unauthenticatedEngagement }),
     },
     ownerDefaults,
     ...(repoTree ? { repoTree } : {}),
+    ...(readEngagement ? { readEngagement } : {}),
   }
 }

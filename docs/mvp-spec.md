@@ -200,11 +200,13 @@ the budget runs out. A repository-tree audit with admin rights can make up to 14
 its plan of 12. A 403 from any of them is unavailable too ([architecture](architecture.md#reported-beside-the-score)).
 
 **Community engagement budget.** With a credential (a saved token or the GitHub CLI login), and only then,
-the community engagement signals (section 5) make up to 42 more requests, after every request above. This
-budget is separate from the evidence budget and is counted exactly: every request below is one request,
-whether or not GitHub answers 304. Without a credential none is made. When `/rate_limit` reported fewer
-than 42 requests left, none is made and the signals are `rate_limited`. The windows start at UTC midnight,
-so the paths, and the cache keys with them, stay the same all day. There are no automatic retries.
+the community engagement signals (section 5) make up to 22 more requests, after every request above and
+after the report is saved: the score and checks show first, and the panel says "Reading community
+engagement" until the signals arrive. This budget is separate from the evidence budget and is counted
+exactly: every request below is one request, whether or not GitHub answers 304. Without a credential none
+is made. When `/rate_limit` reported fewer than 22 requests left, none is made and the signals are
+`rate_limited`. The windows start at UTC midnight, so the paths of the day-windowed lists, and their cache
+keys, stay the same all day. There are no automatic retries.
 
 | Request | At most | Used for | Fine-grained permission ([GitHub's table](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)) |
 | --- | --- | --- | --- |
@@ -213,16 +215,17 @@ so the paths, and the cache keys with them, stay the same all day. There are no 
 | `GET /repos/{o}/{r}/issues?state=all&sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | issues and pull requests opened or closed in the last 90 days | Issues |
 | `GET /repos/{o}/{r}/pulls?state=all&sort=updated&direction=desc&per_page=1` | 1 | only for a private or internal repository whose issue list held no pull request: whether one was updated in the window | Pull requests |
 | `GET /repos/{o}/{r}/issues/comments?sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | first responses; only when something was opened in the window | Issues or Pull requests |
-| `GET /repos/{o}/{r}/pulls/{n}/reviews?per_page=100` | 30, one per pull request | first responses by review (a review comment always belongs to a review); only for pull requests opened in the window, and none when there are more than 30 | Pull requests |
+| `GET /repos/{o}/{r}/pulls/{n}/reviews?per_page=100` | 10, one per pull request, 4 at a time | first responses by review (a review comment always belongs to a review), for the 10 most recently opened pull requests in the window | Pull requests |
 
 On a public repository any credential can read all six. On a private or internal one, GitHub's table
 lists `GET /issues` under "Issues" only and doesn't say whether it includes pull requests for a token
 without "Pull requests" read; that is not verified. So when a private repository's issue list holds no
 pull request, the `pulls` request checks: refused, or a pull request updated in the window that the issue
 list left out, makes time to first response and change request closure `forbidden`, never a value
-without pull requests. Reviews need "Pull requests" read, so a private repository audited with a token
-that has only the permissions section 7 recommends shows time to first response as `forbidden` too. What
-is verified: the six requests and their answers on public repositories with the GitHub CLI credential.
+without pull requests. A 404 there means pull requests are turned off, so there are none; the issues still
+count. Reviews need "Pull requests" read, so a private repository audited with a token without it shows
+time to first response as `forbidden`, and the panel names the permission (section 7). What is verified:
+the six requests and their answers on public repositories with the GitHub CLI credential.
 
 A list that needs more pages than its share is `truncated`: its signals are not verified, never computed
 from part of the list, and no further request is made. The issue list is read oldest first, so an item
@@ -342,9 +345,12 @@ The community engagement metrics follow the
   as a bot.
 - **Authenticated only.** Without a credential the four signals are null with `unauthenticated`, and the panel
   and the export say once that they need GitHub access.
-- **First responses** are comments and submitted reviews; the panel says so under the signal. Unanswered
-  items are left out of the median and counted as waiting when they are open and their author is not an
-  owner, member or collaborator. A response by a deleted account to a deleted account's item doesn't count.
+- **First responses** are comments and submitted reviews; the panel says so under the signal. The median
+  covers every issue opened in the window and the 10 most recently opened pull requests, whose reviews are
+  read; when more than 10 pull requests were opened, the panel and the export say so and how many were
+  opened. Unanswered items are left out of the median and counted as waiting when they are open, not a
+  draft, and their author is not an owner, member or collaborator. A response by a deleted account to a
+  deleted account's item doesn't count.
 - **Contributor absence on established projects.** GitHub's contributor statistics list at most 100 people,
   counted over the repository's whole history. At the cap the factor is not verified, and the panel says
   so: any project with 100 or more contributors in its history (preactjs/preact, sindresorhus/ky) gets no
@@ -561,7 +567,9 @@ evidence follows section 3.
 - **GitHub settings** offers two opt-in choices for private repositories or higher limits:
   - **Paste a token.** Recommended: a fine-grained token with read-only "Metadata", "Contents" and "Issues"
     access to the repositories you choose. Read-only "Administration" is optional: it is only needed to check
-    classic branch protection under Repository settings. It is saved with `secrets.set` under `githubToken`. When
+    classic branch protection under Repository settings. Read-only "Pull requests" is optional too: it is only
+    needed on a private repository, for time to first response and change request closure, which without it
+    show as not verified, naming the permission (section 3). It is saved with `secrets.set` under `githubToken`. When
     `secrets.protection` is `unavailable`, this option is disabled, with the reason shown.
   - **Use my GitHub CLI login.** Opening settings runs `gh --version` on the Orca host to detect the CLI,
     without looking up or using a credential. The opt-in is stored in `auth` (global). The worker only runs

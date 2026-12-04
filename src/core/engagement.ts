@@ -3,11 +3,25 @@
 // narrowed evidence in `EngagementEvidence`; unscored (docs/architecture.md, "Unscored signals").
 // Automation never counts: the collector drops it (src/github/engagement.ts, `isAutomation`). A
 // response is a comment or a submitted review. Recommendations are fixed templates filled with numbers.
-import type { EngagementEvidence, Fact, Signal, SignalValues } from './types.ts'
+import type { EngagementEvidence, EngagementItem, Fact, Signal, SignalValues } from './types.ts'
 
 /** The 90-day window for responses and pull requests, and the 12-month window for releases and commits. */
 export const recentDays = 90
 export const yearDays = 365
+
+/** Pull requests whose reviews are read, one request each: the most recently opened in the window. */
+export const reviewSample = 10
+
+/**
+ * The pull requests time to first response covers: the `reviewSample` most recently opened on or
+ * after `since`, newest first (ties by number). The collector reads reviews for exactly these.
+ */
+export function sampledPulls(items: readonly EngagementItem[], since: number): EngagementItem[] {
+  return items
+    .filter((item) => item.pullRequest && Date.parse(item.createdAt) >= since)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.number - a.number)
+    .slice(0, reviewSample)
+}
 
 /** A first response slower than this, as a median, gets a recommendation. */
 const slowResponseDays = 7
@@ -66,7 +80,12 @@ export function timeToFirstResponse(
         ...(evidence.comments.ok ? evidence.comments.value : []),
         ...(evidence.reviews.ok ? evidence.reviews.value : []),
       ]
-      const opened = items.filter((item) => Date.parse(item.createdAt) >= since)
+      // Every issue opened in the window, and the latest pull requests: older ones' reviews aren't read.
+      const sampled = new Set(sampledPulls(items, since).map((item) => item.number))
+      const pullRequests = items.filter((item) => item.pullRequest && Date.parse(item.createdAt) >= since)
+      const opened = items.filter(
+        (item) => Date.parse(item.createdAt) >= since && (!item.pullRequest || sampled.has(item.number)),
+      )
       const authors = new Map(opened.map((item) => [item.number, item]))
       const first = new Map<number, number>()
       for (const comment of responses) {
@@ -82,7 +101,10 @@ export function timeToFirstResponse(
         const at = first.get(item.number)
         return at === undefined ? [] : [(at - Date.parse(item.createdAt)) / minute]
       })
-      const waiting = opened.filter((item) => item.open && !item.maintainer && !first.has(item.number))
+      // A draft's author has said it isn't ready for review, so it never waits for a reply.
+      const waiting = opened.filter(
+        (item) => item.open && !item.draft && !item.maintainer && !first.has(item.number),
+      )
       const firstTimers = new Set(
         waiting.filter((item) => item.firstTime).map((item) => item.author ?? `deleted-${item.number}`),
       )
@@ -91,6 +113,8 @@ export function timeToFirstResponse(
         since: evidence.recentSince,
         until: evidence.until,
         opened: opened.length,
+        pullRequests: pullRequests.length,
+        pullRequestsSampled: sampled.size,
         responded: durations.length,
         medianMinutes: middle === null ? null : Math.round(middle),
         waiting: waiting.length,

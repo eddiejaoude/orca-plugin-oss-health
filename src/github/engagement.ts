@@ -3,7 +3,7 @@
 // Every request is a GET to api.github.com through the client. Responses are narrowed to numbers,
 // flags and dates before they are cached: no title, body, login or name is kept. Automation is dropped
 // here (`isAutomation`).
-import { recentDays, yearDays } from '../core/engagement.ts'
+import { recentDays, reviewSample, sampledPulls, yearDays } from '../core/engagement.ts'
 import type {
   EngagementComment,
   EngagementEvidence,
@@ -17,7 +17,7 @@ import { hasNextPage, text } from './decode.ts'
 /**
  * Requests each source may make; together the engagement budget, separate from the evidence budget.
  * `pulls` is one request that confirms a private repository's issue list includes pull requests;
- * `reviews` is one request per pull request opened in the window.
+ * `reviews` is one request for each of the latest pull requests opened in the window (`sampledPulls`).
  */
 export const engagementPages = {
   commits: 1,
@@ -25,9 +25,11 @@ export const engagementPages = {
   items: 4,
   pulls: 1,
   comments: 4,
-  reviews: 30,
+  reviews: reviewSample,
 } as const
 export const engagementBudget = Object.values(engagementPages).reduce((sum, pages) => sum + pages, 0)
+/** Review requests in flight at once. */
+const reviewConcurrency = 4
 
 const perPage = 100
 /** GitHub's contributor statistics list at most this many people, over the repository's whole history. */
@@ -141,6 +143,7 @@ export function itemPage(since: number) {
         maintainer: role === 'maintainer',
         firstTime: role === 'first-time',
         open: fields.state === 'open',
+        draft: fields.draft === true,
         createdAt,
         closedAt,
         mergedAt: pull?.merged_at == null ? null : isoDate(pull.merged_at),
@@ -336,9 +339,11 @@ export async function collectEngagement(
   // A fine-grained token may read a private repository's issues but not its pull requests, and GitHub's
   // documentation doesn't say whether the issue list then leaves them out. One request settles it.
   if (items.ok && visibility !== 'public' && !sawPull) {
+    // GitHub answers 404 when the repository has pull requests turned off: there are none to leave out.
     const newest = await client.get(
       `${route}/pulls?state=all&sort=updated&direction=desc&per_page=1`,
       newestPull,
+      { notFound: null },
     )
     if (!newest.ok) items = newest
     else if (newest.value !== null && Date.parse(newest.value) >= recentStart)
@@ -364,7 +369,7 @@ export async function collectEngagement(
       'comments',
     )
     comments = commentsRead.ok ? ok(found) : commentsRead
-    reviews = comments.ok ? await readReviews(client, route, opened) : comments
+    reviews = comments.ok ? await readReviews(client, route, sampledPulls(opened, recentStart)) : comments
   }
   return {
     ok: true,
@@ -373,29 +378,30 @@ export async function collectEngagement(
 }
 
 /**
- * The reviews of each pull request opened in the window, one request each, or `truncated` without any
- * request when there are more than the budget's share. A first page with more after it and no review
- * by someone other than the author can't settle the first response, so it is `truncated` too.
+ * The reviews of the sampled pull requests, one request each, at most `reviewConcurrency` at a time.
+ * A first page with more after it and no review by someone other than the author can't settle the
+ * first response, so it is `truncated`; a refused request leaves the reviews unavailable.
  */
 async function readReviews(
   client: GitHubClient,
   route: string,
-  opened: readonly EngagementItem[],
+  pulls: readonly EngagementItem[],
 ): Promise<Fact<EngagementComment[]>> {
-  const pulls = opened.filter((item) => item.pullRequest)
-  if (pulls.length > engagementPages.reviews) return truncated('pull requests')
   const reviews: EngagementComment[] = []
-  for (const pull of pulls) {
-    const page = await client.get(
-      `${route}/pulls/${pull.number}/reviews?per_page=${perPage}`,
-      reviewPage(pull.number),
+  for (let start = 0; start < pulls.length; start += reviewConcurrency) {
+    const batch = pulls.slice(start, start + reviewConcurrency)
+    const pages = await Promise.all(
+      batch.map((pull) =>
+        client.get(`${route}/pulls/${pull.number}/reviews?per_page=${perPage}`, reviewPage(pull.number)),
+      ),
     )
-    if (!page.ok) return page
-    const others = page.value.reviews.filter(
-      (review) => pull.author === null || review.author !== pull.author,
-    )
-    if (!others.length && page.value.hasNext) return truncated('reviews')
-    reviews.push(...others)
+    for (const [index, page] of pages.entries()) {
+      if (!page.ok) return page
+      const author = batch[index]?.author ?? null
+      const others = page.value.reviews.filter((review) => author === null || review.author !== author)
+      if (!others.length && page.value.hasNext) return truncated('reviews')
+      reviews.push(...others)
+    }
   }
   return ok(reviews)
 }

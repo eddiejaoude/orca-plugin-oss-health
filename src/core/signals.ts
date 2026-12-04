@@ -110,10 +110,15 @@ export function collectSignals(snapshot: RepoSnapshot, now: Date): Signal[] {
       ...(defaultBranch.ok ? {} : { reason: defaultBranch.reason }),
     },
     funding(createContext(snapshot, now)),
-    timeToFirstResponse(engagement),
-    changeRequestClosure(engagement),
-    releaseFrequency(engagement),
-    contributorAbsence(engagement),
+    // Absent while the worker is still reading it: the report is saved again once it arrives.
+    ...(engagement
+      ? [
+          timeToFirstResponse(engagement),
+          changeRequestClosure(engagement),
+          releaseFrequency(engagement),
+          contributorAbsence(engagement),
+        ]
+      : []),
   ]
 }
 

@@ -13,6 +13,7 @@ const item = (number: number, overrides: Partial<EngagementItem> = {}): Engageme
   maintainer: false,
   firstTime: false,
   open: false,
+  draft: false,
   createdAt: '2026-05-01T09:00:00Z',
   closedAt: '2026-05-03T09:00:00Z',
   mergedAt: null,
@@ -68,6 +69,8 @@ test('time to first response is the median over people’s items, answered by a 
   assert.deepEqual(signalValue(built.signals, 'time-to-first-response'), {
     ...window,
     opened: 6,
+    pullRequests: 2,
+    pullRequestsSampled: 2,
     responded: 3,
     medianMinutes: 120,
     waiting: 2,
@@ -102,6 +105,65 @@ test('a deleted account’s comment on a deleted account’s item is not a respo
     ),
   )
   assert.equal(signalValue(deleted.signals, 'time-to-first-response')?.responded, 0)
+})
+
+test('time to first response covers every issue and the latest 10 pull requests opened', () => {
+  // Pull request n opens on day n of May; each is answered by a review after n hours.
+  const pulls = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      item(index + 1, {
+        ...open,
+        pullRequest: true,
+        createdAt: `2026-05-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+      }),
+    )
+  const reviews = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      issue: index + 1,
+      author: 1,
+      createdAt: `2026-05-${String(index + 1).padStart(2, '0')}T${String(index + 1).padStart(2, '0')}:00:00Z`,
+    }))
+  const issue = item(99, { ...open, createdAt: '2026-04-01T00:00:00Z' })
+  const measured = (count: number) =>
+    signalValue(
+      report(
+        available(
+          engagement({ items: available([issue, ...pulls(count)]), reviews: available(reviews(count)) }),
+        ),
+      ).signals,
+      'time-to-first-response',
+    )
+  // 12 opened: the oldest two, outside the sample, are neither answered nor waiting.
+  const twelve = measured(12)
+  assert.deepEqual(
+    [twelve?.opened, twelve?.pullRequests, twelve?.pullRequestsSampled, twelve?.responded, twelve?.waiting],
+    [11, 12, 10, 10, 1],
+  )
+  assert.equal(twelve?.medianMinutes, 7.5 * 60)
+  const ten = measured(10)
+  assert.deepEqual([ten?.opened, ten?.pullRequests, ten?.pullRequestsSampled], [11, 10, 10])
+  const three = measured(3)
+  assert.deepEqual(
+    [three?.opened, three?.pullRequests, three?.pullRequestsSampled, three?.responded],
+    [4, 3, 3, 3],
+  )
+})
+
+test('a draft pull request never counts as waiting', () => {
+  const draft = report(
+    available(
+      engagement({
+        items: available([item(1, { ...open, pullRequest: true, firstTime: true, draft: true })]),
+      }),
+    ),
+  )
+  assert.deepEqual(
+    [
+      signalValue(draft.signals, 'time-to-first-response')?.waiting,
+      signal(draft, 'time-to-first-response')?.recommendation,
+    ],
+    [0, undefined],
+  )
 })
 
 test('change request closure counts people’s pull requests closed against opened in the window', () => {

@@ -441,7 +441,8 @@ p.signal-advice {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
-.signals-access {
+.signals-access,
+.signals-reading {
   margin-top: 8px;
 }
 

@@ -47,6 +47,7 @@ export type UnavailableReason =
   | 'remote_workspace' // the files are not in a local worktree (SSH or runtime host, or a fork's parent)
   | 'not_github' // the repository is not on github.com; GitHub checks are not applicable
   | 'truncated' // a listing was truncated: by the matcher, or a paged list cut at its request budget
+  | 'not_ready' // GitHub is still computing the data (HTTP 202); a later audit can read it
   | 'error' // a collector failed
 
 /**
@@ -188,9 +189,10 @@ export interface GitHubEvidence {
   admin: Fact<AdminEvidence | null>
   /**
    * Community engagement evidence, read only with a credential (`unauthenticated` without one) and
-   * within its own request budget. Feeds unscored signals only, never a scored check.
+   * within its own request budget. Feeds unscored signals only, never a scored check. Absent while it
+   * is still being read: the worker saves the report without it first, so the score never waits for it.
    */
-  engagement: Fact<EngagementEvidence>
+  engagement?: Fact<EngagementEvidence>
 }
 
 /**
@@ -208,6 +210,8 @@ export interface EngagementItem {
   /** `author_association` is `FIRST_TIME_CONTRIBUTOR` or `FIRST_TIMER`. */
   firstTime: boolean
   open: boolean
+  /** A draft pull request: its author says it isn't ready for review, so it never counts as waiting. */
+  draft: boolean
   /** ISO 8601 */
   createdAt: string
   /** ISO 8601; null while open. */
@@ -717,9 +721,17 @@ export interface SignalWindow {
   until: string
 }
 
-/** CHAOSS time to first response, over issues and pull requests by people opened in the last 90 days. */
+/**
+ * CHAOSS time to first response, over the issues opened in the last 90 days by people, and the latest
+ * `reviewSample` pull requests opened in that window, whose reviews are read.
+ */
 export interface FirstResponseSignal extends SignalWindow {
+  /** The issues and pull requests the median covers. */
   opened: number
+  /** Pull requests opened in the window, all of them. */
+  pullRequests: number
+  /** Of those, the latest ones covered: at most 10. */
+  pullRequestsSampled: number
   /** Those with a comment or review by someone other than the author or automation. */
   responded: number
   /** Median minutes from opening to that first response; null when none was answered. */
