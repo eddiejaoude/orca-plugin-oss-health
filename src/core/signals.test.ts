@@ -50,6 +50,19 @@ test('GitHub’s untouched FUNDING.yml template names no platform', () => {
   ])
 })
 
+test('reads a hostile FUNDING.yml in linear time', () => {
+  const size = 256 * 1024
+  for (const text of [
+    `github:\n  x${' #'.repeat(size / 2)}\r`,
+    `github:\n  - x${'\t#'.repeat(size / 2)}\u2028`,
+  ]) {
+    const start = performance.now()
+    namedFundingPlatforms(text)
+    const elapsed = performance.now() - start
+    assert.ok(elapsed < 100, `${JSON.stringify(text.slice(0, 12))}…: ${elapsed.toFixed(0)} ms`)
+  }
+})
+
 test('FUNDING.yml is found on GitHub and inherited from the owner, without reading its content', () => {
   const remote = funding(build(emptySnapshot({ repoTree: ['.github/FUNDING.yml'] })))
   assert.deepEqual(remote, {

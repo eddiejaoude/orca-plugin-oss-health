@@ -72,6 +72,10 @@ Rules:
 - **Contents are a bonus.** `readContent` returns null for inherited and repository-tree files, and for a file
   that couldn't be read: decide on existence and say "content not checked". Only checks 2 and 3 can't decide
   without the text; they use `requireContent`, which makes them `not_verified` instead.
+- **Repository text is untrusted, so scan it in linear time.** A crafted file must not stall the worker.
+  Prefer index scans or the shared helpers (`inspectMarkdown`, `codeRanges`, `isTemplate`); a regular
+  expression must not have nested or overlapping quantifiers, and needs a test that matches 256 KiB of
+  hostile input in under 100 ms.
 - **Use `ctx.now` for dates**, never `Date.now()`.
 - **`impact` sets the weight** (critical 5, high 3, medium 2, low 1). Use `critical` only for checks whose
   failure means the project isn't usable as open source.

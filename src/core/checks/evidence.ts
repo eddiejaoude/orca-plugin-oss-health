@@ -1,5 +1,6 @@
 import { type FileQuery, findFiles, readContent } from '../files.ts'
 import type { CheckContext, CheckOutcome, FileEvidence, OutcomeStatus } from '../types.ts'
+import { codeRanges } from './markdown.ts'
 
 export function outcome(
   status: OutcomeStatus,
@@ -113,12 +114,62 @@ export function publishableManifest(ctx: CheckContext): FileEvidence | undefined
   return undefined
 }
 
-const placeholders = /\[INSERT |\{\{[^}]*\}\}|<(?:your|project)|^\s*TODO:\s*$/im
+// The placeholder test reads untrusted repository text, so every scan below is linear.
+const fixedPlaceholders = /\[INSERT |<(?:your|project)/i
+/** `TODO:` alone on a line; the blank class is `\s` without the characters `^` and `$` treat as line ends. */
+const todoLine = /^[^\S\n\r\u2028\u2029]*TODO:[^\S\n\r\u2028\u2029]*$/im
+
+/**
+ * `{{…}}` opening in prose: not in a code span or fenced block, and not a GitHub Actions expression
+ * (`${{ … }}`). Every `{{` before the first `}` after it shares that `}`, so a failed opening skips past it.
+ */
+function hasTemplateBraces(text: string): boolean {
+  if (!text.includes('{{')) return false
+  const code = codeRanges(text)
+  let range = 0
+  for (let from = 0; ; ) {
+    const open = text.indexOf('{{', from)
+    if (open < 0) return false
+    while ((code[range + 1] ?? Number.POSITIVE_INFINITY) <= open) range += 2
+    const codeEnd = code[range + 1]
+    if (codeEnd !== undefined && (code[range] ?? 0) <= open) {
+      from = codeEnd
+      continue
+    }
+    if (text[open - 1] === '$') {
+      from = open + 1
+      continue
+    }
+    const close = text.indexOf('}', open + 2)
+    if (close < 0) return false
+    if (text[close + 1] === '}') return true
+    from = close + 1
+  }
+}
+
+/** `text` without its HTML comments; an unclosed `<!--` and everything after it stay. */
+function withoutHtmlComments(text: string): string {
+  let kept = ''
+  let from = 0
+  for (;;) {
+    const open = text.indexOf('<!--', from)
+    const close = open < 0 ? -1 : text.indexOf('-->', open + 4)
+    if (close < 0) return kept + text.slice(from)
+    kept += text.slice(from, open)
+    from = close + 3
+  }
+}
 
 /** Empty once comments and headings are removed, or holding one of the placeholder patterns. */
 export function isTemplate(text: string): boolean {
-  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, '')
-  return placeholders.test(text) || !withoutComments.replace(/^\s{0,3}#{1,6}\s.*$/gm, '').trim()
+  return (
+    fixedPlaceholders.test(text) ||
+    todoLine.test(text) ||
+    hasTemplateBraces(text) ||
+    !withoutHtmlComments(text)
+      .replace(/^\s{0,3}#{1,6}\s.*$/gm, '')
+      .trim()
+  )
 }
 
 /** A community document by its stem, or by a query when some files with that stem are not documents. */

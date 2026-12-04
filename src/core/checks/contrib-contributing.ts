@@ -7,6 +7,7 @@ const thresholds = checkThresholds.contributing
 export const contributing = fileRule(
   {
     id: 'contrib.contributing',
+    version: 2,
     thresholds,
     title: 'Contributing guide',
     category: 'contributors',

@@ -45,11 +45,28 @@ export function isFundingPlatform(key: string): key is FundingPlatform {
 }
 
 const topLevelKey = /^(["']?)([A-Za-z_]+)\1[ \t]*:(?=[ \t]|$)(.*)$/
-const comment = /(?:^|[ \t])#.*$/
+
+/**
+ * `value` without a YAML comment: from a `#` at the start or after a blank to the end. A line break the
+ * line split keeps (a lone `\r`) ends no comment before it. An index scan, because the pattern
+ * `/(?:^|[ \t])#.*$/` retried `.*` from every `#` and was quadratic on untrusted text.
+ */
+function withoutComment(value: string): string {
+  const lineBreak = Math.max(
+    value.lastIndexOf('\r'),
+    value.lastIndexOf('\u2028'),
+    value.lastIndexOf('\u2029'),
+  )
+  for (let hash = value.indexOf('#', lineBreak + 1); hash >= 0; hash = value.indexOf('#', hash + 1)) {
+    if (hash === 0) return ''
+    if (value[hash - 1] === ' ' || value[hash - 1] === '\t') return value.slice(0, hash - 1)
+  }
+  return value
+}
 
 /** A YAML value that names nothing: GitHub's template leaves every key empty. */
 function isBlank(value: string): boolean {
-  return /^(?:|~|null|Null|NULL|\[\s*\]|""|'')$/.test(value.replace(comment, '').trim())
+  return /^(?:|~|null|Null|NULL|\[\s*\]|""|'')$/.test(withoutComment(value).trim())
 }
 
 /**

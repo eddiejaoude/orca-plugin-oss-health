@@ -4,6 +4,7 @@ import { communityFile } from './evidence.ts'
 export const securityPolicy = fileRule(
   {
     id: 'security.policy',
+    version: 2,
     title: 'Security policy',
     category: 'security',
     impact: 'high',
