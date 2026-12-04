@@ -166,8 +166,8 @@ The community profile endpoint is not used at runtime. It returns `null` for YAM
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
 **File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
-SUPPORT, CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree
-files have no contents. Section 4 says what each check does without them.
+SUPPORT, CHANGELOG, `.github/FUNDING.yml` and the root `package.json`, at most 256 KiB each. Inherited files
+and repository-tree files have no contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
@@ -268,8 +268,13 @@ The calibrated weights total 53:
 | Release management | 5 |
 
 Community engagement and Repository configuration are not scored in the MVP. Community engagement shows
-two unscored signals that come from requests the audit already makes: open good first issues, and days since
-the last commit.
+unscored signals that come from evidence the audit already collects: open good first issues, days since the
+last commit, and the funding file. The funding file is `.github/FUNDING.yml`, which makes GitHub show a
+Sponsor button, found like any inheritable file (section 3): in the worktree or the default branch's tree,
+else in the owner's `.github` repository. It is reported as present or absent, with its provenance and, when
+its content was read, the platforms it names. Only the platform keys GitHub documents are matched and
+recorded, never the usernames or URLs beside them. Many healthy projects don't take funding, so it is never
+a check.
 
 **Constants** (part of each check and of `rulesetVersion`):
 
@@ -556,7 +561,7 @@ report. A changed workspace, target or report requires a new export action. The 
 2. The score under the same gates as the panel: no number below the coverage gate, the "Partial audit"
    label in the middle band, and coverage and `ignoredShare` always.
 3. The change since the previous audit, if there was one.
-4. The category table.
+4. The category table, then the unscored community signals.
 5. The recommendations, in priority order.
 6. Every check's status with provenance, and ignored checks with their reason kind and note.
 7. The count of passing checks whose evidence isn't on the default branch yet.

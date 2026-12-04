@@ -1,6 +1,8 @@
 import { provenance } from '../core/files.ts'
 import { redactSecrets } from '../core/redaction.ts'
+import { listSignals } from '../core/signals.ts'
 import type { AuditReport, CheckStatus } from '../core/types.ts'
+import { describeSignal } from './signals.ts'
 
 export interface ExportOptions {
   workspaceName: string
@@ -112,6 +114,12 @@ export function toMarkdown(report: AuditReport, { workspaceName, previous }: Exp
   for (const category of report.categories) {
     lines.push(
       `| ${plain(category.title)} | ${category.score === null ? '—' : `${Math.round(category.score)}/100`} |`,
+    )
+  }
+  lines.push('', '## Community engagement (not scored)', '', 'These signals never change the score.', '')
+  for (const { label, value, details } of listSignals(report.signals).map(describeSignal)) {
+    lines.push(
+      `- ${plain(label)}: **${plain(value ?? 'Not verified')}**${details.map((text) => ` · ${plain(text)}`).join('')}`,
     )
   }
   lines.push('', '## Recommendations', '')

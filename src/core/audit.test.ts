@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { buildReport } from './audit.ts'
 import { available, emptyRepo, emptySnapshot, fixtureNow, unavailable } from './fixtures.ts'
 import { runChecks } from './runner.ts'
+import { signalValue } from './signals.ts'
 import type { CheckException, FileCheck } from './types.ts'
 
 const now = fixtureNow
@@ -94,7 +95,7 @@ test('only confirmed empty repositories hide an otherwise verified score', () =>
   assert.equal(unknown.score.value, 0)
   assert.equal(empty.repository.empty, true)
   assert.equal(empty.score.value, null)
-  assert.equal(empty.signals.daysSinceLastCommit, null)
+  assert.equal(signalValue(empty.signals, 'days-since-last-commit'), null)
 })
 
 test('auth mode does not affect identical evidence; oldest cached evidence remains visible', () => {
@@ -113,6 +114,6 @@ test('auth mode does not affect identical evidence; oldest cached evidence remai
   )
   assert.deepEqual(anonymous.score, authenticated.score)
   assert.equal(anonymous.sources.github.cachedAt, goodFirstIssues.cachedAt)
-  assert.equal(anonymous.signals.goodFirstIssues, 3)
+  assert.equal(signalValue(anonymous.signals, 'good-first-issues'), 3)
   assert.ok(anonymous.recommendations.every(({ delegable }) => delegable))
 })

@@ -1,0 +1,54 @@
+// How the panel and the export phrase unscored signals: from structured values only, never from text
+// found in the repository.
+import { provenance } from '../core/files.ts'
+import { fundingPlatforms } from '../core/signals.ts'
+import type { Signal, SignalId } from '../core/types.ts'
+
+export interface SignalView {
+  id: SignalId
+  label: string
+  /** Null when the signal was not verified. */
+  value: string | null
+  /** Further facts, each a short phrase. */
+  details: string[]
+}
+
+export function describeSignal(signal: Signal): SignalView {
+  switch (signal.id) {
+    case 'good-first-issues':
+      return {
+        id: signal.id,
+        label: 'Good first issues',
+        value: signal.value === null ? null : String(signal.value),
+        details: [],
+      }
+    case 'days-since-last-commit':
+      return {
+        id: signal.id,
+        label: 'Last commit',
+        value:
+          signal.value === null
+            ? null
+            : signal.value === 0
+              ? 'Today'
+              : `${signal.value} ${signal.value === 1 ? 'day' : 'days'} ago`,
+        details: [],
+      }
+    case 'funding': {
+      const view: SignalView = { id: signal.id, label: 'Funding file', value: null, details: [] }
+      if (!signal.value) return view
+      const { file, platforms } = signal.value
+      if (!file) return { ...view, value: 'Absent' }
+      view.value = 'Present'
+      view.details.push(
+        `${file.path}, ${provenance(file)}`,
+        platforms === null
+          ? 'Platforms not checked: only local files are read'
+          : platforms.length
+            ? `Platforms: ${platforms.map((key) => fundingPlatforms[key]).join(', ')}`
+            : 'Names no documented platform',
+      )
+      return view
+    }
+  }
+}

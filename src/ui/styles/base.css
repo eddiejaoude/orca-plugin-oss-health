@@ -393,24 +393,41 @@ summary {
   font: 500 12px / 1.4 var(--mono);
   color: var(--tone, var(--secondary));
 }
+.signals-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.signals-heading h3 {
+  font-size: 13px;
+}
 .signals {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   margin-top: 8px;
 }
 .signals > div {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   padding: 6px 10px;
 }
-.signals span {
+.signals > div[data-wide] {
+  grid-column: 1 / -1;
+}
+.signal-note {
   color: var(--secondary);
   font-size: 11px;
+}
+p.signal-note {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .signals strong {
   font-size: 12px;
@@ -967,6 +984,9 @@ textarea.prompt {
   }
   .filter-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .signals {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

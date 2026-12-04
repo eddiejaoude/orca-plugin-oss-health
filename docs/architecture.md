@@ -102,6 +102,24 @@ verified. GitHub's REST API can't show
 whether a project is linked to a repository, so Projects that is on is `not_verified`. Without admin rights
 no extra request is made and the section says it needs them.
 
+## Unscored signals
+
+`AuditReport.signals` lists community facts the panel shows under "Community engagement · Not scored" and
+the export under "Community engagement (not scored)", after the category table. Each `Signal` is an `id` and
+a typed value, or null when its evidence was unavailable; `SignalValues` in `src/core/types.ts` maps each id
+to its value type. `collectSignals` in `src/core/signals.ts` builds them from the snapshot, so they need no
+request of their own, and `describeSignal` in `src/report/signals.ts` phrases them for both renderers from
+structured values only. A new signal adds an entry to `SignalValues`, one line to `collectSignals` and one
+case to `describeSignal`.
+
+Signals change neither the score, coverage, categories nor `rulesetVersion`, and no check reads them.
+Reports saved before signals became a list hold `{ goodFirstIssues, daysSinceLastCommit }`; `listSignals`
+reads either shape.
+
+The funding signal finds `.github/FUNDING.yml` with the file matcher, inheritable from the owner's
+`.github` repository. Only a local worktree's copy is read, and only its top-level keys are matched against
+the platforms GitHub documents. The report keeps those keys, never the values beside them.
+
 ## Storage
 
 The keys, from [the MVP specification](mvp-spec.md) §2.7, which also sets the size limits and eviction. Raw

@@ -233,3 +233,34 @@ test('Markdown reports repository settings beside the score, or that they need a
   })
   assert.doesNotMatch(local, /Reported beside the score|Repository settings/)
 })
+
+test('Markdown lists the unscored signals, with only documented funding platforms', () => {
+  const report = buildReport(
+    checks,
+    emptySnapshot({
+      files: {
+        '.github/FUNDING.yml': 'github: octocat\ncustom: ["https://www.paypal.me/octocat"]\nevil: x\n',
+      },
+      github: { goodFirstIssues: available(3) },
+    }),
+    { now: fixtureNow },
+  )
+  const markdown = toMarkdown(report, { workspaceName: 'Widget' })
+  const section = markdown.slice(
+    markdown.indexOf('## Community engagement (not scored)'),
+    markdown.indexOf('## Recommendations'),
+  )
+  assert.match(section, /These signals never change the score\./)
+  assert.match(section, /- Good first issues: \*\*3\*\*/)
+  assert.match(section, /- Last commit: \*\*2 days ago\*\*/)
+  assert.match(
+    section,
+    /- Funding file: \*\*Present\*\* · \.github\/FUNDING\.yml, committed on main · Platforms&#58; GitHub Sponsors, Custom link/,
+  )
+  assert.doesNotMatch(markdown, /octocat|paypal|evil/)
+  const legacy = toMarkdown(
+    { ...report, signals: { goodFirstIssues: null, daysSinceLastCommit: 0 } },
+    { workspaceName: 'Widget' },
+  )
+  assert.match(legacy, /- Good first issues: \*\*Not verified\*\*\n- Last commit: \*\*Today\*\*\n\n/)
+})
