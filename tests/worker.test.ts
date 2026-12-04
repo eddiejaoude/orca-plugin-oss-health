@@ -28,6 +28,8 @@ async function setup(
     remoteUrl?: string
     fetch?: typeof fetch
     token?: string
+    /** The OpenSSF Scorecard opt-in setting. */
+    scorecard?: boolean
     cliEnabled?: boolean
     secondary?: boolean
     protection?: boolean
@@ -68,7 +70,11 @@ async function setup(
       'agent.launch': { terminalId: 'handed-off-terminal' },
       'workspace.create': options.create ?? { workspaceId: 'fix-ws', terminalId: 'fix-terminal' },
     },
-    settings: { autoAudit: options.autoAudit ?? false, agent: 'codex' },
+    settings: {
+      autoAudit: options.autoAudit ?? false,
+      agent: 'codex',
+      scorecard: options.scorecard ?? false,
+    },
     storage: {
       ...(options.cliEnabled ? { auth: { ghCli: true } } : {}),
       ...(options.stored ? { [`audit:${key}`]: JSON.parse(JSON.stringify(options.stored)) } : {}),
@@ -738,4 +744,110 @@ test('a change of target repository starts a new history', async (t) => {
   assert.equal(other.history?.points.length, 1)
   const saved = host.data().storage[`audit:${workspaceKey}`] as { history?: unknown[] } | undefined
   assert.deepEqual(saved?.history, [])
+})
+
+const scorecardOrigin = 'https://api.securityscorecards.dev'
+
+/** A public or private acme/widget on GitHub, with Scorecard results for it. */
+function scorecardFetch(visibility: 'public' | 'private') {
+  const requests: { origin: string; path: string; method?: string; auth: string | null }[] = []
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input))
+    requests.push({
+      origin: url.origin,
+      path: url.pathname,
+      method: init?.method,
+      auth: new Headers(init?.headers).get('Authorization'),
+    })
+    if (url.origin === scorecardOrigin)
+      return Response.json({
+        date: '2026-05-25T01:39:13Z',
+        repo: { name: 'github.com/acme/widget' },
+        score: 7.1,
+        checks: [{ name: 'Code-Review', score: 10, reason: 'all changesets reviewed' }],
+      })
+    if (url.pathname === '/repos/acme/widget')
+      return Response.json({
+        visibility,
+        default_branch: 'main',
+        description: null,
+        homepage: null,
+        topics: [],
+        archived: false,
+        fork: false,
+        has_issues: true,
+        has_discussions: false,
+      })
+    return new Response(null, { status: 404 })
+  }
+  return { requests, fetch }
+}
+
+async function auditWithScorecard(t: TestContext, scorecard: boolean, visibility: 'public' | 'private') {
+  const token = 'ghp_valid_fixture_for_test'
+  const { requests, fetch } = scorecardFetch(visibility)
+  const { worker, workspaceKey } = await setup(t, {
+    remoteUrl: 'git@github.com:acme/widget.git',
+    token,
+    scorecard,
+    fetch,
+  })
+  await worker.request('state.get', {})
+  await worker.request('audit.run', { workspaceKey })
+  const state = await finished(worker)
+  assert.ok(state.reportId)
+  const { markdown } = await worker.request('report.markdown', { workspaceKey, reportId: state.reportId })
+  return { state, markdown, requests, token }
+}
+
+test('OpenSSF Scorecard is never asked while the setting is off', async (t) => {
+  const { state, markdown, requests } = await auditWithScorecard(t, false, 'public')
+  assert.equal(state.scorecard, false)
+  assert.ok(requests.length > 0)
+  assert.deepEqual([...new Set(requests.map(({ origin }) => origin))], ['https://api.github.com'])
+  assert.equal(
+    state.report?.besideScore?.some(({ id }) => id === 'openssf-scorecard'),
+    false,
+  )
+  assert.doesNotMatch(markdown, /OpenSSF Scorecard/)
+})
+
+test('with the setting on, a public repository gets one credential-free Scorecard GET, shown apart', async (t) => {
+  const off = await auditWithScorecard(t, false, 'public')
+  const { state, markdown, requests, token } = await auditWithScorecard(t, true, 'public')
+  assert.equal(state.scorecard, true)
+  assert.deepEqual([...new Set(requests.map(({ origin }) => origin))].sort(), [
+    'https://api.github.com',
+    scorecardOrigin,
+  ])
+  assert.deepEqual(
+    requests.filter(({ origin }) => origin === scorecardOrigin),
+    [{ origin: scorecardOrigin, path: '/projects/github.com/acme/widget', method: 'GET', auth: null }],
+  )
+  assert.ok(
+    requests.some(({ auth }) => auth === `Bearer ${token}`),
+    'GitHub still gets the token',
+  )
+  const section = state.report?.besideScore?.find(({ id }) => id === 'openssf-scorecard')
+  assert.deepEqual(section?.score, { value: 7.1, outOf: 10 })
+  assert.equal(section?.source.ranAt, '2026-05-25T01:39:13.000Z')
+  assert.match(markdown, /### OpenSSF Scorecard[\s\S]*Score 7\.1 of 10\.[\s\S]*Code-Review/)
+  const { score, results, recommendations, rulesetVersion } = state.report ?? {}
+  assert.deepEqual(
+    { score, results, recommendations, rulesetVersion },
+    {
+      score: off.state.report?.score,
+      results: off.state.report?.results,
+      recommendations: off.state.report?.recommendations,
+      rulesetVersion: off.state.report?.rulesetVersion,
+    },
+  )
+})
+
+test('with the setting on, a private repository sends nothing to Scorecard', async (t) => {
+  const { state, requests } = await auditWithScorecard(t, true, 'private')
+  assert.ok(requests.every(({ origin }) => origin === 'https://api.github.com'))
+  const section = state.report?.besideScore?.find(({ id }) => id === 'openssf-scorecard')
+  assert.equal(section?.source.available, false)
+  assert.match(section?.source.message ?? '', /public repositories only/)
 })

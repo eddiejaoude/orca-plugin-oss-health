@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { available, emptyRepo, unavailable } from '../core/fixtures.ts'
+import type { Fact, GitHubRepo } from '../core/types.ts'
+import { readScorecard, type ScorecardCacheEntry, scorecardLimits } from './scorecard.ts'
+
+const repo = { owner: 'acme', name: 'widget', fullName: 'acme/widget' }
+const publicRepo = available(emptyRepo())
+const now = Date.parse('2026-06-01T12:00:00Z')
+const body = {
+  date: '2026-05-25T01:39:13Z',
+  repo: { name: 'github.com/acme/widget', commit: 'abc' },
+  scorecard: { version: 'v5.7.0', commit: 'def' },
+  score: 7.06,
+  checks: [
+    { name: 'Fuzzing', score: 0, reason: 'project is not fuzzed', details: null, documentation: {} },
+    { name: 'Code-Review', score: 10, reason: 'all changesets reviewed', details: ['Info: x'] },
+    { name: 'Signed-Releases', score: -1, reason: 'no releases found' },
+  ],
+}
+
+interface Seen {
+  url: string
+  init: RequestInit | undefined
+}
+
+function harness(answer: (url: URL) => Response | Promise<Response>, stored?: ScorecardCacheEntry) {
+  const seen: Seen[] = []
+  const cache = {
+    entry: stored,
+    get: async () => cache.entry,
+    set: async (entry: ScorecardCacheEntry) => {
+      cache.entry = entry
+    },
+  }
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    seen.push({ url: String(input), init })
+    return answer(new URL(String(input)))
+  }
+  const read = (details: Fact<GitHubRepo> = publicRepo, force = false) =>
+    readScorecard(repo, details, { cache, fetch, now: () => now, force })
+  return { seen, cache, read }
+}
+
+test('asks nothing about a repository GitHub has not confirmed is public', async () => {
+  for (const details of [
+    available(emptyRepo({ visibility: 'private' })),
+    available(emptyRepo({ visibility: 'internal' })),
+    unavailable<GitHubRepo>('network'),
+    unavailable<GitHubRepo>('not_found'),
+  ]) {
+    const { seen, read } = harness(() => assert.fail('No request may be made'))
+    assert.equal(await read(details), null)
+    assert.equal(seen.length, 0)
+  }
+})
+
+test('sends one credential-free GET to the pinned host and narrows the answer', async () => {
+  const { seen, read } = harness(() => Response.json(body))
+  const fact = await read()
+  assert.equal(seen.length, 1)
+  const [{ url, init }] = seen as [Seen]
+  assert.equal(url, 'https://api.securityscorecards.dev/projects/github.com/acme/widget')
+  assert.equal(init?.method, 'GET')
+  assert.equal(init?.redirect, 'manual')
+  assert.equal(init?.credentials, 'omit')
+  assert.ok(init?.signal, 'a request without a timeout can hang the audit')
+  const headers = new Headers(init?.headers)
+  assert.equal(headers.has('Authorization'), false)
+  assert.equal(headers.has('Cookie'), false)
+  assert.deepEqual(fact, {
+    ok: true,
+    value: {
+      date: '2026-05-25T01:39:13.000Z',
+      score: 7.1,
+      checks: [
+        { name: 'Code-Review', score: 10, reason: 'all changesets reviewed' },
+        { name: 'Fuzzing', score: 0, reason: 'project is not fuzzed' },
+        { name: 'Signed-Releases', score: null, reason: 'no releases found' },
+      ],
+    },
+  })
+})
+
+test('a 404 is "not scanned", cached so the next audit asks nothing', async () => {
+  const { seen, read } = harness(() => new Response(null, { status: 404 }))
+  const first = await read()
+  assert.equal(first?.ok === false && first.reason, 'not_found')
+  const second = await read()
+  assert.equal(second?.ok === false && second.reason, 'not_found')
+  assert.equal(second?.cachedAt, new Date(now).toISOString())
+  assert.equal(seen.length, 1)
+})
+
+test('never follows a redirect, even to the same host', async () => {
+  for (const location of ['https://evil.example/steal', 'https://api.securityscorecards.dev/other']) {
+    const { seen, read } = harness(() => new Response(null, { status: 302, headers: { location } }))
+    const fact = await read()
+    assert.equal(fact?.ok === false && fact.reason, 'error')
+    assert.equal(seen.length, 1)
+  }
+})
+
+test('malformed, mismatched and oversized answers are unavailable, never results', async () => {
+  const huge = 'x'.repeat(scorecardLimits.bytes + 1)
+  const stream = () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (let sent = 0; sent <= scorecardLimits.bytes; sent += 64 * 1024)
+            controller.enqueue(new TextEncoder().encode(' '.repeat(64 * 1024)))
+          controller.close()
+        },
+      }),
+    )
+  const cases: [string, () => Response][] = [
+    ['not JSON', () => new Response('<html>maintenance</html>')],
+    ['no checks', () => Response.json({ ...body, checks: 'none' })],
+    ['score out of range', () => Response.json({ ...body, score: 11 })],
+    [
+      'check score out of range',
+      () => Response.json({ ...body, checks: [{ name: 'Fuzzing', score: 12, reason: '' }] }),
+    ],
+    [
+      'markup in a check name',
+      () => Response.json({ ...body, checks: [{ name: '<img src=x>', score: 1, reason: '' }] }),
+    ],
+    ['another repository', () => Response.json({ ...body, repo: { name: 'github.com/acme/other' } })],
+    ['no date', () => Response.json({ ...body, date: 'yesterday' })],
+    [
+      'too many checks',
+      () =>
+        Response.json({
+          ...body,
+          checks: Array.from({ length: scorecardLimits.checks + 1 }, (_, i) => ({
+            name: `C${i}`,
+            score: 1,
+            reason: '',
+          })),
+        }),
+    ],
+    ['declared too large', () => new Response(huge, { headers: { 'content-length': String(huge.length) } })],
+    ['streamed too large', stream],
+    ['server error', () => new Response('{}', { status: 503 })],
+  ]
+  for (const [label, answer] of cases) {
+    const { read, cache } = harness(answer)
+    const fact = await read()
+    assert.equal(fact?.ok, false, label)
+    assert.equal(fact?.ok === false && fact.reason, 'error', label)
+    assert.equal(cache.entry, undefined, `${label} must not be cached`)
+  }
+})
+
+test('reasons become one capped line of plain text', async () => {
+  const reason = `line one\u0000\u001b[31m\nline two\u202e ${'y'.repeat(500)}`
+  const { read } = harness(() => Response.json({ ...body, checks: [{ name: 'Fuzzing', score: 3, reason }] }))
+  const fact = await read()
+  assert.ok(fact?.ok)
+  const [check] = fact.value.checks
+  assert.ok(check)
+  assert.ok(check.reason.length <= scorecardLimits.reason)
+  assert.match(check.reason, /^line one \[31m line two y+…$/)
+})
+
+test('reuses an answer for a day, or 10 minutes on Re-audit, and falls back to it offline', async () => {
+  const fetchedAt = new Date(now - 60 * 60 * 1000).toISOString()
+  const stored: ScorecardCacheEntry = {
+    fact: { ok: true, value: { date: '2026-05-25T01:39:13.000Z', score: 5, checks: [] } },
+    fetchedAt,
+  }
+  const reused = harness(() => assert.fail('A fresh answer must be reused'), stored)
+  assert.equal((await reused.read())?.cachedAt, fetchedAt)
+
+  const refreshed = harness(() => Response.json(body), stored)
+  const fresh = await refreshed.read(publicRepo, true)
+  assert.equal(refreshed.seen.length, 1)
+  assert.equal(fresh?.ok && fresh.value.score, 7.1)
+  assert.equal(fresh?.cachedAt, undefined)
+
+  const offline = harness(() => Promise.reject(new TypeError('fetch failed')), stored)
+  const fallback = await offline.read(publicRepo, true)
+  assert.equal(fallback?.ok && fallback.cachedAt, fetchedAt)
+
+  const nothing = harness(() => Promise.reject(new TypeError('fetch failed')))
+  const failed = await nothing.read()
+  assert.equal(failed?.ok === false && failed.reason, 'network')
+})

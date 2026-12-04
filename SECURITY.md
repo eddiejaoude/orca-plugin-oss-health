@@ -24,4 +24,8 @@ The plugin runs with your user account's access as an Orca `trusted-worker`. The
   prompt. A prompt holds only the check's fixed template, the validated repository and branch names, and the
   check's own constant paths.
 - The plugin writing to a repository, or to GitHub, without the user's explicit action.
-- Data sent anywhere other than `api.github.com`.
+- Data sent anywhere other than `api.github.com` and, when you turn on **Show OpenSSF Scorecard**, a
+  credential-free `GET` to `api.securityscorecards.dev` for a public repository. Any request to that host
+  while the setting is off, for a private repository or carrying a credential is in scope.
+- OpenSSF Scorecard's answer reaching the score or an agent prompt, or being rendered as anything but plain
+  text.

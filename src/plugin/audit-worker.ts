@@ -4,6 +4,7 @@ import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { redactSecrets } from '../core/redaction.ts'
 import { type EvaluatedCheck, runChecks } from '../core/runner.ts'
+import { scorecardSectionId } from '../core/scorecard.ts'
 import { prioritise, scoreResults } from '../core/scoring.ts'
 import type {
   AuditReport,
@@ -16,6 +17,7 @@ import type {
 import { ghCliToken, hasGhCli, resolveAuth } from '../github/auth.ts'
 import { createClient } from '../github/client.ts'
 import { collectGitHubEvidence } from '../github/evidence.ts'
+import { readScorecard } from '../github/scorecard.ts'
 import type { GitReader } from '../local/git.ts'
 import { parseRepoRef } from '../local/remotes.ts'
 import { collectWorktree } from '../local/worktree.ts'
@@ -45,6 +47,8 @@ const recentMs = 10 * 60 * 1000
 /** How long a new-worktree start recorded in storage blocks another, after the worker restarted. */
 const worktreeReservationMs = 10 * 60 * 1000
 const saveError = 'Could not save this audit. It may be lost when Orca restarts.'
+/** The opt-in setting for OpenSSF Scorecard results; off by default (orca-plugin.json). */
+const scorecardSetting = 'scorecard'
 const githubToken = 'githubToken'
 const noGithub: Fact<never> = {
   ok: false,
@@ -304,6 +308,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       error: failures.get(key) ?? null,
       saveError: unsaved.has(key) ? saveError : null,
       auth,
+      scorecard: (await orca.settings.get(scorecardSetting)) === true,
     }
   }
 
@@ -410,7 +415,24 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
               ? details.message
               : null),
         }
-        const facts = { ...base, github: collected.github, ownerDefaults: collected.ownerDefaults }
+        // A second host: only after the user opted in, and only for a repository GitHub confirmed is public.
+        const scorecard =
+          (await orca.settings.get(scorecardSetting)) === true
+            ? await readScorecard(target.repo, details, {
+                cache: storage.scorecardCache(target.repo.fullName, () => unsaved.add(key)),
+                fetch: options.fetch,
+                now,
+                signal,
+                force,
+              })
+            : undefined
+        if (jobs.get(key) !== job) return
+        const facts = {
+          ...base,
+          github: collected.github,
+          ownerDefaults: collected.ownerDefaults,
+          ...(scorecard === undefined ? {} : { scorecard }),
+        }
         snapshot = treeOnly
           ? { ...facts, fileSource: 'repo-tree', repoTree: collected.repoTree ?? remoteFiles }
           : { ...facts, fileSource: 'worktree' }
@@ -564,6 +586,12 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     }
     return state(sel)
   })
+  orca.settings.onDidChange(({ key }) => {
+    if (key !== scorecardSetting) return
+    void focused()
+      .then((sel) => sel && postState(sel))
+      .catch(() => {})
+  })
   orca.panels.handle('audit.run', async (input) => ({ started: start(await guarded(input), true) }))
   orca.panels.handle('target.override', async (input) => {
     const sel = await guarded(input)
@@ -632,10 +660,16 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     if (!record || !sameRepo(record.latest.repo, sel.target.repo) || input.reportId !== reportId(record))
       refuse('conflict', 'The report has changed. Choose Export Markdown again.')
     const { name } = sel.workspace.info
+    const { latest } = record
+    // An audit made while Scorecard was on keeps its section; it is shown only while the setting is on.
+    const shown =
+      (await orca.settings.get(scorecardSetting)) === true
+        ? latest
+        : { ...latest, besideScore: latest.besideScore?.filter(({ id }) => id !== scorecardSectionId) }
     return {
-      markdown: toMarkdown(record.latest, {
+      markdown: toMarkdown(shown, {
         workspaceName: name,
-        previous: previousAudit(record.latest, record.history.at(-1), checks),
+        previous: previousAudit(latest, record.history.at(-1), checks),
       }),
       suggestedName: reportFilename(record.latest, name),
     }

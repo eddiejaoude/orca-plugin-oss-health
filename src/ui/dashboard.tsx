@@ -1,5 +1,6 @@
 import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
+import { scorecardSectionId } from '../core/scorecard.ts'
 import type {
   AuditReport,
   BesideScoreSection,
@@ -701,17 +702,33 @@ function BesideScore({ section, actions }: { section: BesideScoreSection; action
           <div class="eyebrow">Not scored</div>
           <h2 id={headingId}>{section.title}</h2>
         </div>
-        <span class="chip" data-tone={source.available ? (tone ?? 'good') : undefined}>
-          {source.available
-            ? `${passed}/${items.length} passed`
-            : needsCredential
+        <span class="chip" data-tone={source.available && !section.score ? (tone ?? 'good') : undefined}>
+          {!source.available
+            ? needsCredential
               ? 'Needs access'
-              : 'Unavailable'}
+              : 'Unavailable'
+            : section.score
+              ? `Score ${section.score.value} of ${section.score.outOf}`
+              : `${passed}/${items.length} passed`}
         </span>
       </div>
       <p class="section-note">
         {section.description}
-        {source.cachedAt ? ` ${cachedLabel(source.cachedAt)}.` : ''}
+        {source.ranAt ? (
+          <>
+            {' Results dated '}
+            <time dateTime={source.ranAt}>
+              {new Date(source.ranAt).toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </time>
+            {source.cachedAt ? `. ${cachedLabel(source.cachedAt)}.` : ', read during this audit.'}
+          </>
+        ) : source.cachedAt ? (
+          ` ${cachedLabel(source.cachedAt)}.`
+        ) : null}
       </p>
       {source.available ? (
         <div class="checks">
@@ -892,6 +909,14 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
           branch.
         </p>
       ) : null}
+      {report?.repository.visibility === 'public' &&
+      (!state.scorecard || !report.besideScore?.some(({ id }) => id === scorecardSectionId)) ? (
+        <p>
+          {state.scorecard
+            ? 'Re-audit to read OpenSSF Scorecard results.'
+            : 'OpenSSF Scorecard results are off. To show them beside the score, turn on Show OpenSSF Scorecard in Orca Settings → Plugins → Open Source Health.'}
+        </p>
+      ) : null}
       <p>Self-assessed. An improvement indicator, not a certification.</p>
       <div class="action-row">
         <button class="button" type="button" onClick={actions.settings}>
@@ -969,9 +994,11 @@ export function Dashboard({
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
                 {state.history ? <History history={state.history} /> : null}
-                {state.report.besideScore?.map((section) => (
-                  <BesideScore key={section.id} section={section} actions={actions} />
-                ))}
+                {state.report.besideScore
+                  ?.filter(({ id }) => state.scorecard || id !== scorecardSectionId)
+                  .map((section) => (
+                    <BesideScore key={section.id} section={section} actions={actions} />
+                  ))}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

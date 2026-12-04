@@ -71,6 +71,7 @@ const publicState = {
   error: null,
   saveError: null,
   auth: { mode: 'anonymous', ghCliEnabled: false, tokenSaved: false, canSaveToken: true, problem: null },
+  scorecard: false,
 } satisfies Extract<PanelState, { kind: 'repo' }>
 
 function unavailableReport(reason: UnavailableReason, message: string): AuditReport {
@@ -131,6 +132,53 @@ export const examples: { label: string; state: PanelState }[] = [
               activity: available({ discussionStarted: true, wikiEdited: false, complete: true }),
             }),
           },
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'OpenSSF Scorecard',
+    state: {
+      ...publicState,
+      scorecard: true,
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          scorecard: {
+            ok: true,
+            cachedAt: '2026-06-01T09:00:00Z',
+            value: {
+              date: '2026-05-25T01:39:13.000Z',
+              score: 6.4,
+              checks: [
+                {
+                  name: 'Branch-Protection',
+                  score: 3,
+                  reason: 'branch protection is not maximal on development and all release branches',
+                },
+                { name: 'Code-Review', score: 10, reason: 'all changesets reviewed' },
+                { name: 'Fuzzing', score: 0, reason: 'project is not fuzzed' },
+                { name: 'Signed-Releases', score: null, reason: 'no releases found' },
+              ],
+            },
+          },
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'OpenSSF Scorecard not scanned',
+    state: {
+      ...publicState,
+      scorecard: true,
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          scorecard: unavailable('not_found', 'OpenSSF Scorecard has not scanned this repository.'),
         },
         { now },
       ),

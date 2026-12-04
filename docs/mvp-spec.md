@@ -97,11 +97,13 @@ The panel is desktop-only and English-only.
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
+   | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time, only while the `scorecard` setting is on (section 7) | repository |
    | `auth` | `{ ghCli: boolean }` | global |
    | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers (section 8) | workspace |
 
    - **Eviction.** Before each write, the worker counts keys and size. Above 900 keys or 4 MiB, it deletes the
-     oldest `gh:` entries first, then the oldest `audit:` entries, until it is under 800 keys and 3.5 MiB.
+     oldest `gh:` and `scorecard:` entries first, then the oldest `audit:` entries, until it is under 800 keys
+     and 3.5 MiB.
      `prefs:`, `target:`, `worktree:` and `auth` are never evicted.
    - **A refused write** (`storage.set` rejects) never loses the audit on screen. The panel shows "Couldn't
      save this audit; it will be lost when Orca restarts."
@@ -468,7 +470,23 @@ evidence follows section 3.
 - One GitHub client, pinned to `https://api.github.com`, sends only `GET` requests. It sends no token to any
   other host, and it never follows redirects off `api.github.com`.
 - The panel never renders repository text as HTML. Preact escapes text, and nothing uses `dangerouslySetInnerHTML`.
-- There is no telemetry or analytics. The only network host is `api.github.com`.
+- There is no telemetry or analytics. The plugin talks to two network hosts: `api.github.com`, and
+  `api.securityscorecards.dev` for opt-in OpenSSF Scorecard results.
+- **OpenSSF Scorecard** (setting `scorecard`, off by default). While it is off, nothing is sent to
+  `api.securityscorecards.dev`. While it is on, after the GitHub evidence, the worker sends one
+  `GET /projects/github.com/{owner}/{repo}` there, and only when GitHub confirmed the repository is public:
+  never for a private or internal repository, or when its visibility is unknown. A separate client is pinned
+  to that origin and path. It sends no `Authorization` header, cookie or other credential, follows no
+  redirect (a 3xx is "not available"), and gives up after 8 seconds. The answer is untrusted API text: the
+  body is capped at 512 KiB, the shape is validated (the repository must match; at most 50 checks; scores
+  0–10, or -1 for no score), and each reason becomes one line of plain text of at most 300 characters.
+  Only the run date, the overall score and each check's name, score and reason are kept. A 404 (Scorecard
+  has not scanned the repository), a network failure or an unreadable answer shows as not available, with
+  one sentence, never as a failure. The narrowed answer is cached as `scorecard:<owner>/<repo>` (section 2.7)
+  and reused for a day, or 10 minutes on **Re-audit**; a network failure falls back to it at any age. The
+  results are shown and exported beside the score with Scorecard's run date and when they were read
+  ([architecture](architecture.md#reported-beside-the-score)). They never change the score, coverage,
+  recommendations or `rulesetVersion`, and never reach an agent prompt.
 - The plugin never writes to the audited repository or to GitHub itself. The one exception is a hand-off
   to a new worktree: only after the user chooses **Start agent** with **New worktree** does the worker ask
   Orca (`workspace.create`) to create a branch and worktree in the focused workspace's project, named from
@@ -571,7 +589,7 @@ for Markdown, and it never contains tokens or absolute local paths.
 | Phase | Capabilities | Contributions |
 | --- | --- | --- |
 | MVP | `workspace:read`, `storage:own`, `secrets:own`, `settings:own`, `agent:launch`, `agent:read` | one panel; settings `agent` and `autoAudit`; no events (the panel subscribes to `workspace.changed` while open) |
-| Phase 2 | + `workspace:create` (a new worktree per fix) | — |
+| Phase 2 | + `workspace:create` (a new worktree per fix) | setting `scorecard` (no new capability) |
 
 The MVP requests its full set from the first release, so later phases need as few new approvals as possible.
 Phase 2 adds `workspace:create`, so Orca asks users to approve that update once more.
@@ -582,6 +600,7 @@ Settings:
 | --- | --- | --- | --- |
 | `agent` | string | `claude` | `claude`, `codex`, `copilot`, `cursor`, `devin`, `opencode`, `omp`, `pi` (labelled Claude Code, Codex, GitHub Copilot, Cursor, Devin, OpenCode, omp, Pi) |
 | `autoAudit` | boolean | `true` | on: the triggers in section 6. Off: only **Re-audit** |
+| `scorecard` | boolean | `false` | on: OpenSSF Scorecard results for public repositories, beside the score (section 7). Off: no request to `api.securityscorecards.dev` |
 
 ## 10. Quality bar
 
@@ -653,6 +672,11 @@ Repository settings is expected to pass on this repository, except where its evi
 (Discussions use, on an active repository, and Projects; see [architecture](architecture.md#reported-beside-the-score)).
 Secret scanning, push protection and Dependabot security updates were turned on for this
 ([#65](https://github.com/eddiejaoude/orca-plugin-oss-health/pull/65)).
+
+OpenSSF Scorecard results are not expected to pass: they are another project's assessment, shown for
+information. OpenSSF Scorecard had not scanned this repository when the section was added
+([#18](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/18)), so with the setting on it shows
+as not available.
 
 None recorded.
 

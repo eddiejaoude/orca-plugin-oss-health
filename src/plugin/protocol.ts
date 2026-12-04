@@ -162,6 +162,8 @@ export type PanelState =
       /** Set when the audit could not be saved (storage refused the write). */
       saveError: string | null
       auth: AuthStatus
+      /** The user turned on OpenSSF Scorecard results (the `scorecard` setting). */
+      scorecard: boolean
     }
 
 /**
