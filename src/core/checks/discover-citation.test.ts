@@ -20,6 +20,18 @@ test('passes with CITATION.cff at the root, locally or on GitHub', () => {
   assert.equal(both.files?.[0]?.path, 'CITATION.cff')
 })
 
+test('warns on a root citation file GitHub does not read, even without README content', () => {
+  for (const path of ['citation.cff', 'CITATION.bib', 'CITATION']) {
+    const outcome = run(emptySnapshot({ repoTree: ['README.md', path] }))
+    assert.equal(outcome.status, 'warn', path)
+    assert.match(
+      outcome.evidence.join(' '),
+      new RegExp(`Found ${path.replace('.', '\\.')}, but GitHub reads only`),
+    )
+    assert.deepEqual(outcome.suggestedPaths, ['CITATION.cff'])
+  }
+})
+
 test('warns when the README asks to be cited and there is no citation file', () => {
   const signals = [
     'Archived at https://doi.org/10.5281/zenodo.1234567.',

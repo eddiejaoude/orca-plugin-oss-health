@@ -80,11 +80,18 @@ export const citation = fileRule(
         readmes,
       )
     }
-    return outcome(
-      'warn',
-      `The README has ${signal.label}, but there is no ${citationPath} at the root.`,
-      readmes,
-      [citationPath],
-    )
+    const label = inspectMarkdown(text, citationHeading).matches
+      ? 'a citation heading'
+      : citationSignals.find(({ pattern }) => pattern.test(text))?.label
+    if (!label) {
+      return outcome(
+        'not_applicable',
+        'The README has no DOI, arXiv reference, BibTeX entry, citation heading or request to cite the project.',
+        readmes,
+      )
+    }
+    return outcome('warn', `The README has ${label}, but there is no ${citationPath} at the root.`, readmes, [
+      citationPath,
+    ])
   },
 )
