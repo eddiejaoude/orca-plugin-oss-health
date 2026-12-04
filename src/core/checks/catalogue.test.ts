@@ -129,7 +129,7 @@ test('Markdown headings in fences do not count, and non-Markdown and remote READ
   expectStatus(remote, 'docs.readme', 'pass')
   expectStatus(remote, 'docs.readme-install', 'not_verified')
   expectStatus(remote, 'docs.readme-usage', 'not_verified')
-  expectStatus(remote, 'discover.citation', 'not_verified')
+  expectStatus(remote, 'discover.citation', 'not_applicable')
 })
 
 test('community warnings require readable content and inheritable alternatives work offline', () => {

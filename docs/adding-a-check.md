@@ -70,9 +70,8 @@ Rules:
   children. A conclusive miss returns an empty array. When evidence is unavailable, the helper throws
   and the runner reports the check as `not_verified`. Never treat missing evidence as "absent".
 - **Contents are a bonus.** `readContent` returns null for inherited and repository-tree files, and for a file
-  that couldn't be read: decide on existence and say "content not checked". Only checks 2, 3 and 16 can't
-  decide without the text (16 only to decide whether it applies); they use `requireContent`, which makes
-  them `not_verified` instead.
+  that couldn't be read: decide on existence and say "content not checked". Only checks 2 and 3 can't decide
+  without the text; they use `requireContent`, which makes them `not_verified` instead.
 - **Use `ctx.now` for dates**, never `Date.now()`.
 - **`impact` sets the weight** (critical 5, high 3, medium 2, low 1). Use `critical` only for checks whose
   failure means the project isn't usable as open source.

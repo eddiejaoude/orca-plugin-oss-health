@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { buildReport } from '../audit.ts'
 import { createContext, NotVerifiedError } from '../context.ts'
-import { emptySnapshot, fixtureNow, unavailable } from '../fixtures.ts'
+import { available, emptySnapshot, fixtureNow, listing, unavailable, worktree } from '../fixtures.ts'
+import type { RepoSnapshot } from '../types.ts'
 import { citation } from './discover-citation.ts'
+import { checks } from './index.ts'
 
 const run = (snapshot = emptySnapshot()) => citation.evaluate(createContext(snapshot, fixtureNow))
 
@@ -11,31 +15,48 @@ test('passes with CITATION.cff at the root, locally or on GitHub', () => {
   assert.equal(local.status, 'pass')
   assert.equal(local.files?.[0]?.path, 'CITATION.cff')
   assert.equal(run(emptySnapshot({ repoTree: ['README.md', 'CITATION.cff'] })).status, 'pass')
+  const both = run(emptySnapshot({ repoTree: ['CITATION.CFF', 'CITATION.cff'] }))
+  assert.equal(both.status, 'pass')
+  assert.equal(both.files?.[0]?.path, 'CITATION.cff')
 })
 
 test('warns when the README asks to be cited and there is no citation file', () => {
   const signals = [
     'Archived at https://doi.org/10.5281/zenodo.1234567.',
     'DOI: 10.1000/xyz123',
+    'doi 10.1000/xyz123',
+    '[![DOI](https://zenodo.org/badge/latestdoi/123456)](https://zenodo.org/badge/latestdoi/123456)',
     'Preprint: https://arxiv.org/abs/2101.00001',
     'See arXiv:2101.00001 for details.',
     '```bibtex\n@software{tool2026,\n  title = {Tool}\n}\n```',
+    '@dataset{tool_data,\n  title = {Data}\n}',
+    '@unpublished{draft,\n  title = {Draft}\n}',
+    '@conference{talk,\n  title = {Talk}\n}',
     '# Tool\n\n## Citation\n\nSee below.',
+    '## 📖 Citation',
+    '## 5. Citation',
+    '## Citing JAX',
     'How to cite\n-----------\n',
     'If you use this in research, please cite it.',
+    'If you use it, please cite:',
     'When citing this software, use the release DOI.',
+    'You can cite this\npaper as follows.',
+    'If it helps, consider citing:',
   ]
   for (const text of signals) {
     const outcome = run(emptySnapshot({ files: { 'README.md': text } }))
     assert.equal(outcome.status, 'warn', text)
     assert.deepEqual(outcome.suggestedPaths, ['CITATION.cff'])
   }
+  const heading = run(emptySnapshot({ files: { 'README.md': '## Citation' } }))
+  assert.match(heading.evidence.join(' '), /citation heading/)
 })
 
-test('does not count a citation file anywhere but the root, or with another case', () => {
-  for (const path of ['docs/CITATION.cff', '.github/CITATION.cff', 'citation.cff']) {
+test('does not count a citation file outside the root', () => {
+  for (const path of ['docs/CITATION.cff', '.github/CITATION.cff']) {
     const outcome = run(emptySnapshot({ files: { 'README.md': 'Please cite our paper.', [path]: '' } }))
     assert.equal(outcome.status, 'warn', path)
+    assert.match(outcome.evidence.join(' '), /The README has a request to cite/)
   }
 })
 
@@ -43,18 +64,47 @@ test('does not apply to a README without citation signals, or without a README',
   const plain = [
     '# Tool\n\nA command-line tool. Run `tool --help` to get started.',
     'Cite sources in your issue reports.',
+    'When adding an entry, please cite a source.',
+    'In your pull request, please cite the issue number.',
+    'This plugin teaches students how to cite sources in Markdown.',
+    '## Citation styles',
+    '## Citing sources in your notes',
     '```\n## Citation\n```',
     'Version 10.1234/beta of the paper theme.',
   ]
   for (const text of plain) {
     const outcome = run(emptySnapshot({ files: { 'README.md': text } }))
     assert.equal(outcome.status, 'not_applicable', text)
-    assert.match(outcome.evidence.join(' '), /no DOI, arXiv reference, BibTeX entry or request to cite/)
+    assert.match(
+      outcome.evidence.join(' '),
+      /no DOI, arXiv reference, BibTeX entry, citation heading or request to cite/,
+    )
   }
   assert.equal(run().status, 'not_applicable')
 })
 
-test('is not verified when the README could not be read', () => {
-  assert.throws(() => run(emptySnapshot({ repoTree: ['README.md'] })), NotVerifiedError)
+test('does not apply when the README content was not checked, remotely or locally', () => {
+  const unreadable: RepoSnapshot = {
+    ...emptySnapshot(),
+    worktree: available(worktree({}, { listing: listing('worktree', ['README.md']) })),
+  }
+  for (const snapshot of [emptySnapshot({ repoTree: ['README.md'] }), unreadable]) {
+    const outcome = run(snapshot)
+    assert.equal(outcome.status, 'not_applicable')
+    assert.match(outcome.evidence.join(' '), /README content not checked/)
+  }
+})
+
+test('costs no coverage on the recorded remote audit of golang/go', () => {
+  const recorded = JSON.parse(
+    readFileSync(new URL('../__fixtures__/public-audits.json', import.meta.url), 'utf8'),
+  ) as RepoSnapshot[]
+  const go = recorded.find((snapshot) => snapshot.repo?.fullName === 'golang/go')
+  assert.ok(go)
+  const { score } = buildReport(checks, go, { now: new Date(go.collectedAt) })
+  assert.equal(score.display, 'full')
+})
+
+test('is not verified when the file listing could not be read', () => {
   assert.throws(() => run({ ...emptySnapshot(), worktree: unavailable('network') }), NotVerifiedError)
 })

@@ -247,7 +247,7 @@ The **Result** column is the only source of each check's outcomes.
 | 13 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
 | 14 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |
 | 15 | `discover.license-detected` | Discoverability | low (1) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
-| 16 | `discover.citation` | Discoverability | low (1) | low | file | `CITATION.cff` at the root (exact name, never inherited); otherwise the README text, for the citation signals below | pass when the file exists / warn when the README has a citation signal and the file is missing; N/A when there is no README or it has no citation signal; not verified when the file is missing and the README can't be read |
+| 16 | `discover.citation` | Discoverability | low (1) | low | file | A root file named `CITATION` or `CITATION.*` (any case, never inherited); otherwise the README text, for the citation signals below | pass when `CITATION.cff` exists (exact name) / warn when another root citation file exists (`citation.cff`, `CITATION.bib`, `CITATION`: GitHub reads only `CITATION.cff`), or when the README has a citation signal; N/A when there is no README, it has no citation signal, or its content was not checked ("README content not checked") |
 | 17 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn when readable and containing a placeholder |
 | 18 | `security.private-reporting` | Security and maintenance | medium (2) | low | setting | private vulnerability reporting `enabled` | pass / fail; N/A while private |
 | 19 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A when there is no dependency manifest and no workflow |
@@ -293,17 +293,24 @@ the last commit.
   `environment.yml`, and any lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock*`,
   `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`).
 - **Citation signals** (check 16), case-insensitive, anywhere in the README text unless noted:
-  - a DOI: `doi.org/10.` or `doi: 10.` followed by a registrant code and `/`;
+  - a DOI: `doi.org/10.`, `doi: 10.` or `doi 10.` followed by a registrant code and `/`, or a Zenodo
+    badge (`zenodo.org/badge/latestdoi/`, `zenodo.org/badge/DOI/`);
   - an arXiv reference: `arxiv.org/abs/`, `arxiv.org/pdf/` or `arXiv:` and an identifier;
-  - a BibTeX entry: `@article{`, `@book{`, `@incollection{`, `@inproceedings{`, `@manual{`,
-    `@mastersthesis{`, `@misc{`, `@online{`, `@phdthesis{`, `@software{` or `@techreport{`;
-  - a Markdown heading, outside code fences, that starts with `Citation`, `Citations`, `Citing` or
-    `How to cite`;
-  - a request to cite: `please cite`, `how to cite`, or `cite`/`citing` followed by `this` or `our` and one
-    of `article`, `library`, `package`, `paper`, `project`, `repository`, `software`, `tool` or `work`.
+  - a BibTeX or BibLaTeX entry: `@article{`, `@book{`, `@booklet{`, `@conference{`, `@dataset{`,
+    `@inbook{`, `@incollection{`, `@inproceedings{`, `@manual{`, `@mastersthesis{`, `@misc{`,
+    `@online{`, `@phdthesis{`, `@proceedings{`, `@report{`, `@software{`, `@techreport{`, `@thesis{`
+    or `@unpublished{`;
+  - a Markdown heading, outside code fences, that after any numbering or emoji is only `Citation` or
+    `Citations`, or `Citing`, `Cite` or `How to cite` followed by at most two words (`Citing JAX`);
+  - a request to cite: `please cite` or `how to cite` followed by `us`, `it`, `this`, `our`,
+    `the following`, `as follows` or a colon; `cite us`; `consider citing`; or `cite`/`citing` followed
+    by `this` or `our` and one of `article`, `library`, `package`, `paper`, `project`, `repository`,
+    `software`, `tool` or `work`. Words may be separated by any whitespace, including a line break.
 
-  These name research output, so a README without them is not research software and check 16 does not
-  apply. A bare "paper" or "citation" is not a signal: it is common in other senses ("paper theme",
+  These mark a project that publishes or asks for citations. A DOI, arXiv link or BibTeX entry counts
+  even when it points to someone else's paper (a list of papers, an RFC DOI, the algorithm a library
+  implements): the rule stays fixed text matching, the check only warns, and a maintainer can exclude
+  it. A bare "paper" or "citation" is not a signal: it is common in other senses ("paper theme",
   a list of checks that names this one).
 
 **Content rules.**
@@ -311,8 +318,8 @@ the last commit.
 - Existence decides `pass` or `fail`.
 - Content can only lower `pass` to `warn`, and only where the file is readable (a local worktree file).
 - An inherited or remote file that exists passes, with "content not checked" in its evidence.
-- Only checks 2, 3 and 16 need contents, so only they are `not_verified` without them. Check 16 needs
-  them only when `CITATION.cff` is missing, to decide whether it applies.
+- Only checks 2 and 3 need contents, so only they are `not_verified` without them. Check 16 uses the
+  README only to decide whether it applies: when that content is not checked, it is `not_applicable`.
 - Heuristic checks (2, 3, 16) never fail, so a non-English or non-Markdown README is never failed.
 
 These are left out on purpose, because REST cannot verify them without admin rights or many requests:
@@ -438,7 +445,7 @@ The full results follow after collection completes. The "Gate" column assumes no
 | GitHub Enterprise or `ghe.com` remote | GitHub-like host other than github.com | "GitHub Enterprise isn't supported yet." No token is ever sent there | as "not on GitHub" |
 | Fork | `fork: true` | "Fork of `X`. Audit this fork or `X`?" The choice is remembered per repository. Choosing `X` audits `X`'s GitHub evidence and `X`'s repository tree, not the local worktree | the chosen repository |
 | SSH or `runtime:` workspace, no `owner/repo` yet | `hostId` starts with `ssh:` or `runtime:` | "These files are on another machine. Which GitHub repository is this?" with an `owner/repo` field (section 8 patterns), stored under `target:<workspace key>`. No checks run until it is set | no audit |
-| SSH or `runtime:` workspace, `owner/repo` set | as above | "Auditing `<default branch>` on GitHub." Files come from the repository tree | checks 2 and 3 `not_verified`, and 16 unless `CITATION.cff` exists; score and level otherwise |
+| SSH or `runtime:` workspace, `owner/repo` set | as above | "Auditing `<default branch>` on GitHub." Files come from the repository tree | checks 2 and 3 `not_verified`; score and level otherwise |
 | Rate-limited | `x-ratelimit-remaining: 0`, 403 or 429, `retry-after` | Stored GitHub results with their age, "Resets at HH:MM", and fresh local checks | from the evidence available |
 | Offline, proxy or DNS failure | `fetch` rejects | "Can't reach api.github.com." GitHub checks show as `not_verified`, never as failed | no overall number without stored facts |
 | Archived repository | `archived: true` | Banner. Checks 9 and 22 are `not_applicable` | score and level |
