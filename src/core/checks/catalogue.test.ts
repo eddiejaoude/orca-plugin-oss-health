@@ -27,10 +27,12 @@ const project = withFiles({
   '.github/ISSUE_TEMPLATE/report.yml': 'name: Report a problem',
   'docs/PULL_REQUEST_TEMPLATE/change.md': 'Explain and verify the change.',
   'SECURITY.md': 'Report vulnerabilities to the maintainer privately.',
+  'docs/SUPPORT.md': 'Ask questions in Discussions.',
   'package.json': '{"private": false}',
   'CHANGELOG-1.x.md': 'Notable changes',
   '.gitlab-ci.yml': 'CI runs tests',
   '.renovaterc': '{}',
+  'CITATION.cff': 'cff-version: 1.2.0',
 })
 const release = { tagName: 'v1.0.0', publishedAt: '2026-01-01T12:00:00Z', bodyLength: 30 }
 const healthy: RepoSnapshot = {
@@ -53,11 +55,11 @@ function expectStatus(snapshot: RepoSnapshot, id: string, status: CheckStatus) {
   return result
 }
 
-test('all 23 rules pass when their evidence is present', () => {
-  assert.equal(new Set(checks.map(({ id }) => id)).size, 23)
+test('all 25 rules pass when their evidence is present', () => {
+  assert.equal(new Set(checks.map(({ id }) => id)).size, 25)
   assert.equal(
     checks.reduce((total, check) => total + impactWeight[check.impact], 0),
-    52,
+    54,
   )
   for (const check of checks) expectStatus(healthy, check.id, 'pass')
 })
@@ -73,10 +75,12 @@ test('missing practices have predictable outcomes; inapplicable checks do not fa
     ['contrib.issue-templates', 'fail'],
     ['contrib.pr-template', 'fail'],
     ['contrib.good-first-issues', 'warn'],
+    ['contrib.support', 'fail'],
     ['discover.description', 'fail'],
     ['discover.topics', 'fail'],
     ['discover.homepage', 'warn'],
     ['discover.license-detected', 'not_applicable'],
+    ['discover.citation', 'not_applicable'],
     ['security.policy', 'fail'],
     ['security.private-reporting', 'fail'],
     ['security.dependency-updates', 'not_applicable'],
@@ -125,6 +129,7 @@ test('Markdown headings in fences do not count, and non-Markdown and remote READ
   expectStatus(remote, 'docs.readme', 'pass')
   expectStatus(remote, 'docs.readme-install', 'not_verified')
   expectStatus(remote, 'docs.readme-usage', 'not_verified')
+  expectStatus(remote, 'discover.citation', 'not_applicable')
 })
 
 test('community warnings require readable content and inheritable alternatives work offline', () => {

@@ -46,7 +46,8 @@ export type UnavailableReason =
   | 'network' // offline, proxy or DNS failure
   | 'remote_workspace' // the files are not in a local worktree (SSH or runtime host, or a fork's parent)
   | 'not_github' // the repository is not on github.com; GitHub checks are not applicable
-  | 'truncated' // a listing was truncated and the file was not in it; set by the matcher only
+  | 'truncated' // a listing was truncated: by the matcher, or a paged list cut at its request budget
+  | 'not_ready' // GitHub is still computing the data (HTTP 202); a later audit can read it
   | 'error' // a collector failed
 
 /**
@@ -60,6 +61,13 @@ export type Fact<T> = (
 ) & {
   /** ISO 8601, set when reused instead of obtained from a fresh request. */
   cachedAt?: string
+  /**
+   * Set by the GitHub client only on a fact it returns from GitHub's answer in that same call: a
+   * 200, or a 304 that revalidated the stored fact. Never stored, so a stored fact reused without
+   * asking GitHub never has it, whatever the clock says. OpenSSF Scorecard is asked only about a
+   * repository whose `repo` fact has it (AGENTS.md).
+   */
+  answered?: true
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -116,9 +124,9 @@ export interface Worktree {
   dirty: boolean
   listing: FileListing
   /**
-   * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and CHANGELOG files found in
-   * the listing, and the root `package.json`, keyed by path, each capped at 256 KiB. A file that
-   * could not be read is missing here.
+   * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT, CHANGELOG and
+   * FUNDING.yml (or `.yaml`) files found in the listing, and the root `package.json` and `CITATION.cff`,
+   * keyed by path, each capped at 256 KiB. A file that could not be read is missing here.
    */
   contents: Record<string, string>
 }
@@ -136,6 +144,11 @@ interface SnapshotEvidence {
    */
   ownerDefaults: Fact<FileListing>
   github: GitHubEvidence
+  /**
+   * OpenSSF Scorecard results, reported beside the score. Absent when the user has not opted in;
+   * null when nothing was requested because GitHub did not confirm the repository is public.
+   */
+  scorecard?: Fact<Scorecard> | null
 }
 
 /**
@@ -168,6 +181,131 @@ export interface GitHubEvidence {
   /** Null when the repository has no release. */
   latestRelease: Fact<GitHubRelease | null>
   rateLimit: RateLimit | null
+  /**
+   * Settings only a credential with admin rights can read. Null when the credential has no admin
+   * rights (`permissions.admin` on `GET /repos/{o}/{r}`), including anonymous audits. Reported beside
+   * the score, never read by a scored check: the score must not depend on the credential.
+   */
+  admin: Fact<AdminEvidence | null>
+  /**
+   * Community engagement evidence, read only with a credential (`unauthenticated` without one) and
+   * within its own request budget. Feeds unscored signals only, never a scored check. Absent while it
+   * is still being read: the worker saves the report without it first, so the score never waits for it.
+   */
+  engagement?: Fact<EngagementEvidence>
+}
+
+/**
+ * An issue or pull request by a person (never automation) from `GET /repos/{o}/{r}/issues`, narrowed
+ * to numbers, flags and dates. The author is GitHub's numeric user id, kept only to tell the author's
+ * own responses apart; never a login, and it never reaches a report.
+ */
+export interface EngagementItem {
+  number: number
+  pullRequest: boolean
+  /** Null for a deleted account. */
+  author: number | null
+  /** `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. */
+  maintainer: boolean
+  /** `author_association` is `FIRST_TIME_CONTRIBUTOR` or `FIRST_TIMER`. */
+  firstTime: boolean
+  open: boolean
+  /** A draft pull request: its author says it isn't ready for review, so it never counts as waiting. */
+  draft: boolean
+  /** ISO 8601 */
+  createdAt: string
+  /** ISO 8601; null while open. */
+  closedAt: string | null
+  /** ISO 8601, for a merged pull request. */
+  mergedAt: string | null
+}
+
+/**
+ * A comment, or a submitted pull request review, by a person (never automation), narrowed like
+ * `EngagementItem`.
+ */
+export interface EngagementComment {
+  /** The issue or pull request number. */
+  issue: number
+  author: number | null
+  /** ISO 8601 */
+  createdAt: string
+}
+
+/**
+ * What the community engagement signals are computed from (docs/architecture.md, "Unscored signals").
+ * Every list is complete for its window or unavailable: a list cut at its request budget is
+ * `truncated`, never a partial value.
+ */
+export interface EngagementEvidence {
+  /** ISO 8601: when the evidence was collected, the end of every window. */
+  until: string
+  /** First day (UTC, `YYYY-MM-DD`) of the 90-day window. */
+  recentSince: string
+  /** First day (UTC, `YYYY-MM-DD`) of the 12-month window. */
+  yearSince: string
+  /** Issues and pull requests by people, opened or closed since `recentSince`. */
+  items: Fact<EngagementItem[]>
+  /** Comments by people made since `recentSince`, oldest first; empty when nothing was opened. */
+  comments: Fact<EngagementComment[]>
+  /**
+   * Reviews of the pull requests opened since `recentSince` by people other than each one's author;
+   * empty when nothing was opened.
+   */
+  reviews: Fact<EngagementComment[]>
+  /** Publication dates (ISO 8601) of the releases published since `yearSince`. */
+  releases: Fact<string[]>
+  /**
+   * Each person's commits in GitHub's weekly statistics for the weeks starting on or after
+   * `yearSince`, most first, without zeros or bots.
+   */
+  commits: Fact<number[]>
+}
+
+/** Repository settings from `GET /repos/{o}/{r}`; null where GitHub did not report the field. */
+export interface RepoSettings {
+  secretScanning: boolean | null
+  secretScanningPushProtection: boolean | null
+  dependabotSecurityUpdates: boolean | null
+  deleteBranchOnMerge: boolean | null
+  allowMergeCommit: boolean | null
+  allowSquashMerge: boolean | null
+  allowRebaseMerge: boolean | null
+  hasWiki: boolean | null
+  hasProjects: boolean | null
+}
+
+/** The protections that apply to the default branch, from one source. */
+export interface BranchRules {
+  pullRequest: boolean
+  /** Approving reviews a pull request needs; 0 without a pull request rule. */
+  approvals: number
+  statusChecks: boolean
+  forcePushesBlocked: boolean
+  deletionsBlocked: boolean
+  /** False when GitHub had more rules than one page: a rule not found here is unknown, not absent. */
+  complete: boolean
+}
+
+/** Recent repository events, narrowed to the feature use they show. */
+export interface RecentActivity {
+  discussionStarted: boolean
+  wikiEdited: boolean
+  /** The page held every event GitHub keeps (the last 30 days): nothing older was left out. */
+  complete: boolean
+}
+
+export interface AdminEvidence {
+  settings: RepoSettings
+  /**
+   * Active ruleset rules for the default branch. Null when not requested: the branch is not
+   * protected, has no commits, or its details are unavailable.
+   */
+  rulesets: Fact<BranchRules> | null
+  /** Classic branch protection. Null when not requested, including when rulesets cover every rule. */
+  classic: Fact<BranchRules> | null
+  /** Null when neither the wiki nor Discussions is on, so no use needs checking. */
+  activity: Fact<RecentActivity> | null
 }
 
 export interface GitHubRepo {
@@ -192,6 +330,25 @@ export interface BranchInfo {
   protected: boolean
   /** ISO 8601 committer date of the branch head. */
   lastCommitAt: string
+}
+
+/** A Scorecard result narrowed and capped by `src/github/scorecard.ts`: untrusted text, shown as plain text. */
+export interface Scorecard {
+  /** ISO 8601 date of the Scorecard run. */
+  date: string
+  /** 0–10 */
+  score: number
+  /** Sorted by name. */
+  checks: ScorecardCheck[]
+}
+
+export interface ScorecardCheck {
+  /** Scorecard's check name, e.g. `Code-Review`. */
+  name: string
+  /** 0–10; null when Scorecard could not score the check (its -1). */
+  score: number | null
+  /** Scorecard's one-line reason, capped and stripped of control characters. */
+  reason: string
 }
 
 export interface GitHubRelease {
@@ -459,8 +616,17 @@ export interface AuditReport {
   categories: CategoryScore[]
   results: CheckResult[]
   recommendations: PrioritisedRecommendation[]
-  /** Unscored community signals from requests the audit already makes. */
-  signals: { goodFirstIssues: number | null; daysSinceLastCommit: number | null }
+  /**
+   * Unscored community signals, in display order: facts shown beside the score that change neither the
+   * score, coverage nor `rulesetVersion`. Reports saved before signals became a list hold
+   * `LegacySignals`; read either through `listSignals` in `signals.ts`.
+   */
+  signals: Signal[] | LegacySignals
+  /**
+   * Results reported beside the score, never in it: they change neither the score, coverage nor
+   * `rulesetVersion` (docs/architecture.md). Absent in reports saved before this field existed.
+   */
+  besideScore?: BesideScoreSection[]
   sources: {
     worktree: SourceStatus & { branch?: string | null; dirty?: boolean }
     github: SourceStatus & {
@@ -470,4 +636,167 @@ export interface AuditReport {
       rateLimit: RateLimit | null
     }
   }
+}
+
+/** A status reported beside the score. */
+export type BesideScoreStatus = Exclude<CheckStatus, 'ignored' | 'error'>
+
+export interface BesideScoreItem {
+  /** Stable within its section, e.g. `secret-scanning`. */
+  id: string
+  title: string
+  status: BesideScoreStatus
+  /**
+   * Short sentences generated from structured values, as `CheckOutcome.evidence`. An external
+   * source's validated text (a Scorecard reason) may appear here, shown only as plain text.
+   */
+  evidence: string[]
+  /** For `not_verified`: why, in one user-facing sentence. */
+  message?: string
+  /** For `warn` and `fail`: what to do about it, in one sentence. */
+  advice?: string
+  /** Where the user acts on it, such as the settings page or the check's documentation. */
+  link?: { label: string; url: string }
+}
+
+/**
+ * A group of results from one source that is reported beside the score, such as repository
+ * settings only an admin can read. Unavailable as a whole when its source can't be read; `message`
+ * then says why, and `items` is empty. A section that doesn't apply (no GitHub repository) is left
+ * out of the report.
+ */
+export interface BesideScoreSection {
+  /** Stable, e.g. `repository-settings`. */
+  id: string
+  title: string
+  /** One sentence: where the results come from. */
+  description: string
+  /** The source's own overall score, such as Scorecard's 0–10. Shown instead of the pass count. */
+  score?: { value: number; outOf: number }
+  source: SourceStatus & {
+    /** ISO 8601 of the oldest cached evidence used, if any. Shown as the section's age. */
+    cachedAt?: string
+    /** ISO 8601 of when the source produced its results, such as the Scorecard run date. */
+    ranAt?: string
+  }
+  items: BesideScoreItem[]
+}
+
+// ---------------------------------------------------------------------------------------------
+// Unscored signals
+
+/** The platform keys GitHub recognises in `FUNDING.yml`, the only ones a report records. */
+export type FundingPlatform =
+  | 'community_bridge'
+  | 'github'
+  | 'issuehunt'
+  | 'ko_fi'
+  | 'liberapay'
+  | 'open_collective'
+  | 'patreon'
+  | 'tidelift'
+  | 'polar'
+  | 'buy_me_a_coffee'
+  | 'thanks_dev'
+  | 'lfx_crowdfunding'
+  | 'custom'
+
+/** `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub show a Sponsor button. */
+export interface FundingSignal {
+  /** The file GitHub reads, here or inherited from the owner's `.github` repository; null when absent. */
+  file: FileEvidence | null
+  /**
+   * The recognised platforms the file names, in display order. Never the values beside them
+   * (usernames, URLs). Null when there is no file or its content wasn't read: inherited and
+   * repository-tree files never are, and a local file can be unreadable.
+   */
+  platforms: FundingPlatform[] | null
+}
+
+/** The window a community engagement signal covers. */
+export interface SignalWindow {
+  /** First day of the window (UTC, `YYYY-MM-DD`). */
+  since: string
+  /** ISO 8601: when the evidence was collected. */
+  until: string
+}
+
+/**
+ * CHAOSS time to first response, over the issues opened in the last 90 days by people, and the latest
+ * `reviewSample` pull requests opened in that window, whose reviews are read.
+ */
+export interface FirstResponseSignal extends SignalWindow {
+  /** The issues and pull requests the median covers. */
+  opened: number
+  /** Pull requests opened in the window, all of them. */
+  pullRequests: number
+  /** Of those, the latest ones covered: at most 10. */
+  pullRequestsSampled: number
+  /** Those with a comment or review by someone other than the author or automation. */
+  responded: number
+  /** Median minutes from opening to that first response; null when none was answered. */
+  medianMinutes: number | null
+  /** Still open and unanswered, opened by someone outside the maintainers. */
+  waiting: number
+  /** Distinct first-time contributors among the authors of `waiting`. */
+  waitingFirstTime: number
+}
+
+/** CHAOSS change request closure ratio: pull requests by people, in the last 90 days. */
+export interface ChangeRequestClosureSignal extends SignalWindow {
+  opened: number
+  /** Closed in the window, merged or not, whenever they were opened. */
+  closed: number
+  merged: number
+}
+
+/** CHAOSS release frequency: releases published in the last 12 months. */
+export interface ReleaseFrequencySignal extends SignalWindow {
+  releases: number
+  /** Median whole days between consecutive releases; null with fewer than two. */
+  medianIntervalDays: number | null
+}
+
+/** CHAOSS contributor absence factor: commits by people in the last 12 months. */
+export interface ContributorAbsenceSignal extends SignalWindow {
+  /** The fewest people who made at least half of the commits; 0 without commits. */
+  factor: number
+  contributors: number
+  commits: number
+}
+
+/** Each signal's value by id. A new signal adds an entry here, in `collectSignals` and in `describeSignal`. */
+export interface SignalValues {
+  /** Open issues labelled `good first issue`, counted up to 5. */
+  'good-first-issues': number
+  /** Whole days since the default branch's last commit. */
+  'days-since-last-commit': number
+  funding: FundingSignal
+  'time-to-first-response': FirstResponseSignal
+  'change-request-closure': ChangeRequestClosureSignal
+  'release-frequency': ReleaseFrequencySignal
+  'contributor-absence': ContributorAbsenceSignal
+}
+
+export type SignalId = keyof SignalValues
+
+/**
+ * One unscored signal: its value, or null when its evidence was unavailable. `reason` says why, when
+ * a fact was unavailable; it is absent on reports saved before it existed, and for a value that is
+ * null by itself (no commits yet). `recommendation` is one sentence built from a fixed template and
+ * numbers only, never repository text; signals never reach an agent prompt.
+ */
+export type Signal = {
+  [K in SignalId]: {
+    id: K
+    value: SignalValues[K] | null
+    reason?: UnavailableReason
+    recommendation?: string
+  }
+}[SignalId]
+
+/** `AuditReport.signals` as reports saved before signals became a list hold it. */
+export interface LegacySignals {
+  goodFirstIssues: number | null
+  daysSinceLastCommit: number | null
 }

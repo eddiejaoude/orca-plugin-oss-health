@@ -1,6 +1,6 @@
 name: Feature request
 description: Suggest an improvement to the plugin.
-labels: [enhancement]
+labels: [enhancement, "type: feature"]
 body:
   - type: textarea
     id: problem

@@ -1,7 +1,14 @@
 // The contract between the panel (src/ui) and the worker (src/plugin/worker.ts). Both sides
 // type-check against these declarations; Orca carries the JSON between them. Requests answer
 // quickly; an audit runs as a worker job and reports through `audit.progress` and `state.changed`.
-import type { AuditReport, AuthMode, CheckException, CheckResult, RepoRef } from '../core/types.ts'
+import type {
+  AuditReport,
+  AuthMode,
+  CategoryId,
+  CheckException,
+  CheckResult,
+  RepoRef,
+} from '../core/types.ts'
 
 export interface WorkspaceInfo {
   /**
@@ -60,9 +67,60 @@ export interface PreviousAudit {
   /** ISO 8601 */
   generatedAt: string
   score: number | null
-  /** Previous score re-scored over the current ruleset's shared checks when the rules changed. */
+  /**
+   * Previous score re-scored over the current ruleset's shared checks when the rules changed. Null
+   * when too little shared evidence is left, or while `awaitingAudit`.
+   */
   comparableScore: number | null
   rulesChanged: boolean
+  /**
+   * The latest audit predates the scoring rules the plugin ships, so no comparison is offered until
+   * the next audit.
+   */
+  awaitingAudit?: true
+}
+
+/**
+ * Earlier audits of this workspace's current repository, for the score-over-time chart. Scores
+ * compare directly only within one ruleset version; a point audited under other rules is re-scored
+ * over the checks both rule sets share (docs/mvp-spec.md §5 ruleset versions).
+ */
+export interface AuditHistory {
+  /** Oldest first; the last point is the latest audit. */
+  points: HistoryPoint[]
+  /** The scored categories, in display order. */
+  categories: CategoryTrend[]
+  /**
+   * Recommendations an audit found passing whose last verified result under the same rules was a
+   * fail or warning, and whose last verified result is still a pass, newest first.
+   */
+  completed: CompletedRecommendation[]
+}
+
+export interface HistoryPoint {
+  /** ISO 8601 */
+  generatedAt: string
+  /** Null when the score was hidden (too little evidence or no commits). */
+  score: number | null
+  /** Audited under other scoring rules: the score is re-scored with the current rules. */
+  rescored: boolean
+}
+
+export interface CategoryTrend {
+  id: CategoryId
+  title: string
+  /** Rounded scores aligned with `AuditHistory.points`; null with too little evidence. */
+  scores: (number | null)[]
+  /** Latest score minus the one before it; null when either is missing. */
+  change: number | null
+}
+
+export interface CompletedRecommendation {
+  checkId: string
+  /** The recommendation's title from the check catalogue. */
+  title: string
+  /** ISO 8601 of the audit that first found it done. */
+  completedAt: string
 }
 
 export interface AuditProgress {
@@ -94,6 +152,8 @@ export type PanelState =
       /** Names the exact report revision that can be exported. */
       reportId: string | null
       previous: PreviousAudit | null
+      /** Null before the first audit. */
+      history: AuditHistory | null
       exceptions: CheckException[]
       running: boolean
       progress: AuditProgress | null
@@ -102,35 +162,54 @@ export type PanelState =
       /** Set when the audit could not be saved (storage refused the write). */
       saveError: string | null
       auth: AuthStatus
+      /** The user turned on OpenSSF Scorecard results (the `scorecard` setting). */
+      scorecard: boolean
     }
 
-/** The hand-off sheet's content for one `file` recommendation (docs/mvp-spec.md §8). */
+/**
+ * Where `agent.start` runs the agent: `workspace`, the focused workspace with `agent.launch`; or
+ * `worktree`, a new branch and worktree of the same project with `workspace.create` (host API 1.8).
+ */
+export type HandoffPlace = 'workspace' | 'worktree'
+
+/** The hand-off sheet's content for one `file` recommendation, or several in one prompt (docs/mvp-spec.md §8). */
 export type PromptPreview =
   | {
       kind: 'ready'
-      /** Names this exact prompt, agent and workspace; `agent.start` launches only a previewed prompt. */
+      /** Names this exact prompt, agent, place and workspace; `agent.start` launches only a previewed prompt. */
       previewId: string
-      checkId: string
+      /** The recommendations in the prompt, in the order it lists them. */
+      checkIds: string[]
+      place: HandoffPlace
       prompt: string
       /** Characters, at most 4,096. */
       length: number
       /** Agent id from the `agent` setting. */
       agent: string
+      /** The focused workspace, in whose Orca project a new worktree is created. */
       workspaceName: string
       /**
+       * For `worktree`: the focused workspace's branch, which the new branch starts from, when it
+       * passes the §8 branch pattern. Null: Orca's default base for the project. Uncommitted
+       * changes in the focused workspace are not in it.
+       */
+      baseBranch: string | null
+      /**
        * Set when **Start agent** is disabled, with the reason the sheet shows: the audit is of a
-       * fork's parent, or an agent from an earlier hand-off still works in this workspace. **Copy
-       * prompt** stays available.
+       * fork's parent, an agent from an earlier hand-off still works in this workspace, Orca
+       * cannot create a worktree for this workspace, or it is still creating one for an earlier
+       * hand-off. **Copy prompt** stays available.
        */
       startDisabledReason?: string
     }
   | {
       /**
-       * No prompt was built: the repository fails its pattern, or the prompt would exceed 4,096
-       * characters. **Start agent** and **Copy prompt** are disabled with `reason`.
+       * No prompt was built: the repository fails its pattern, a recommendation is not in the
+       * current audit, or the prompt would exceed 4,096 characters. **Start agent** and **Copy
+       * prompt** are disabled with `reason`.
        */
       kind: 'refused'
-      checkId: string
+      checkIds: string[]
       reason: string
     }
 
@@ -142,6 +221,13 @@ export type PromptPreview =
 export interface WorkspaceRequest {
   /** `WorkspaceInfo.key` of the workspace the panel shows. */
   workspaceKey: string
+}
+
+/** How a new-worktree start ended; `error` is the user-facing reason, null when the agent started. */
+export interface WorktreeOutcome {
+  workspaceKey: string
+  worktreeName: string
+  error: string | null
 }
 
 declare module 'orca' {
@@ -174,17 +260,31 @@ declare module 'orca' {
      */
     'target.override': { input: WorkspaceRequest & { fullName: string | null }; output: PanelState }
     'target.fork': { input: WorkspaceRequest & { choice: 'fork' | 'parent' }; output: PanelState }
-    /** Builds the agent prompt for one `file` recommendation of the current report. */
-    'prompt.preview': { input: WorkspaceRequest & { checkId: string }; output: PromptPreview }
     /**
-     * Launches exactly one agent with the previewed prompt. Rejects a disabled preview with
-     * `not_permitted`, and a changed focus, an unknown, replaced or used preview, or an active
-     * hand-off in the workspace with `conflict`. Consume the preview and reserve the workspace
-     * before awaiting `agent.launch`, so overlapping requests cannot launch twice. If launch
-     * rejects, release the reservation, show the error, and keep **Copy prompt** available.
-     * A retry needs a fresh preview.
+     * Builds one agent prompt for the given `file` recommendations of the current report, to run
+     * in `place`. Rejected with `invalid_params` when `checkIds` is empty or not a list of ids.
      */
-    'agent.start': { input: WorkspaceRequest & { previewId: string }; output: { terminalId: string } }
+    'prompt.preview': {
+      input: WorkspaceRequest & { checkIds: string[]; place: HandoffPlace }
+      output: PromptPreview
+    }
+    /**
+     * Starts exactly one agent with the previewed prompt, where the preview said. Rejects a
+     * disabled preview with `not_permitted`, and a changed focus, an unknown, replaced or used
+     * preview, an active hand-off in the workspace, or a worktree still being created for it with
+     * `conflict`. Consume the preview and reserve the workspace before awaiting `agent.launch` or
+     * `workspace.create`, so overlapping requests cannot launch twice. A worktree reservation
+     * lasts until `workspace.create` settles, even when the panel's request has timed out, so a
+     * retry cannot create a second worktree. If launch rejects, release the reservation, show the
+     * error, and keep **Copy prompt** available. A retry needs a fresh preview. `terminalId` is the
+     * agent's terminal when Orca names it; `worktreeName` is the name given to a new worktree.
+     */
+    'agent.start': {
+      input: WorkspaceRequest & { previewId: string }
+      output:
+        | { place: 'workspace'; terminalId: string }
+        | { place: 'worktree'; terminalId: string | null; worktreeName: string }
+    }
     'report.markdown': {
       input: WorkspaceRequest & { reportId: string }
       output: { markdown: string; suggestedName: string }
@@ -202,5 +302,10 @@ declare module 'orca' {
      */
     'state.changed': PanelState
     'audit.progress': AuditProgress
+    /**
+     * A new-worktree start ended, posted whether or not the panel's `agent.start` request is still
+     * waiting: the panel uses it after that request timed out.
+     */
+    'handoff.worktree': WorktreeOutcome
   }
 }

@@ -1,5 +1,6 @@
 import { type FileQuery, findFiles, readContent } from '../files.ts'
 import type { CheckContext, CheckOutcome, FileEvidence, OutcomeStatus } from '../types.ts'
+import { codeRanges } from './markdown.ts'
 
 export function outcome(
   status: OutcomeStatus,
@@ -16,6 +17,17 @@ export function outcome(
 }
 
 export const readmeQuery: readonly FileQuery[] = [{ communityStems: ['README'] }]
+/** `support.yml` is the retired Support Requests app's config, not a support document. */
+export const supportQuery: FileQuery = {
+  communityStems: ['SUPPORT'],
+  exclude: ['support.yml', 'support.yaml'],
+}
+/** The root citation files the citation check recognises; GitHub reads only `CITATION.cff`. */
+export const citationQuery: FileQuery = {
+  locations: ['root'],
+  names: ['CITATION', 'CITATION.cff', 'CITATION.bib', 'CITATION.md', 'CITATION.txt', 'CITATION.rst'],
+  all: true,
+}
 export const licenceQuery: readonly FileQuery[] = [
   {
     locations: ['root'],
@@ -102,22 +114,82 @@ export function publishableManifest(ctx: CheckContext): FileEvidence | undefined
   return undefined
 }
 
-const placeholders = /\[INSERT |\{\{[^}]*\}\}|<(?:your|project)|^\s*TODO:\s*$/im
+// The placeholder test reads untrusted repository text, so every scan below is linear.
+const fixedPlaceholders = /\[INSERT |<(?:your|project)/i
+/** `TODO:` alone on a line; the blank class is `\s` without the characters `^` and `$` treat as line ends. */
+const todoLine = /^[^\S\n\r\u2028\u2029]*TODO:[^\S\n\r\u2028\u2029]*$/im
 
+/**
+ * `{{…}}` not written as a GitHub Actions expression (`${{ … }}`) and, in Markdown, opening outside code.
+ * Every `{{` before the first `}` after it shares that `}`, so a failed opening skips past it.
+ */
+function hasTemplateBraces(text: string, markdown: boolean): boolean {
+  if (!text.includes('{{')) return false
+  const code = markdown ? codeRanges(text) : []
+  let range = 0
+  for (let from = 0; ; ) {
+    const open = text.indexOf('{{', from)
+    if (open < 0) return false
+    while ((code[range + 1] ?? Number.POSITIVE_INFINITY) <= open) range += 2
+    const codeEnd = code[range + 1]
+    if (codeEnd !== undefined && (code[range] ?? 0) <= open) {
+      from = codeEnd
+      continue
+    }
+    if (text[open - 1] === '$') {
+      from = open + 1
+      continue
+    }
+    const close = text.indexOf('}', open + 2)
+    if (close < 0) return false
+    if (text[close + 1] === '}') return true
+    from = close + 1
+  }
+}
+
+/** `text` without its HTML comments; an unclosed `<!--` and everything after it stay. */
+function withoutHtmlComments(text: string): string {
+  let kept = ''
+  let from = 0
+  for (;;) {
+    const open = text.indexOf('<!--', from)
+    const close = open < 0 ? -1 : text.indexOf('-->', open + 4)
+    if (close < 0) return kept + text.slice(from)
+    kept += text.slice(from, open)
+    from = close + 3
+  }
+}
+
+/**
+ * Empty once comments and headings are removed, or holding one of the placeholder patterns. Set
+ * `markdown: false` for other formats, such as the YAML of CITATION.cff, whose indentation is not code.
+ */
+export function isTemplate(text: string, { markdown = true } = {}): boolean {
+  return (
+    fixedPlaceholders.test(text) ||
+    todoLine.test(text) ||
+    hasTemplateBraces(text, markdown) ||
+    !withoutHtmlComments(text)
+      .replace(/^\s{0,3}#{1,6}\s.*$/gm, '')
+      .trim()
+  )
+}
+
+/** A community document by its stem, or by a query when some files with that stem are not documents. */
 export function communityFile(
   ctx: CheckContext,
-  stem: string,
+  document: string | FileQuery,
   label: string,
   path: string,
   minLength = 0,
 ): CheckOutcome {
-  const files = findFiles(ctx, [{ communityStems: [stem], inheritable: true }])
+  const query = typeof document === 'string' ? { communityStems: [document] } : document
+  const files = findFiles(ctx, [{ ...query, inheritable: true }])
   const [file] = files
   if (!file) return outcome('fail', `No ${label} found.`, undefined, [path])
   const text = readContent(ctx, file)
   if (text === null) return outcome('pass', `${label} found; content not checked.`, files)
-  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, '')
-  if (placeholders.test(text) || !withoutComments.replace(/^\s{0,3}#{1,6}\s.*$/gm, '').trim()) {
+  if (isTemplate(text)) {
     return outcome('warn', `${label} is empty or still contains template placeholders.`, files)
   }
   if (text.trim().length < minLength)

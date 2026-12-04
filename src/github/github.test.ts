@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { emptySnapshot } from '../core/fixtures.ts'
+import { emptySnapshot, signalValue } from '../core/fixtures.ts'
+import { listSignals } from '../core/signals.ts'
+import type { GitHubEvidence } from '../core/types.ts'
 import { resolveAuth } from './auth.ts'
 import { type CacheEntry, createClient } from './client.ts'
 import { text } from './decode.ts'
@@ -72,7 +74,7 @@ test('anonymous audits request only GitHub GET endpoints and retain just narrowe
   assert.equal(result.github.repo.ok && result.github.repo.value.hasDescription, true)
   assert.equal(result.github.defaultBranch.ok && result.github.defaultBranch.value?.protected, true)
   assert.deepEqual(result.github.goodFirstIssues, { ok: true, value: 1 })
-  assert.deepEqual(result.github.latestRelease, { ok: true, value: null })
+  assert.deepEqual(result.github.latestRelease, { ok: true, value: null, answered: true })
   assert.deepEqual(result.ownerDefaults.ok && result.ownerDefaults.value.files, [])
   assert.equal(calls[0]?.url.pathname, '/rate_limit')
   for (const { url, init } of calls) {
@@ -117,7 +119,7 @@ for (const [scenario, count, status, reason] of [
     }
     const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request }), repo)
     const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
-    assert.equal(report.signals.goodFirstIssues, count)
+    assert.equal(signalValue(report.signals, 'good-first-issues'), count)
     assert.equal(report.results.find(({ id }) => id === 'contrib.good-first-issues')?.status, status)
     assert.equal(github.goodFirstIssues.ok ? null : github.goodFirstIssues.reason, reason)
     const pageRequests = calls.filter(({ url }) => url.pathname.endsWith('/issues'))
@@ -145,6 +147,198 @@ test('a repository 404 suppresses dependent requests, not the independent public
   )
   const auth = calls.map(({ init }) => new Headers(init?.headers).get('authorization'))
   assert.deepEqual(auth, ['Bearer ghp_fixture_secret', 'Bearer ghp_fixture_secret', null])
+})
+
+const rulesRoute = `${route}/rules/branches/main?per_page=100`
+const protectionRoute = `${branchRoute}/protection`
+const eventsRoute = `${route}/events?per_page=100`
+const adminRepoMeta = {
+  ...repoMeta,
+  permissions: { admin: true, push: true, pull: true },
+  security_and_analysis: {
+    secret_scanning: { status: 'enabled' },
+    secret_scanning_push_protection: { status: 'disabled' },
+    dependabot_security_updates: { status: 'disabled' },
+  },
+  delete_branch_on_merge: true,
+  allow_merge_commit: false,
+  allow_squash_merge: true,
+  allow_rebase_merge: false,
+  has_wiki: true,
+  has_projects: false,
+}
+
+function adminItems(github: GitHubEvidence) {
+  const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+  return Object.fromEntries((report.besideScore?.[0]?.items ?? []).map(({ id, status }) => [id, status]))
+}
+
+test('admin settings are requested only with admin rights', async () => {
+  for (const [token, meta] of [
+    [undefined, repoMeta],
+    ['ghp_fixture_secret', { ...repoMeta, permissions: { admin: false, push: true, pull: true } }],
+    ['ghp_fixture_secret', { ...repoMeta, security_and_analysis: adminRepoMeta.security_and_analysis }],
+  ] as const) {
+    const { routes, request, cache, calls } = harness()
+    routes.set(route, () => Response.json(meta))
+    const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request, token }), repo)
+    assert.deepEqual(github.admin, { ok: true, value: null })
+    assert.ok(calls.every(({ url }) => !/\/(rules|protection|events)\b/.test(url.pathname)))
+  }
+})
+
+test('with admin rights, settings come after public evidence, within the budget, as GETs', async () => {
+  const { routes, request, cache, calls, data } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request', parameters: { required_approving_review_count: 0 } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  routes.set(protectionRoute, () => Response.json({ message: 'Branch not protected' }, { status: 404 }))
+  routes.set(eventsRoute, () =>
+    Response.json([
+      { type: 'PushEvent', payload: { head: 'Do not cache this' } },
+      { type: 'GollumEvent', payload: { pages: [{ title: 'Do not cache this either' }] } },
+    ]),
+  )
+  const client = createClient({ cache, fetch: request, token: 'ghp_fixture_secret' })
+  const { github, readEngagement } = await collectGitHubEvidence(client, repo)
+  const paths = calls.map(({ url }) => url.pathname + url.search)
+  assert.deepEqual(paths.slice(-3), [rulesRoute, protectionRoute, eventsRoute])
+  assert.ok(paths.filter((path) => path !== '/rate_limit' && path !== ownerTree).length <= 8)
+  // The community engagement evidence is left to the caller, after the report is saved.
+  assert.equal(github.engagement, undefined)
+  assert.ok(readEngagement)
+  await readEngagement()
+  assert.equal(calls[paths.length]?.url.pathname, `${route}/stats/contributors`)
+  for (const { url, init } of calls) {
+    assert.equal(url.origin, 'https://api.github.com')
+    assert.equal(init?.method, 'GET')
+  }
+  assert.deepEqual(adminItems(github), {
+    'branch-protection': 'not_verified',
+    'secret-scanning': 'warn',
+    'dependabot-security-updates': 'fail',
+    'delete-branch-on-merge': 'pass',
+    'merge-methods': 'pass',
+    wiki: 'pass',
+    discussions: 'pass',
+    projects: 'pass',
+  })
+  assert.doesNotMatch(JSON.stringify([...data]), /Do not cache|ghp_fixture_secret/)
+})
+
+test('admin endpoints that refuse access leave settings not verified, never failed', async () => {
+  const { routes, request, cache, calls } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () => Response.json([{ type: 'deletion' }]))
+  for (const path of [protectionRoute, eventsRoute])
+    routes.set(path, () => new Response(null, { status: 403 }))
+  const { github } = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  const items = adminItems(github)
+  assert.equal(items['branch-protection'], 'not_verified')
+  assert.equal(items.wiki, 'not_verified')
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request' },
+      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check' }] } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  const before = calls.length
+  const covered = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  assert.ok(calls.slice(before).every(({ url }) => !url.pathname.endsWith('/protection')))
+  assert.equal(adminItems(covered.github)['branch-protection'], 'pass')
+})
+
+test('when the rulesets cover every rule, classic reviews are not requested and not claimed absent', async () => {
+  const { routes, request, cache, calls } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request', parameters: { required_approving_review_count: 0 } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check' }] } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  routes.set(protectionRoute, () =>
+    Response.json({ required_pull_request_reviews: { required_approving_review_count: 2 } }),
+  )
+  const { github } = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  assert.ok(calls.every(({ url }) => !url.pathname.endsWith('/protection')))
+  const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+  const protection = report.besideScore?.[0]?.items.find(({ id }) => id === 'branch-protection')
+  assert.equal(protection?.status, 'pass')
+  assert.match(protection?.evidence.join(' ') ?? '', /The rulesets require no approving review\./)
+  assert.doesNotMatch(protection?.evidence.join(' ') ?? '', /No approving review is required/)
+})
+
+test('a ruleset status check rule that names no check does not count', async () => {
+  const { routes, request, cache, calls } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request' },
+      { type: 'required_status_checks', parameters: { required_status_checks: [] } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  routes.set(protectionRoute, () => new Response(null, { status: 404 }))
+  const { github } = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  assert.ok(calls.some(({ url }) => url.pathname.endsWith('/protection')))
+  const rulesets = github.admin.ok ? github.admin.value?.rulesets : null
+  assert.equal(rulesets?.ok && rulesets.value.statusChecks, false)
+  const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+  const protection = report.besideScore?.[0]?.items.find(({ id }) => id === 'branch-protection')
+  assert.match(protection?.evidence.join(' ') ?? '', /Status check requirement not verified\./)
+})
+
+test('the collected score is the same for an anonymous audit and an admin, whatever the admin endpoints answer', async () => {
+  const scored = async (token: string | undefined, meta: object, admin: number) => {
+    const { routes, request, cache, calls } = harness()
+    routes.set(route, () => Response.json(meta))
+    for (const path of [rulesRoute, protectionRoute, eventsRoute]) {
+      routes.set(path, () => (admin === 200 ? Response.json([]) : new Response(null, { status: admin })))
+    }
+    const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request, token }), repo)
+    const { score, categories, results, recommendations, rulesetVersion, signals } = buildReport(
+      checks,
+      emptySnapshot({ github }),
+      { now: new Date(now) },
+    )
+    // The engagement metrics need a credential by design; every other signal is the same.
+    const shared = listSignals(signals).filter(({ id }) =>
+      ['good-first-issues', 'days-since-last-commit', 'funding'].includes(id),
+    )
+    return {
+      report: { score, categories, results, recommendations, rulesetVersion, signals: shared },
+      calls: calls.length,
+    }
+  }
+  const anonymous = await scored(undefined, repoMeta, 404)
+  for (const status of [200, 403, 404, 500]) {
+    const admin = await scored('ghp_fixture_secret', adminRepoMeta, status)
+    assert.deepEqual(admin.report, anonymous.report, `admin endpoints answer ${status}`)
+    assert.ok(admin.calls > anonymous.calls, `admin endpoints answer ${status}`)
+  }
 })
 
 test('a branch 404 is not empty unless the root tree confirms it', async () => {
@@ -238,6 +432,53 @@ test('anonymous TTL, manual refresh, ETag and authenticated cache scope', async 
   assert.equal(fallback.ok && fallback.value, 'read-only fact')
   assert.equal(fallback.cachedAt, refreshedAt)
   assert.doesNotMatch(JSON.stringify([...data]), /ghp_another_fixture/)
+})
+
+test('only a fact GitHub answered in this call is marked answered, whatever the clock says', async () => {
+  const { routes, request, cache, data } = harness()
+  let timestamp = now
+  const path = `${route}/probe`
+  const key = `anonymous:${path}`
+  const offline = () => {
+    throw new Error('Offline')
+  }
+  routes.set(path, () => Response.json('read-only fact', { headers: { etag: '"v1"' } }))
+  const client = createClient({ cache, fetch: request, now: () => timestamp })
+  await client.plan(1, false)
+  assert.equal((await client.get(path, text)).answered, true, 'a 200')
+  assert.equal(data.get(key)?.fact.answered, undefined, 'the mark is never stored')
+  assert.equal((await client.get(path, text)).answered, undefined, 'reused within 10 minutes')
+  // The clock goes back a day: the stored answer now looks newer than the audit, and is still reused.
+  timestamp -= 24 * 60 * 60 * 1000
+  assert.equal((await client.get(path, text)).answered, undefined, 'reused after the clock went back')
+  routes.set(path, offline)
+  timestamp = now + 60 * 60 * 1000
+  assert.equal((await client.get(path, text)).answered, undefined, 'reused while GitHub is unreachable')
+  routes.set(path, () => new Response(null, { status: 304 }))
+  await client.plan(1, true)
+  assert.equal((await client.get(path, text)).answered, true, 'a 304 revalidating the stored fact')
+  const stored = data.get(key)
+  assert.ok(stored)
+  data.set(key, { ...stored, fact: { ok: true, value: 'forged', answered: true } })
+  routes.set(path, offline)
+  timestamp += 60 * 60 * 1000
+  assert.equal((await client.get(path, text)).answered, undefined, 'a stored value cannot claim it')
+  // GitHub's budget is spent: the stored fact is reused without a request.
+  routes.set('/rate_limit', () => rate(0))
+  routes.set(path, () => assert.fail('No request may be made with the budget spent'))
+  await client.plan(1, false)
+  timestamp += 60 * 60 * 1000
+  const spent = await client.get(path, text)
+  assert.equal(spent.ok, true, 'the stored fact is reused')
+  assert.equal(spent.answered, undefined, 'reused with the budget spent')
+  // GitHub answers 429: the stored fact stands in for the answer it refused.
+  routes.set('/rate_limit', () => rate(60))
+  routes.set(path, () => new Response(null, { status: 429, headers: { 'retry-after': '60' } }))
+  await client.plan(1, true)
+  timestamp += 60 * 60 * 1000
+  const limited = await client.get(path, text)
+  assert.equal(limited.ok, true, 'the stored fact is reused')
+  assert.equal(limited.answered, undefined, 'reused after a 429')
 })
 
 test('GitHub failure reasons preserve privacy and rejections are not redirects or failures of a check', async () => {

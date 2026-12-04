@@ -10,17 +10,11 @@
   --focus: var(--orca-ring);
   --quiet: color-mix(in srgb, var(--surface) 92%, var(--ink));
   --tint: color-mix(in srgb, var(--surface) 94%, var(--accent));
-  --fail: #b42330;
-  --pass: #20664a;
-  --warn: #875518;
+  --fail: color-mix(in srgb, var(--orca-destructive, var(--ink)) 65%, var(--ink));
+  --pass: color-mix(in srgb, var(--accent) 50%, var(--ink));
+  --warn: var(--ink);
   --radius: clamp(8px, var(--orca-radius, 10px), 12px);
   --mono: var(--orca-font-mono, ui-monospace, monospace);
-}
-
-:root.dark {
-  --pass: #81d7af;
-  --warn: #edbd76;
-  --fail: #ff8b91;
 }
 
 [data-tone="bad"] {
@@ -399,28 +393,57 @@ summary {
   font: 500 12px / 1.4 var(--mono);
   color: var(--tone, var(--secondary));
 }
+.signals-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.signals-heading h3 {
+  font-size: 13px;
+}
 .signals {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   margin-top: 8px;
 }
 .signals > div {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   padding: 6px 10px;
 }
-.signals span {
+.signals > div[data-wide] {
+  grid-column: 1 / -1;
+}
+.signal-note {
   color: var(--secondary);
   font-size: 11px;
+}
+p.signal-note {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .signals strong {
   font-size: 12px;
   white-space: nowrap;
+}
+p.signal-advice {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--accent);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.signals-access,
+.signals-reading {
+  margin-top: 8px;
 }
 
 summary {
@@ -664,6 +687,37 @@ details[open] > summary > .disclosure {
   font-size: 12px;
   background: var(--surface);
 }
+.section-note {
+  margin: -4px 0 8px;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.checks > .check-detail:first-child {
+  border-top: 0;
+}
+.checks > .check-detail > summary {
+  padding-inline-start: 10px;
+}
+.checks > .check-detail > .check-evidence {
+  padding-inline-start: 10px;
+}
+.checks > .check-detail .button {
+  margin-top: 6px;
+}
+.beside-unavailable {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.beside-unavailable > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.beside-unavailable > div {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
 .first-note {
   margin-top: 16px;
   display: flex;
@@ -832,6 +886,47 @@ textarea {
 .checkbox-line input {
   accent-color: var(--accent);
 }
+.handoff-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+.handoff-group legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.handoff-fixes {
+  display: block;
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+.handoff-fixes .checkbox-line {
+  align-items: start;
+  padding-block: 4px;
+  line-height: 1.4;
+}
+.handoff-fixes .checkbox-line input {
+  flex: none;
+  margin: 2px 0 0;
+}
+.handoff-group .segments {
+  justify-self: start;
+  flex-wrap: wrap;
+}
+.handoff-group .segments button {
+  white-space: nowrap;
+}
 .preview-meta {
   display: flex;
   flex-wrap: wrap;
@@ -860,12 +955,21 @@ textarea.prompt {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.toast {
+.toasts {
   position: fixed;
   inset: auto 12px 12px;
-  margin-inline: auto;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   width: fit-content;
-  max-width: calc(100% - 24px);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border: 1px solid var(--edge);
   border-radius: 10px;
   background: var(--surface);
@@ -892,6 +996,9 @@ textarea.prompt {
   }
   .filter-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .signals {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

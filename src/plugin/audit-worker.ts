@@ -3,9 +3,10 @@ import type { HostErrorCode, OrcaWorkerApi } from 'orca/worker'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { redactSecrets } from '../core/redaction.ts'
-import { rescore } from '../core/ruleset.ts'
 import { type EvaluatedCheck, runChecks } from '../core/runner.ts'
+import { scorecardSectionId } from '../core/scorecard.ts'
 import { prioritise, scoreResults } from '../core/scoring.ts'
+import { collectSignals } from '../core/signals.ts'
 import type {
   AuditReport,
   CheckException,
@@ -17,25 +18,38 @@ import type {
 import { ghCliToken, hasGhCli, resolveAuth } from '../github/auth.ts'
 import { createClient } from '../github/client.ts'
 import { collectGitHubEvidence } from '../github/evidence.ts'
+import { readScorecard } from '../github/scorecard.ts'
 import type { GitReader } from '../local/git.ts'
 import { parseRepoRef } from '../local/remotes.ts'
 import { collectWorktree } from '../local/worktree.ts'
 import { reportFilename, toMarkdown } from '../report/markdown.ts'
-import { buildPrompt, PromptError } from '../report/prompt.ts'
+import { buildPrompt, PromptError, type PromptFix, safeBranch } from '../report/prompt.ts'
+import { auditHistory, previousAudit } from './history.ts'
 import type {
   AuditProgress,
   AuditTarget,
   AuthStatus,
   PanelState,
-  PreviousAudit,
   PromptPreview,
   WorkspaceRequest,
 } from './protocol.ts'
-import { AuditStore, type Preferences, type StoredAudit } from './storage.ts'
+import {
+  AuditStore,
+  appendHistory,
+  type LegacyStoredAudit,
+  migrateAudit,
+  type Preferences,
+  type StoredAudit,
+  summarise,
+} from './storage.ts'
 import { preferenceKey, resolveWorkspace, sameRepo, selectTarget, type Workspace } from './workspace.ts'
 
 const recentMs = 10 * 60 * 1000
+/** How long a new-worktree start recorded in storage blocks another, after the worker restarted. */
+const worktreeReservationMs = 10 * 60 * 1000
 const saveError = 'Could not save this audit. It may be lost when Orca restarts.'
+/** The opt-in setting for OpenSSF Scorecard results; off by default (orca-plugin.json). */
+const scorecardSetting = 'scorecard'
 const githubToken = 'githubToken'
 const noGithub: Fact<never> = {
   ok: false,
@@ -86,6 +100,47 @@ function refuse(code: HostErrorCode, message: string): never {
   throw Object.assign(new Error(message), { code })
 }
 
+/** Names the new worktree and its branch after the checks, which are constants, never repository text. */
+function worktreeName(checkIds: readonly string[]): string {
+  const [only] = checkIds
+  const subject = checkIds.length === 1 && only ? only.replaceAll('.', '-') : `${checkIds.length}-fixes`
+  return `oss-health-${subject}-${randomUUID().slice(0, 6)}`
+}
+
+function hostFailure(error: unknown, fallback: string): Error & { code: HostErrorCode } {
+  const code =
+    error && typeof error === 'object' && 'code' in error ? (error.code as HostErrorCode) : 'action_failed'
+  const message = error instanceof Error ? redactSecrets(error.message) : fallback
+  return Object.assign(new Error(message), { code })
+}
+
+function launchFailed(error: unknown): never {
+  throw hostFailure(error, 'The coding agent did not start.')
+}
+
+/** Orca words `workspace.create` errors for plugin authors; say what the user can do in Orca instead. */
+function worktreeFailure(error: unknown, name: string): Error & { code: HostErrorCode } {
+  const message = error instanceof Error ? error.message : ''
+  const failed = (text: string) => Object.assign(new Error(text), { code: 'action_failed' as const })
+  if (/setup script needs a decision/i.test(message)) {
+    return failed(
+      'Orca needs you to decide whether this project’s setup script runs. Create a workspace for the project in Orca once, then try again.',
+    )
+  }
+  if (/workspace was created/i.test(message)) {
+    return failed(
+      `Orca created the worktree ${name}, but the agent did not start. Open that workspace in Orca and start the agent there.`,
+    )
+  }
+  // A host `timeout` is not the panel's own request timing out: Orca stopped waiting.
+  if (error && typeof error === 'object' && 'code' in error && error.code === 'timeout') {
+    return failed(
+      `Orca did not finish creating the worktree ${name} in time. Check Orca for it before you try again.`,
+    )
+  }
+  return hostFailure(error, 'The coding agent did not start.')
+}
+
 function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): GitHubEvidence {
   return {
     auth,
@@ -95,6 +150,8 @@ function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): 
     privateVulnerabilityReporting: fact,
     goodFirstIssues: fact,
     rateLimit: null,
+    admin: fact,
+    engagement: fact,
   }
 }
 
@@ -102,22 +159,9 @@ function reportId(record: StoredAudit): string {
   return (
     record.reportId ??
     createHash('sha256')
-      .update(JSON.stringify([record.latest, record.previous]))
+      .update(JSON.stringify([record.latest, record.history]))
       .digest('hex')
   )
-}
-
-function previousAudit(latest: AuditReport, previous: AuditReport | null): PreviousAudit | null {
-  if (!previous) return null
-  const rulesChanged = latest.rulesetVersion !== previous.rulesetVersion
-  return {
-    generatedAt: previous.generatedAt,
-    score: previous.score.value,
-    rulesChanged,
-    comparableScore: rulesChanged
-      ? rescore(previous.results, checks, { empty: previous.repository.empty })
-      : null,
-  }
 }
 
 function applyExceptions(report: AuditReport, exceptions: CheckException[]): AuditReport {
@@ -139,6 +183,13 @@ function applyExceptions(report: AuditReport, exceptions: CheckException[]): Aud
   return { ...report, ...scored, recommendations: prioritise(scored.results, checks, report.repo) }
 }
 
+/** A report made while Scorecard was on keeps its section in storage; the panel and export get it only while the setting is on. */
+function shownReport(report: AuditReport, scorecardOn: boolean): AuditReport {
+  return scorecardOn
+    ? report
+    : { ...report, besideScore: report.besideScore?.filter(({ id }) => id !== scorecardSectionId) }
+}
+
 export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions = {}): void {
   const now = options.now ?? Date.now
   const storage = new AuditStore(orca.storage)
@@ -150,6 +201,10 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   const panelFocus = new Map<string, string | null>()
   const previews = new Map<string, Preview>()
   const starting = new Set<string>()
+  /** Workspaces whose `workspace.create` is still running, even after the panel's request timed out. */
+  const creating = new Set<string>()
+  /** The latest `prompt.preview` per workspace key; only the latest may store its preview. */
+  const previewTurns = new Map<string, number>()
   let focusedKey: string | null = null
   let authQueue = Promise.resolve()
   let auth: AuthStatus = {
@@ -226,7 +281,8 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   }
 
   async function stored(key: string): Promise<StoredAudit | null> {
-    return memory.get(key) ?? storage.read<StoredAudit>(`audit:${key}`)
+    const record = memory.get(key) ?? (await storage.read<StoredAudit | LegacyStoredAudit>(`audit:${key}`))
+    return record && migrateAudit(record)
   }
 
   async function saveAudit(key: string, record: StoredAudit): Promise<void> {
@@ -247,19 +303,22 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     const report = record?.latest && sameRepo(record.latest.repo, target.repo) ? record.latest : null
     const active = jobs.get(key)
     const progress = active && sameRepo(active.selection.target.repo, target.repo) ? active.progress : null
+    const scorecardOn = (await orca.settings.get(scorecardSetting)) === true
     return {
       kind: 'repo',
       workspace: workspace.info,
       target,
-      report,
+      report: report && shownReport(report, scorecardOn),
       reportId: report && record ? reportId(record) : null,
-      previous: report ? previousAudit(report, record?.previous ?? null) : null,
+      previous: report ? previousAudit(report, record?.history.at(-1), checks) : null,
+      history: report && record ? auditHistory(report, record.history, checks) : null,
       exceptions: sel.prefs.exceptions,
       running: Boolean(progress),
       progress,
       error: failures.get(key) ?? null,
       saveError: unsaved.has(key) ? saveError : null,
       auth,
+      scorecard: scorecardOn,
     }
   }
 
@@ -330,6 +389,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           )
       update(job, target.repo ? 'Checking GitHub' : 'Scoring local evidence', first)
       let snapshot: RepoSnapshot = provisional
+      let readEngagement: (() => Promise<Pick<GitHubEvidence, 'engagement' | 'rateLimit'>>) | undefined
       if (target.repo) {
         const token = await orca.secrets.get(githubToken).catch(() => null)
         signal.throwIfAborted()
@@ -344,8 +404,14 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           signal,
           cache: storage.githubCache(target.repo.fullName, () => unsaved.add(key)),
         })
-        const collected = await collectGitHubEvidence(client, target.repo, { needRepoTree: treeOnly, force })
+        const collected = await collectGitHubEvidence(client, target.repo, {
+          needRepoTree: treeOnly,
+          force,
+          now: collectedAt,
+        })
         if (jobs.get(key) !== job) return
+        const read = collected.readEngagement
+        if (read) readEngagement = async () => ({ engagement: await read(), rateLimit: client.rateLimit })
         const details = collected.github.repo
         if (sameRepo(sel.base, target.repo) && details.ok) {
           const parent = details.value.fork ? (details.value.parent ?? undefined) : undefined
@@ -366,7 +432,25 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
               ? details.message
               : null),
         }
-        const facts = { ...base, github: collected.github, ownerDefaults: collected.ownerDefaults }
+        // A second host: only while the user has opted in, and only for a repository GitHub's answer
+        // during this audit confirmed is public (readScorecard checks that before any request).
+        const scorecard =
+          (await orca.settings.get(scorecardSetting)) === true
+            ? await readScorecard(target.repo, details, {
+                cache: storage.scorecardCache(target.repo.fullName, () => unsaved.add(key)),
+                fetch: options.fetch,
+                now,
+                signal,
+                force,
+              })
+            : undefined
+        if (jobs.get(key) !== job) return
+        const facts = {
+          ...base,
+          github: collected.github,
+          ownerDefaults: collected.ownerDefaults,
+          ...(scorecard === undefined ? {} : { scorecard }),
+        }
         snapshot = treeOnly
           ? { ...facts, fileSource: 'repo-tree', repoTree: collected.repoTree ?? remoteFiles }
           : { ...facts, fileSource: 'worktree' }
@@ -375,7 +459,10 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       const current = await stored(key)
       const exceptions = (await prefs(preferenceKey(target.repo, key))).exceptions
       const latest = buildReport(checks, snapshot, { now: collectedAt, exceptions })
-      const previous = current?.latest && sameRepo(current.latest.repo, target.repo) ? current.latest : null
+      const history =
+        current?.latest && sameRepo(current.latest.repo, target.repo)
+          ? appendHistory(current.history, summarise(current.latest))
+          : []
       if (jobs.get(key) !== job) return
       update(
         job,
@@ -386,11 +473,38 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       await saveAudit(key, {
         reportId: randomUUID(),
         latest,
-        previous,
+        history,
         savedAt: new Date(now()).toISOString(),
         ...(current?.handoff ? { handoff: current.handoff } : {}),
       })
       failures.delete(key)
+      if (readEngagement && jobs.get(key) === job) {
+        // The score is saved and shown; the engagement signals follow with their own request budget.
+        update(
+          job,
+          'Reading community engagement',
+          latest.results.map(({ gain: _, ...result }) => result),
+        )
+        // A fresh selection, so the exceptions sent beside the report are current.
+        await postState(await selection(workspace), job)
+        const github = { ...snapshot.github, ...(await readEngagement()) }
+        const signals = collectSignals({ ...snapshot, github }, collectedAt)
+        // Read, patch and write the stored report with no await between, so an exception set or
+        // cleared while the evidence was read is kept: only the signals and the rate limit change.
+        const saved = memory.get(key)
+        if (jobs.get(key) !== job || !saved || saved.latest.generatedAt !== latest.generatedAt) return
+        const sources = saved.latest.sources
+        await saveAudit(key, {
+          ...saved,
+          reportId: randomUUID(),
+          latest: {
+            ...saved.latest,
+            signals,
+            sources: { ...sources, github: { ...sources.github, rateLimit: github.rateLimit } },
+          },
+          savedAt: new Date(now()).toISOString(),
+        })
+      }
     } catch {
       if (jobs.get(key) === job) {
         failures.set(key, 'The audit could not finish. Try Re-audit to collect the evidence again.')
@@ -475,6 +589,24 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     return agent ? agent.state !== 'done' : now() - record.handoff.startedAt < 10_000
   }
 
+  /**
+   * Disables a new-worktree start, with the reason. A start in progress is kept in storage as well
+   * as memory: Orca can stop an idle worker while `workspace.create` is still running.
+   */
+  async function worktreeUnavailable(sel: Selection): Promise<string | undefined> {
+    if (orca.api.minor < 8)
+      return 'This version of Orca cannot start an agent in a new worktree. Update Orca, or use this workspace.'
+    if (!sel.workspace.projectId)
+      return 'Orca has no Git project for this workspace, so it cannot create a worktree for it.'
+    const key = sel.workspace.info.key
+    const reserved = creating.has(key) ? null : await storage.read<{ startedAt: number }>(`worktree:${key}`)
+    if (
+      creating.has(key) ||
+      (typeof reserved?.startedAt === 'number' && now() - reserved.startedAt < worktreeReservationMs)
+    )
+      return 'Orca is still creating the worktree for your last hand-off. Wait for it to appear in Orca, then preview again.'
+  }
+
   orca.panels.handle('state.get', async (_, { panel }): Promise<PanelState> => {
     const sel = await focused()
     const key = sel?.workspace.info.key ?? null
@@ -498,6 +630,12 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       }
     }
     return state(sel)
+  })
+  orca.settings.onDidChange(({ key }) => {
+    if (key !== scorecardSetting) return
+    void focused()
+      .then((sel) => sel && postState(sel))
+      .catch(() => {})
   })
   orca.panels.handle('audit.run', async (input) => ({ started: start(await guarded(input), true) }))
   orca.panels.handle('target.override', async (input) => {
@@ -567,35 +705,60 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     if (!record || !sameRepo(record.latest.repo, sel.target.repo) || input.reportId !== reportId(record))
       refuse('conflict', 'The report has changed. Choose Export Markdown again.')
     const { name } = sel.workspace.info
+    const { latest } = record
+    const shown = shownReport(latest, (await orca.settings.get(scorecardSetting)) === true)
     return {
-      markdown: toMarkdown(record.latest, {
+      markdown: toMarkdown(shown, {
         workspaceName: name,
-        previous: previousAudit(record.latest, record.previous),
+        previous: previousAudit(latest, record.history.at(-1), checks),
       }),
       suggestedName: reportFilename(record.latest, name),
     }
   })
   orca.panels.handle('prompt.preview', async (input, { panel }): Promise<PromptPreview> => {
+    const { checkIds, place } = input
+    if (
+      !Array.isArray(checkIds) ||
+      checkIds.length < 1 ||
+      checkIds.length > definitions.size ||
+      checkIds.some((id) => typeof id !== 'string') ||
+      (place !== 'workspace' && place !== 'worktree')
+    ) {
+      refuse('invalid_params', 'Choose the recommendations to hand to an agent.')
+    }
+    // Take the turn before any await, so a slower, older request cannot replace a newer preview.
+    const turn = (previewTurns.get(input.workspaceKey) ?? 0) + 1
+    previewTurns.set(input.workspaceKey, turn)
+    previews.delete(input.workspaceKey)
     const sel = await guarded(input)
     const key = sel.workspace.info.key
     const record = await stored(key)
-    const check = definitions.get(input.checkId)
-    const result = record?.latest.results.find(({ id }) => id === input.checkId)
-    previews.delete(key)
-    if (!record || !sameRepo(record.latest.repo, sel.target.repo) || !check || !result) {
+    const current = record && sameRepo(record.latest.repo, sel.target.repo) ? record : null
+    const fixes: PromptFix[] = []
+    for (const id of checkIds) {
+      const check = definitions.get(id)
+      const result = current?.latest.results.find((item) => item.id === id)
+      if (!check || !result) break
+      fixes.push({ check, result })
+    }
+    if (!current || fixes.length !== checkIds.length) {
       return {
         kind: 'refused',
-        checkId: input.checkId,
-        reason: 'This recommendation is not in the current audit.',
+        checkIds,
+        reason: 'A recommendation you chose is no longer in the current audit.',
       }
     }
     let prompt: string
     try {
-      prompt = buildPrompt(check, result, { repo: sel.target.repo, branch: sel.workspace.info.branch }).prompt
+      prompt = buildPrompt(fixes, {
+        repo: sel.target.repo,
+        // A new worktree is on a branch Orca creates, so its prompt names no branch.
+        branch: place === 'workspace' ? sel.workspace.info.branch : null,
+      }).prompt
     } catch (error) {
       return {
         kind: 'refused',
-        checkId: input.checkId,
+        checkIds,
         reason: error instanceof PromptError ? error.message : 'Could not prepare this recommendation.',
       }
     }
@@ -605,26 +768,32 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       sel.target.fork?.choice === 'parent' ||
       (sel.workspace.detected && !sameRepo(sel.workspace.detected, sel.target.repo))
         ? 'This audit uses a different repository from the current worktree. Copy the prompt to use it there.'
-        : (await agentBusy(sel, record))
-          ? 'A hand-off is already running in this workspace.'
-          : undefined
+        : place === 'worktree'
+          ? await worktreeUnavailable(sel)
+          : (await agentBusy(sel, current))
+            ? 'A hand-off is already running in this workspace.'
+            : undefined
     const ready: ReadyPreview = {
       kind: 'ready',
       previewId: randomUUID(),
-      checkId: check.id,
+      checkIds,
+      place,
       prompt,
       length: prompt.length,
       agent,
       workspaceName: sel.workspace.info.name,
+      baseBranch: place === 'worktree' ? safeBranch(sel.workspace.info.branch) : null,
       ...(startDisabledReason ? { startDisabledReason } : {}),
     }
-    previews.set(key, {
-      panel: panel.id,
-      workspaceId: sel.workspace.id,
-      repo: sel.target.repo,
-      audit: record.latest,
-      ready,
-    })
+    if (previewTurns.get(key) === turn) {
+      previews.set(key, {
+        panel: panel.id,
+        workspaceId: sel.workspace.id,
+        repo: sel.target.repo,
+        audit: current.latest,
+        ready,
+      })
+    }
     return ready
   })
   orca.panels.handle('agent.start', async (input, { panel }) => {
@@ -644,27 +813,61 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     ) {
       refuse('conflict', 'Preview this recommendation again before starting an agent.')
     }
-    if (preview.ready.startDisabledReason) refuse('not_permitted', preview.ready.startDisabledReason)
+    const { place, agent, prompt, checkIds, baseBranch, startDisabledReason } = preview.ready
+    if (startDisabledReason) refuse('not_permitted', startDisabledReason)
+    if (place === 'worktree') {
+      // Each fix gets its own branch, so a hand-off in this workspace does not block it.
+      const { projectId, hostId } = sel.workspace
+      const unavailable = await worktreeUnavailable(sel)
+      // Check and reserve with no await between them, so overlapping starts cannot both create.
+      if (!projectId || unavailable || creating.has(key) || previews.get(key) !== preview)
+        refuse('conflict', 'Preview this recommendation again before starting an agent.')
+      previews.delete(key)
+      creating.add(key)
+      const name = worktreeName(checkIds)
+      const reservation = `worktree:${key}`
+      try {
+        await storage.save(reservation, { startedAt: now() }).catch(() => {})
+        const created = await orca.host.call('workspace.create', {
+          projectId,
+          ...(hostId ? { hostId } : {}),
+          name,
+          ...(baseBranch ? { baseBranch } : {}),
+          agent,
+          prompt,
+        })
+        // The panel's request may have timed out by now; this tells it how the start ended.
+        orca.panels.post('handoff.worktree', { workspaceKey: key, worktreeName: name, error: null })
+        return { place, terminalId: created.terminalId ?? null, worktreeName: name }
+      } catch (error) {
+        const failure = worktreeFailure(error, name)
+        orca.panels.post('handoff.worktree', {
+          workspaceKey: key,
+          worktreeName: name,
+          error: failure.message,
+        })
+        throw failure
+      } finally {
+        creating.delete(key)
+        await storage.save(reservation, null).catch(() => {})
+      }
+    }
     if ((await agentBusy(sel, record)) || starting.has(key) || previews.get(key) !== preview) {
       refuse('conflict', 'A hand-off is already running or the preview has changed.')
     }
     previews.delete(key)
     starting.add(key)
     try {
-      const response = await orca.host.call('agent.launch', {
+      const { terminalId } = await orca.host.call('agent.launch', {
         workspaceId: sel.workspace.id,
-        agent: preview.ready.agent,
-        prompt: preview.ready.prompt,
+        agent,
+        prompt,
       })
       const current = (await stored(key)) ?? record
-      await saveAudit(key, { ...current, handoff: { terminalId: response.terminalId, startedAt: now() } })
-      return response
+      await saveAudit(key, { ...current, handoff: { terminalId, startedAt: now() } })
+      return { place, terminalId }
     } catch (error) {
-      const code =
-        error && typeof error === 'object' && 'code' in error
-          ? (error.code as HostErrorCode)
-          : 'action_failed'
-      refuse(code, error instanceof Error ? redactSecrets(error.message) : 'The coding agent did not start.')
+      launchFailed(error)
     } finally {
       starting.delete(key)
     }

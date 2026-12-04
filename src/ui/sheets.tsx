@@ -1,5 +1,5 @@
-import type { AuditReport, CheckException } from '../core/types.ts'
-import type { AuthStatus, PromptPreview } from '../plugin/protocol.ts'
+import type { AuditReport, CheckException, PrioritisedRecommendation } from '../core/types.ts'
+import type { AuthStatus, HandoffPlace, PromptPreview } from '../plugin/protocol.ts'
 import { Icon } from './icons.tsx'
 import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
 import type { ComponentChildren } from './vendor/preact/src/index.js'
@@ -141,7 +141,8 @@ export function Settings({
             />
             <p class="hint">
               Use a fine-grained token with read-only Metadata, Contents and Issues access for the
-              repositories you choose.
+              repositories you choose. Read-only Administration is optional: it is only needed to check
+              classic branch protection under Repository settings.
             </p>
             {!auth?.canSaveToken ? (
               <p class="hint">
@@ -328,6 +329,10 @@ const agentNames: Record<string, string> = {
 
 export function Handoff({
   preview,
+  fixes,
+  selected,
+  place,
+  choose,
   remote,
   close,
   copy,
@@ -336,27 +341,86 @@ export function Handoff({
   retry,
 }: {
   preview: PromptPreview | null
+  /** The current report's `file` recommendations, in priority order. */
+  fixes: readonly Pick<PrioritisedRecommendation, 'checkId' | 'title'>[]
+  selected: readonly string[]
+  place: HandoffPlace
+  /** Previews a new prompt for these recommendations and place. */
+  choose: (ids: string[], place: HandoffPlace) => void
   remote: boolean
   close: () => void
   copy: (text: string) => boolean
-  start: (id: string) => Promise<boolean>
+  start: (id: string, place: HandoffPlace) => Promise<boolean>
   error?: string
   retry: () => void
 }) {
   const [starting, setStarting] = useState(false)
-  const [copied, setCopied] = useState(false)
+  // Names the preview whose prompt was copied, so a new preview offers Copy prompt again.
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const ready = preview?.kind === 'ready' ? preview : null
+  const copied = Boolean(ready) && copiedId === ready?.previewId
+  function toggle(id: string) {
+    const chosen = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
+    choose(
+      fixes.map(({ checkId }) => checkId).filter((item) => chosen.includes(item)),
+      place,
+    )
+  }
   return (
     <Sheet
       title="Review implementation prompt"
-      detail="Nothing starts until you choose Start agent. Review changes in your workspace before keeping them."
+      detail="Nothing starts until you choose Start agent. Review the agent’s changes before keeping them."
       close={close}
     >
+      {fixes.length > 1 ? (
+        <fieldset class="handoff-group">
+          <legend>Fixes in this prompt</legend>
+          <div class="handoff-fixes">
+            {fixes.map(({ checkId, title }) => {
+              const checked = selected.includes(checkId)
+              return (
+                <label class="checkbox-line" key={checkId}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={starting || (checked && selected.length === 1)}
+                    onChange={() => toggle(checkId)}
+                  />
+                  {title}
+                </label>
+              )
+            })}
+          </div>
+          <p class="hint">Group related fixes into one prompt of up to 4,096 characters.</p>
+        </fieldset>
+      ) : null}
+      <fieldset class="handoff-group">
+        <legend>Start the agent in</legend>
+        <div class="segments">
+          <button
+            type="button"
+            aria-pressed={place === 'workspace'}
+            disabled={starting}
+            onClick={() => place !== 'workspace' && choose([...selected], 'workspace')}
+          >
+            This workspace
+          </button>
+          <button
+            type="button"
+            aria-pressed={place === 'worktree'}
+            disabled={starting}
+            onClick={() => place !== 'worktree' && choose([...selected], 'worktree')}
+          >
+            New worktree
+          </button>
+        </div>
+      </fieldset>
       {ready ? (
         <>
           <div class="preview-meta">
             <span>{agentNames[ready.agent] ?? ready.agent}</span>
-            <span>{ready.workspaceName}</span>
+            <span>{ready.place === 'worktree' ? 'New worktree' : ready.workspaceName}</span>
+            {ready.checkIds.length > 1 ? <span>{ready.checkIds.length} fixes</span> : null}
             <span>{ready.length.toLocaleString('en-GB')} characters</span>
           </div>
           <textarea class="prompt" readOnly aria-label="Implementation prompt" value={ready.prompt} />
@@ -370,8 +434,25 @@ export function Handoff({
       )}
       {ready?.startDisabledReason ? (
         <p class="hint">{ready.startDisabledReason}</p>
+      ) : ready?.place === 'worktree' ? (
+        <p class="hint">
+          Orca creates a new branch from{' '}
+          {ready.baseBranch
+            ? ready.baseBranch.replace(/^refs\/heads\//, '')
+            : 'the project’s default base branch'}{' '}
+          in a new worktree, and the agent works there in the background. Uncommitted changes here are not
+          included.{' '}
+          {remote
+            ? 'Changes appear in the next audit after they reach the default branch.'
+            : 'Audit that workspace to see its changes.'}
+        </p>
       ) : remote && ready ? (
         <p class="hint">Changes appear in the next audit after they reach the default branch.</p>
+      ) : null}
+      {starting && ready?.place === 'worktree' ? (
+        <p class="hint" role="status">
+          Orca is creating the worktree and running the project’s setup. This can take a minute.
+        </p>
       ) : null}
       {error ? (
         <p class="inline-error" role="alert">
@@ -384,7 +465,7 @@ export function Handoff({
           type="button"
           disabled={!ready}
           onClick={() => {
-            if (ready) setCopied(copy(ready.prompt))
+            if (ready && copy(ready.prompt)) setCopiedId(ready.previewId)
           }}
         >
           <Icon name={copied ? 'check' : 'copy'} size={14} />
@@ -403,7 +484,7 @@ export function Handoff({
               if (ready) {
                 setStarting(true)
                 try {
-                  await start(ready.previewId)
+                  await start(ready.previewId, ready.place)
                 } finally {
                   setStarting(false)
                 }

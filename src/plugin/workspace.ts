@@ -8,6 +8,12 @@ import type { Preferences } from './storage.ts'
 
 export interface Workspace {
   id: string
+  /**
+   * Orca's Git project for the workspace, which `workspace.create` takes. Null for a folder
+   * workspace, even one in a folder project: Orca refuses worktrees for folder projects.
+   */
+  projectId: string | null
+  hostId: string | null
   info: WorkspaceInfo
   root: string | null
   detected: RepoRef | null
@@ -30,13 +36,15 @@ export async function resolveWorkspace(orca: OrcaWorkerApi, git?: GitReader): Pr
     remote,
   }
   const emptyRemote = { kind: 'none', host: null } as const
-  if (remote) return { id: row.id, info, root: null, detected: null, remote: emptyRemote }
+  const projectId = row.kind === 'worktree' ? (row.projectId ?? null) : null
+  const place = { id: row.id, projectId, hostId: row.hostId }
+  if (remote) return { ...place, info, root: null, detected: null, remote: emptyRemote }
   const fact = await findRepositoryRoot(row, git)
   const root = fact.ok ? fact.value : null
   const origins = root ? await readRemotes(root, git) : null
   const origin = origins?.ok ? origins.value : null
   return {
-    id: row.id,
+    ...place,
     info,
     root,
     detected: origin?.host === 'github' ? origin.repo : null,
