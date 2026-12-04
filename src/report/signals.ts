@@ -28,6 +28,21 @@ const engagementSignals: Readonly<Partial<Record<SignalId, true>>> = {
 export const engagementAccessNote =
   'Time to first response, change request closure, release frequency and contributor absence need GitHub access. Connect a token or your GitHub CLI login in GitHub settings.'
 
+/** Said when an audit with a credential holds none of the engagement metrics: their read never finished. */
+export const engagementNotReadNote =
+  'Community engagement was not read, so response times, pull request closure, releases and contributors are not verified. Re-audit to read them.'
+
+/**
+ * A GitHub audit with a credential whose report holds none of the engagement metrics (`engagement` from
+ * `describeSignals`): the worker stopped before reading them, or the report predates them.
+ */
+export function engagementNotRead(
+  report: Pick<AuditReport, 'repo' | 'sources'>,
+  engagement: boolean,
+): boolean {
+  return !engagement && report.repo !== null && report.sources.github.auth !== 'anonymous'
+}
+
 /**
  * The report's signals as the panel and the export list them. Engagement metrics that needed a
  * credential are left out, and `accessNote` says so once. `engagement` is false when the report holds

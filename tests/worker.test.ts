@@ -969,18 +969,25 @@ test('turning the setting off hides a stored Scorecard section from the panel at
   assert.match(JSON.stringify(host.data().storage[`audit:${workspaceKey}`]), /openssf-scorecard/)
 })
 
-test('with a credential, the score is saved and shown before the engagement signals are read', async (t) => {
+/**
+ * An audit with a credential whose engagement reads wait: the nth request for contributor statistics
+ * waits until `release(n)`. The project's lib target predates Promise.withResolvers.
+ */
+async function heldEngagement(t: TestContext) {
   const { fetch: github } = scorecardFetch({ visibility: 'public' })
-  // The project's lib target predates Promise.withResolvers.
-  let release = () => {}
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  let engagementAsked = false
+  const releases: (() => void)[] = []
+  const gates: Promise<void>[] = []
+  for (let index = 0; index < 3; index += 1)
+    gates.push(
+      new Promise<void>((resolve) => {
+        releases.push(resolve)
+      }),
+    )
+  let asked = 0
   const fetch: typeof globalThis.fetch = async (input, init) => {
     if (new URL(String(input)).pathname === '/repos/acme/widget/stats/contributors') {
-      engagementAsked = true
-      await gate
+      asked += 1
+      await gates[asked - 1]
     }
     return github(input, init)
   }
@@ -990,22 +997,77 @@ test('with a credential, the score is saved and shown before the engagement sign
     fetch,
   })
   await worker.request('state.get', {})
-  await worker.request('audit.run', { workspaceKey })
-  const ids = (state: PanelState) =>
-    state.kind === 'repo' && state.report && Array.isArray(state.report.signals)
-      ? state.report.signals.map(({ id }) => id)
-      : []
-  let waiting: PanelState | undefined
-  for (let attempt = 0; attempt < 50 && !waiting; attempt += 1) {
-    const state = await worker.request('state.get', {})
-    if (engagementAsked && state.kind === 'repo' && state.report) waiting = state
-    else await delay(10)
+  /** The panel's state once the nth engagement read has started. */
+  const reading = async (count: number) => {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const state = await worker.request('state.get', {})
+      if (asked >= count && state.kind === 'repo' && state.report && state.running) return state
+      await delay(10)
+    }
+    assert.fail('The engagement read did not start')
   }
-  assert.ok(waiting?.kind === 'repo' && waiting.running && waiting.report?.score)
+  return { worker, workspaceKey, reading, release: (count: number) => releases[count - 1]?.() }
+}
+
+const signalIds = (state: PanelState) =>
+  state.kind === 'repo' && state.report && Array.isArray(state.report.signals)
+    ? state.report.signals.map(({ id }) => id)
+    : []
+const statusOf = (state: PanelState, id: string) =>
+  state.kind === 'repo' ? state.report?.results.find((result) => result.id === id)?.status : undefined
+
+test('with a credential, the score is saved and shown before the engagement signals are read', async (t) => {
+  const { worker, workspaceKey, reading, release } = await heldEngagement(t)
+  await worker.request('audit.run', { workspaceKey })
+  const waiting = await reading(1)
+  assert.ok(waiting.kind === 'repo' && waiting.report?.score)
   assert.equal(waiting.progress?.step, 'Reading community engagement')
-  assert.ok(!ids(waiting).includes('time-to-first-response'))
-  release()
+  assert.ok(!signalIds(waiting).includes('time-to-first-response'))
+  release(1)
   const done = await finished(worker)
-  assert.ok(ids(done).includes('time-to-first-response'))
+  assert.ok(signalIds(done).includes('time-to-first-response'))
   assert.deepEqual(done.report?.score, waiting.report?.score)
+})
+
+test('an exception set or cleared while the engagement signals are read is kept', async (t) => {
+  const { worker, workspaceKey, reading, release } = await heldEngagement(t)
+  const checkId = 'contrib.contributing'
+  await worker.request('audit.run', { workspaceKey })
+  assert.equal(statusOf(await reading(1), checkId), 'fail')
+  const note = {
+    workspaceKey,
+    checkId,
+    kind: 'not_applicable' as const,
+    note: 'Contributions go through the mailing list.',
+  }
+  assert.equal(statusOf(await worker.request('exception.set', note), checkId), 'ignored')
+  release(1)
+  const set = await finished(worker)
+  assert.equal(statusOf(set, checkId), 'ignored')
+  assert.ok(set.kind === 'repo' && set.exceptions.some((exception) => exception.checkId === checkId))
+  assert.ok(signalIds(set).includes('time-to-first-response'))
+
+  await worker.request('audit.run', { workspaceKey })
+  assert.equal(statusOf(await reading(2), checkId), 'ignored')
+  await worker.request('exception.clear', { workspaceKey, checkId })
+  release(2)
+  const cleared = await finished(worker)
+  assert.equal(statusOf(cleared, checkId), 'fail')
+  assert.ok(signalIds(cleared).includes('time-to-first-response'))
+})
+
+test('an audit replaced while its engagement signals are read never writes them over the new one', async (t) => {
+  const { worker, workspaceKey, reading, release } = await heldEngagement(t)
+  await worker.request('audit.run', { workspaceKey })
+  await reading(1)
+  // Changing the credential cancels the audit and starts another.
+  await worker.request('auth.saveToken', { token: 'ghp_other_valid_fixture' })
+  await reading(2)
+  release(1)
+  await delay(20)
+  const replaced = await worker.request('state.get', {})
+  assert.ok(replaced.kind === 'repo' && replaced.running)
+  assert.ok(!signalIds(replaced).includes('time-to-first-response'))
+  release(2)
+  assert.ok(signalIds(await finished(worker)).includes('time-to-first-response'))
 })

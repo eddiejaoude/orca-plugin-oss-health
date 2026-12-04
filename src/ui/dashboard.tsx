@@ -10,7 +10,7 @@ import type {
 } from '../core/types.ts'
 import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
-import { describeSignals } from '../report/signals.ts'
+import { describeSignals, engagementNotRead, engagementNotReadNote } from '../report/signals.ts'
 import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { scorecardNote } from './scorecard-note.ts'
@@ -407,6 +407,8 @@ function CategorySummary({
           <p class="signal-note signals-reading" role="status">
             Reading response times, pull request closure, releases and contributors…
           </p>
+        ) : !running && engagementNotRead(report, engagement) ? (
+          <p class="signal-note signals-reading">{engagementNotReadNote}</p>
         ) : null}
         {accessNote ? (
           <div class="empty-list beside-unavailable signals-access">

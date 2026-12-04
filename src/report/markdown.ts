@@ -1,7 +1,7 @@
 import { provenance } from '../core/files.ts'
 import { redactSecrets } from '../core/redaction.ts'
 import type { AuditReport, CheckStatus } from '../core/types.ts'
-import { describeSignals } from './signals.ts'
+import { describeSignals, engagementNotRead, engagementNotReadNote } from './signals.ts'
 
 export interface ExportOptions {
   workspaceName: string
@@ -116,7 +116,7 @@ export function toMarkdown(report: AuditReport, { workspaceName, previous }: Exp
     )
   }
   lines.push('', '## Community engagement (not scored)', '', 'These signals never change the score.', '')
-  const { views, accessNote } = describeSignals(report.signals)
+  const { views, accessNote, engagement } = describeSignals(report.signals)
   for (const { label, value, details, recommendation } of views) {
     lines.push(
       `- ${plain(label)}: **${plain(value ?? 'Not verified')}**${details.map((text) => ` · ${plain(text)}`).join('')}`,
@@ -124,6 +124,7 @@ export function toMarkdown(report: AuditReport, { workspaceName, previous }: Exp
     if (recommendation) lines.push(`  - Suggestion: ${plain(recommendation)}`)
   }
   if (accessNote) lines.push('', plain(accessNote))
+  if (engagementNotRead(report, engagement)) lines.push('', plain(engagementNotReadNote))
   lines.push('', '## Recommendations', '')
   if (!report.recommendations.length) lines.push('No recommendations from the verified checks.', '')
   for (const item of report.recommendations) {

@@ -6,6 +6,7 @@ import { redactSecrets } from '../core/redaction.ts'
 import { type EvaluatedCheck, runChecks } from '../core/runner.ts'
 import { scorecardSectionId } from '../core/scorecard.ts'
 import { prioritise, scoreResults } from '../core/scoring.ts'
+import { collectSignals } from '../core/signals.ts'
 import type {
   AuditReport,
   CheckException,
@@ -484,16 +485,23 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           'Reading community engagement',
           latest.results.map(({ gain: _, ...result }) => result),
         )
-        await postState(sel, job)
+        // A fresh selection, so the exceptions sent beside the report are current.
+        await postState(await selection(workspace), job)
         const github = { ...snapshot.github, ...(await readEngagement()) }
-        if (jobs.get(key) !== job) return
-        const withSignals = buildReport(checks, { ...snapshot, github }, { now: collectedAt, exceptions })
-        const saved = await stored(key)
-        if (jobs.get(key) !== job || !saved) return
+        const signals = collectSignals({ ...snapshot, github }, collectedAt)
+        // Read, patch and write the stored report with no await between, so an exception set or
+        // cleared while the evidence was read is kept: only the signals and the rate limit change.
+        const saved = memory.get(key)
+        if (jobs.get(key) !== job || !saved || saved.latest.generatedAt !== latest.generatedAt) return
+        const sources = saved.latest.sources
         await saveAudit(key, {
           ...saved,
           reportId: randomUUID(),
-          latest: withSignals,
+          latest: {
+            ...saved.latest,
+            signals,
+            sources: { ...sources, github: { ...sources.github, rateLimit: github.rateLimit } },
+          },
           savedAt: new Date(now()).toISOString(),
         })
       }

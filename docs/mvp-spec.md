@@ -206,7 +206,11 @@ engagement" until the signals arrive. This budget is separate from the evidence 
 exactly: every request below is one request, whether or not GitHub answers 304. Without a credential none
 is made. When `/rate_limit` reported fewer than 22 requests left, none is made and the signals are
 `rate_limited`. The windows start at UTC midnight, so the paths of the day-windowed lists, and their cache
-keys, stay the same all day. There are no automatic retries.
+keys, stay the same all day. There are no automatic retries. The pull request check and the reviews never
+happen in the same audit (the check runs only when the issue list held no pull request, so there is none to
+review), so the most one audit sends is 1 + 2 + 4 + 5 + 10 = 22. If the audit ends before the signals are
+read (the worker stopped, the job was replaced), the report keeps the score and checks, and the panel and
+the export say community engagement was not read and to re-audit.
 
 | Request | At most | Used for | Fine-grained permission ([GitHub's table](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)) |
 | --- | --- | --- | --- |
@@ -214,7 +218,7 @@ keys, stay the same all day. There are no automatic retries.
 | `GET /repos/{o}/{r}/releases?per_page=100` | 2 pages | release frequency; stops at a release created before the 12-month window | Contents |
 | `GET /repos/{o}/{r}/issues?state=all&sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | issues and pull requests opened or closed in the last 90 days | Issues |
 | `GET /repos/{o}/{r}/pulls?state=all&sort=updated&direction=desc&per_page=1` | 1 | only for a private or internal repository whose issue list held no pull request: whether one was updated in the window | Pull requests |
-| `GET /repos/{o}/{r}/issues/comments?sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | first responses; only when something was opened in the window | Issues or Pull requests |
+| `GET /repos/{o}/{r}/issues/comments?sort=created&direction=asc&since={90 days}&per_page=100` | 5 pages | first responses; only when something was opened in the window | Issues or Pull requests |
 | `GET /repos/{o}/{r}/pulls/{n}/reviews?per_page=100` | 10, one per pull request, 4 at a time | first responses by review (a review comment always belongs to a review), for the 10 most recently opened pull requests in the window | Pull requests |
 
 On a public repository any credential can read all six. On a private or internal one, GitHub's table

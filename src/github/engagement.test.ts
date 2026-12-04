@@ -303,6 +303,43 @@ test('an item served twice across pages counts once', async () => {
   assert.deepEqual(fact.value.items.ok && fact.value.items.value.map(({ number }) => number), [1, 2, 3])
 })
 
+test('every list at its share makes at most 22 requests, public or private', async () => {
+  const paged = (route: string, pages: number, page: (index: number) => unknown[]) =>
+    Object.fromEntries(
+      Array.from({ length: pages }, (_, index) => [
+        index ? `${route}&page=${index + 1}` : route,
+        () => Response.json(page(index), index < pages - 1 ? { headers: next } : {}),
+      ]),
+    )
+  const openedPull = (number: number) =>
+    issue(number, firstTimer, { pull_request: { merged_at: null }, created_at: '2026-05-01T09:00:00Z' })
+  const releases = paged(releasesRoute, engagementPages.releases, () => [
+    { created_at: '2026-05-01T00:00:00Z', published_at: '2026-05-01T00:00:00Z' },
+  ])
+  const commentsPages = paged(commentsRoute, engagementPages.comments, (index) => [
+    comment(index + 1, maintainer, '2026-05-02T09:00:00Z'),
+  ])
+  // Public: every issue page holds pull requests, so there is no pull request check and 10 reviews.
+  const pulls = paged(itemsRoute, engagementPages.items, (index) =>
+    [0, 1, 2].map((n) => openedPull(index * 3 + n + 1)),
+  )
+  const reviews = Object.fromEntries(
+    Array.from({ length: 12 }, (_, index) => [reviewsRoute(index + 1), () => Response.json([])]),
+  )
+  const busy = harness({ ...releases, ...pulls, ...commentsPages, ...reviews })
+  assert.ok((await busy.collect()).ok)
+  assert.equal(busy.requested().length, engagementBudget)
+  assert.equal(busy.requested().filter((path) => path.includes('/issues/comments')).length, 5)
+  // Private with no pull request: the pull request check, and nothing to review.
+  const issues = paged(itemsRoute, engagementPages.items, (index) => [issue(index + 1, firstTimer)])
+  const quiet = harness(
+    { ...releases, ...issues, ...commentsPages, [pullsRoute]: () => Response.json([]) },
+    { visibility: 'private' },
+  )
+  assert.ok((await quiet.collect()).ok)
+  assert.equal(quiet.requested().length, 1 + 2 + 4 + 1 + 5)
+})
+
 test('reviews are read for the latest 10 pull requests opened, at most 4 at a time, within 22 requests', async () => {
   assert.equal(engagementBudget, 22)
   for (const count of [11, 10, 3]) {

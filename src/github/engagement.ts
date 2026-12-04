@@ -15,19 +15,28 @@ import { type GitHubClient, number, object } from './client.ts'
 import { hasNextPage, text } from './decode.ts'
 
 /**
- * Requests each source may make; together the engagement budget, separate from the evidence budget.
- * `pulls` is one request that confirms a private repository's issue list includes pull requests;
- * `reviews` is one request for each of the latest pull requests opened in the window (`sampledPulls`).
+ * Requests each source may make, separate from the evidence budget. `pulls` is one request that
+ * confirms a private repository's issue list includes pull requests; `reviews` is one request for each
+ * of the latest pull requests opened in the window (`sampledPulls`).
  */
 export const engagementPages = {
   commits: 1,
   releases: 2,
   items: 4,
   pulls: 1,
-  comments: 4,
+  comments: 5,
   reviews: reviewSample,
 } as const
-export const engagementBudget = Object.values(engagementPages).reduce((sum, pages) => sum + pages, 0)
+/**
+ * The most requests one audit can make. `pulls` is left out: it runs only when the issue list held no
+ * pull request, and then there is none to review, so it and `reviews` never both happen.
+ */
+export const engagementBudget =
+  engagementPages.commits +
+  engagementPages.releases +
+  engagementPages.items +
+  engagementPages.comments +
+  engagementPages.reviews
 /** Review requests in flight at once. */
 const reviewConcurrency = 4
 

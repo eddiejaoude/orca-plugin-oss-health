@@ -168,12 +168,16 @@ request, and only with a credential; without one, `GitHubEvidence.engagement` is
 `describeSignals` replaces the four signals with one note, which the panel shows with a **GitHub settings**
 button. With one, the worker saves and shows the report first, with `engagement` absent (the four
 signals left out, and the panel says it is reading them while the audit runs), then calls
-`readEngagement`, rebuilds the report with the evidence and saves it again under the same history. Its
+`readEngagement` and patches only the signals and the footer's rate limit into the stored report, read
+and written with no await between, so an exception set or cleared meanwhile is kept and the score can't
+change. A job replaced in the meantime writes nothing. A report with a credential that holds none of the
+four signals says they were not read (`engagementNotRead`). Its
 budget, `engagementBudget`, is 22 requests, beside the evidence budget of 8 or 12 and counted separately
 (`engagementPages`): one request for contributor statistics, up to 2 pages of releases, 4 of issues and
-pull requests, 4 of comments, one that checks a private repository's issue list includes pull requests,
-and one review request for each of the 10 most recently opened pull requests in the window
-(`sampledPulls` in `src/core/engagement.ts`, which the core uses to pick the same ones), 4 at a time.
+pull requests, 5 of comments, and one review request for each of the 10 most recently opened pull
+requests in the window (`sampledPulls` in `src/core/engagement.ts`, which the core uses to pick the same
+ones), 4 at a time; or, instead of the reviews, one request that checks a private repository's issue list
+includes pull requests when it held none.
 Time to first response covers every issue opened in the window and those pull requests, and says so when
 more were opened. It makes no request when `/rate_limit` reported fewer left. A list that needs more than
 its share is `truncated`, and its signals are null with that reason, never a value from part of the list;

@@ -457,6 +457,27 @@ test('reports stored before the engagement metrics render without them or the ac
   }
 })
 
+test('an audit with a credential whose engagement signals were never read says so', () => {
+  const notRead =
+    /Community engagement was not read, so response times, pull request closure, releases and contributors are not verified\. Re-audit to read them\./
+  // The worker saved the score and stopped before reading them.
+  const pending = buildReport(checks, emptySnapshot({ github: { auth: 'token', engagement: undefined } }), {
+    now: fixtureNow,
+  })
+  assert.match(toMarkdown(pending, { workspaceName: 'Widget' }), notRead)
+  const read = buildReport(
+    checks,
+    emptySnapshot({ github: { auth: 'token', engagement: available(engagement()) } }),
+    { now: fixtureNow },
+  )
+  assert.doesNotMatch(toMarkdown(read, { workspaceName: 'Widget' }), /was not read/)
+  // Without a credential the access note says why instead.
+  const anonymous = buildReport(checks, emptySnapshot({ github: { engagement: undefined } }), {
+    now: fixtureNow,
+  })
+  assert.doesNotMatch(toMarkdown(anonymous, { workspaceName: 'Widget' }), /was not read/)
+})
+
 test('funding platforms this version doesn’t know are left out of the rendered list', () => {
   const file = {
     path: '.github/FUNDING.yml',
