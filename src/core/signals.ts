@@ -3,24 +3,18 @@
 // `rulesetVersion`.
 import { createContext, NotVerifiedError } from './context.ts'
 import { type FileQuery, findFiles, readContent } from './files.ts'
-import type {
-  AuditReport,
-  CheckContext,
-  FundingPlatform,
-  FundingSignal,
-  RepoSnapshot,
-  Signal,
-  SignalId,
-  SignalValues,
-} from './types.ts'
+import type { AuditReport, CheckContext, FundingPlatform, RepoSnapshot, Signal, SignalId } from './types.ts'
 
 /**
- * GitHub reads `FUNDING.yml` from the `.github` folder of the default branch, or of the owner's
- * `.github` repository when the repository has none.
+ * GitHub shows a Sponsor button for `FUNDING.yml` in the default branch's `.github/` folder, root or
+ * `docs/`, else in the owner's `.github` repository: the order of every community file.
  */
-export const fundingQuery: FileQuery = { names: ['FUNDING.yml'], locations: ['.github'], inheritable: true }
+export const fundingQuery: FileQuery = { names: ['FUNDING.yml'], inheritable: true }
 
-/** The platforms GitHub documents for `FUNDING.yml`, by key, in GitHub's order. */
+/**
+ * The platforms GitHub recognises in `FUNDING.yml`, by key: its documentation's table, plus
+ * `lfx_crowdfunding` from GraphQL's `FundingPlatform`. Display order; custom links last.
+ */
 export const fundingPlatforms: Readonly<Record<FundingPlatform, string>> = {
   community_bridge: 'LFX Mentorship',
   github: 'GitHub Sponsors',
@@ -33,6 +27,7 @@ export const fundingPlatforms: Readonly<Record<FundingPlatform, string>> = {
   polar: 'Polar',
   buy_me_a_coffee: 'Buy Me a Coffee',
   thanks_dev: 'thanks.dev',
+  lfx_crowdfunding: 'LFX Crowdfunding',
   custom: 'Custom link',
 }
 
@@ -49,7 +44,7 @@ function isBlank(value: string): boolean {
 }
 
 /**
- * The documented platforms a `FUNDING.yml` names with a value, in GitHub's order. Only the keys are
+ * The recognised platforms a `FUNDING.yml` names with a value, in display order. Only the keys are
  * matched against the fixed list; the values (usernames, URLs) are never returned.
  */
 export function namedFundingPlatforms(text: string): FundingPlatform[] {
@@ -72,14 +67,14 @@ export function namedFundingPlatforms(text: string): FundingPlatform[] {
   return (Object.keys(fundingPlatforms) as FundingPlatform[]).filter((key) => named.has(key))
 }
 
-function funding(ctx: CheckContext): FundingSignal | null {
+function funding(ctx: CheckContext): Extract<Signal, { id: 'funding' }> {
   try {
     const [file] = findFiles(ctx, [fundingQuery])
-    if (!file) return { file: null, platforms: null }
+    if (!file) return { id: 'funding', value: { file: null, platforms: null } }
     const text = readContent(ctx, file)
-    return { file, platforms: text === null ? null : namedFundingPlatforms(text) }
+    return { id: 'funding', value: { file, platforms: text === null ? null : namedFundingPlatforms(text) } }
   } catch (error) {
-    if (error instanceof NotVerifiedError) return null
+    if (error instanceof NotVerifiedError) return { id: 'funding', value: null, reason: error.reason }
     throw error
   }
 }
@@ -89,31 +84,35 @@ export function collectSignals(snapshot: RepoSnapshot, now: Date): Signal[] {
   const { goodFirstIssues, defaultBranch } = snapshot.github
   const branch = defaultBranch.ok ? defaultBranch.value : null
   return [
-    { id: 'good-first-issues', value: goodFirstIssues.ok ? goodFirstIssues.value : null },
+    goodFirstIssues.ok
+      ? { id: 'good-first-issues', value: goodFirstIssues.value }
+      : { id: 'good-first-issues', value: null, reason: goodFirstIssues.reason },
     {
       id: 'days-since-last-commit',
       value: branch
         ? Math.max(0, Math.floor((now.getTime() - Date.parse(branch.lastCommitAt)) / 86_400_000))
         : null,
+      ...(defaultBranch.ok ? {} : { reason: defaultBranch.reason }),
     },
-    { id: 'funding', value: funding(createContext(snapshot, now)) },
+    funding(createContext(snapshot, now)),
   ]
 }
 
-/** A report's signals, including those of reports saved before signals became a list. */
+/** Every id this version can describe; a stored report may hold ids from a newer one. */
+const knownSignals: Readonly<Record<SignalId, true>> = {
+  'good-first-issues': true,
+  'days-since-last-commit': true,
+  funding: true,
+}
+
+/**
+ * A report's signals this version knows, including those of reports saved before signals became a
+ * list. Signals saved by a newer version are left out.
+ */
 export function listSignals(signals: AuditReport['signals']): Signal[] {
-  if (Array.isArray(signals)) return signals
+  if (Array.isArray(signals)) return signals.filter((signal) => Object.hasOwn(knownSignals, signal.id))
   return [
     { id: 'good-first-issues', value: signals.goodFirstIssues },
     { id: 'days-since-last-commit', value: signals.daysSinceLastCommit },
   ]
-}
-
-/** One signal's value: null when it was not verified, undefined when the report predates it. */
-export function signalValue<K extends SignalId>(
-  signals: AuditReport['signals'],
-  id: K,
-): SignalValues[K] | null | undefined {
-  const found = listSignals(signals).find((signal) => signal.id === id)
-  return found?.value as SignalValues[K] | null | undefined
 }

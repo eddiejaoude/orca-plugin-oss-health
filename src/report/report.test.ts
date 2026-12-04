@@ -3,9 +3,11 @@ import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { available, emptyRepo, emptySnapshot, fixtureNow } from '../core/fixtures.ts'
-import type { FileCheck, RepoRef } from '../core/types.ts'
+import { listSignals } from '../core/signals.ts'
+import type { FileCheck, RepoRef, RepoSnapshot, Signal } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
 import { buildPrompt, PromptError } from './prompt.ts'
+import { describeSignal } from './signals.ts'
 
 const snapshot = emptySnapshot()
 const doc = checks.find((check): check is FileCheck => check.fix === 'file' && check.id === 'docs.readme')
@@ -263,4 +265,27 @@ test('Markdown lists the unscored signals, with only documented funding platform
     { workspaceName: 'Widget' },
   )
   assert.match(legacy, /- Good first issues: \*\*Not verified\*\*\n- Last commit: \*\*Today\*\*\n\n/)
+})
+
+test('funding platforms say why they were not checked, and unknown signals never break the export', () => {
+  const details = (snapshot: RepoSnapshot) =>
+    listSignals(buildReport(checks, snapshot, { now: fixtureNow }).signals)
+      .map(describeSignal)
+      .find(({ id }) => id === 'funding')?.details
+  // A local copy that could not be read: listed, but missing from the worktree's contents.
+  const local = emptySnapshot({ files: { 'README.md': '# Widget' } })
+  if (!local.worktree.ok) throw new Error('Worktree fixture is unavailable')
+  local.worktree.value.listing.files.push({ path: '.github/FUNDING.yml', committed: true })
+  assert.deepEqual(details(local), [
+    '.github/FUNDING.yml, committed on main',
+    'Platforms not checked: the file could not be read',
+  ])
+  assert.deepEqual(details(emptySnapshot({ ownerDefaults: ['FUNDING.yml'] })), [
+    'FUNDING.yml, inherited from acme/.github',
+    'Platforms not checked: only local files are read',
+  ])
+  const report = buildReport(checks, emptySnapshot(), { now: fixtureNow })
+  const signals = [...listSignals(report.signals), { id: 'time-to-first-response', value: 4 }] as Signal[]
+  const markdown = toMarkdown({ ...report, signals }, { workspaceName: 'Widget' })
+  assert.match(markdown, /- Funding file: \*\*Absent\*\*\n\n## Recommendations/)
 })

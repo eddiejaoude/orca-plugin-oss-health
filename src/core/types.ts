@@ -116,9 +116,9 @@ export interface Worktree {
   dirty: boolean
   listing: FileListing
   /**
-   * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT and CHANGELOG files
-   * found in the listing, `.github/FUNDING.yml` and the root `package.json`, keyed by path, each capped
-   * at 256 KiB. A file that could not be read is missing here.
+   * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT, CHANGELOG and
+   * FUNDING.yml files found in the listing, and the root `package.json`, keyed by path, each capped at
+   * 256 KiB. A file that could not be read is missing here.
    */
   contents: Record<string, string>
 }
@@ -573,7 +573,7 @@ export interface BesideScoreSection {
 // ---------------------------------------------------------------------------------------------
 // Unscored signals
 
-/** The platform keys GitHub documents for `FUNDING.yml`, the only ones a report records. */
+/** The platform keys GitHub recognises in `FUNDING.yml`, the only ones a report records. */
 export type FundingPlatform =
   | 'community_bridge'
   | 'github'
@@ -586,16 +586,17 @@ export type FundingPlatform =
   | 'polar'
   | 'buy_me_a_coffee'
   | 'thanks_dev'
+  | 'lfx_crowdfunding'
   | 'custom'
 
-/** `.github/FUNDING.yml`, which makes GitHub show a Sponsor button. */
+/** `FUNDING.yml`, which makes GitHub show a Sponsor button. */
 export interface FundingSignal {
   /** The file GitHub reads, here or inherited from the owner's `.github` repository; null when absent. */
   file: FileEvidence | null
   /**
-   * The documented platforms the file names, in GitHub's order. Never the values beside them
+   * The recognised platforms the file names, in display order. Never the values beside them
    * (usernames, URLs). Null when there is no file or its content wasn't read: inherited and
-   * repository-tree files never are.
+   * repository-tree files never are, and a local file can be unreadable.
    */
   platforms: FundingPlatform[] | null
 }
@@ -611,8 +612,14 @@ export interface SignalValues {
 
 export type SignalId = keyof SignalValues
 
-/** One unscored signal: its value, or null when its evidence was unavailable. */
-export type Signal = { [K in SignalId]: { id: K; value: SignalValues[K] | null } }[SignalId]
+/**
+ * One unscored signal: its value, or null when its evidence was unavailable. `reason` says why, when
+ * a fact was unavailable; it is absent on reports saved before it existed, and for a value that is
+ * null by itself (no commits yet).
+ */
+export type Signal = {
+  [K in SignalId]: { id: K; value: SignalValues[K] | null; reason?: UnavailableReason }
+}[SignalId]
 
 /** `AuditReport.signals` as reports saved before signals became a list hold it. */
 export interface LegacySignals {

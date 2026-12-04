@@ -42,11 +42,13 @@ export function describeSignal(signal: Signal): SignalView {
       view.value = 'Present'
       view.details.push(
         `${file.path}, ${provenance(file)}`,
-        platforms === null
-          ? 'Platforms not checked: only local files are read'
-          : platforms.length
+        platforms !== null
+          ? platforms.length
             ? `Platforms: ${platforms.map((key) => fundingPlatforms[key]).join(', ')}`
-            : 'Names no documented platform',
+            : 'Names no recognised platform'
+          : file.source === 'worktree'
+            ? 'Platforms not checked: the file could not be read'
+            : 'Platforms not checked: only local files are read',
       )
       return view
     }

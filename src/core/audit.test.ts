@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from './audit.ts'
-import { available, emptyRepo, emptySnapshot, fixtureNow, unavailable } from './fixtures.ts'
+import { available, emptyRepo, emptySnapshot, fixtureNow, signalValue, unavailable } from './fixtures.ts'
 import { runChecks } from './runner.ts'
-import { signalValue } from './signals.ts'
 import type { CheckException, FileCheck } from './types.ts'
 
 const now = fixtureNow

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from './audit.ts'
 import { checks } from './checks/index.ts'
-import { emptySnapshot, fixtureNow, listing, unavailable } from './fixtures.ts'
-import { namedFundingPlatforms, signalValue } from './signals.ts'
+import { available, emptySnapshot, fixtureNow, listing, signalValue, unavailable } from './fixtures.ts'
+import { listSignals, namedFundingPlatforms } from './signals.ts'
 import type { AuditReport, RepoSnapshot } from './types.ts'
 
 const fundingFile = `# Funding for widget
@@ -16,20 +16,21 @@ liberapay: ~
 open_collective:
   - widget-collective
 tidelift: # Replace with npm/package-name
+lfx_crowdfunding: widget-fund
 `
 
 const build = (snapshot: RepoSnapshot) => buildReport(checks, snapshot, { now: fixtureNow })
 const funding = (report: AuditReport) => signalValue(report.signals, 'funding')
 
-test('a local FUNDING.yml reports where it is and only the documented platforms it names', () => {
+test('a local FUNDING.yml reports where it is and only the recognised platforms it names', () => {
   const report = build(emptySnapshot({ files: { '.github/FUNDING.yml': fundingFile } }))
   assert.deepEqual(funding(report), {
     file: { path: '.github/FUNDING.yml', source: 'worktree', ref: 'main', repository: null, committed: true },
-    platforms: ['github', 'open_collective', 'patreon', 'custom'],
+    platforms: ['github', 'open_collective', 'patreon', 'lfx_crowdfunding', 'custom'],
   })
   assert.doesNotMatch(
     JSON.stringify(report),
-    /octocat|surftocat|octo-patron|paypal|attacker|evil|widget-collective/,
+    /octocat|surftocat|octo-patron|paypal|attacker|evil|widget-collective|widget-fund/,
   )
 })
 
@@ -84,24 +85,47 @@ test('FUNDING.yml is found on GitHub and inherited from the owner, without readi
   assert.equal(own?.file?.source, 'worktree')
 })
 
-test('FUNDING.yml outside the .github folder is absent, as GitHub ignores it', () => {
-  const report = build(
-    emptySnapshot({ files: { 'FUNDING.yml': 'github: octocat', 'docs/FUNDING.yml': 'github: octocat' } }),
+test('FUNDING.yml is found in .github/, the root or docs/, here and in the owner’s .github repository', () => {
+  const found = (snapshot: RepoSnapshot) => {
+    const file = funding(build(snapshot))?.file
+    return file && `${file.source}:${file.path}`
+  }
+  assert.equal(found(emptySnapshot({ repoTree: ['FUNDING.yml'] })), 'repo-tree:FUNDING.yml')
+  assert.equal(found(emptySnapshot({ repoTree: ['docs/FUNDING.yml'] })), 'repo-tree:docs/FUNDING.yml')
+  assert.equal(
+    found(emptySnapshot({ files: { 'docs/FUNDING.yml': 'github: octocat' } })),
+    'worktree:docs/FUNDING.yml',
   )
-  assert.deepEqual(funding(report), { file: null, platforms: null })
+  assert.equal(found(emptySnapshot({ ownerDefaults: ['FUNDING.yml'] })), 'owner-defaults:FUNDING.yml')
+  // `.github/` comes before the root, and the root before `docs/`, as for every community file.
+  assert.equal(
+    found(emptySnapshot({ repoTree: ['docs/FUNDING.yml', 'FUNDING.yml', '.github/FUNDING.yml'] })),
+    'repo-tree:.github/FUNDING.yml',
+  )
+  assert.equal(
+    found(emptySnapshot({ repoTree: ['docs/FUNDING.yml', 'FUNDING.yml'] })),
+    'repo-tree:FUNDING.yml',
+  )
+  assert.equal(
+    found(emptySnapshot({ ownerDefaults: ['FUNDING.yml', '.github/FUNDING.yml'] })),
+    'owner-defaults:.github/FUNDING.yml',
+  )
+  // A file elsewhere, or under another name, is not GitHub's funding file.
+  assert.equal(
+    found(emptySnapshot({ files: { 'src/FUNDING.yml': 'github: octocat', 'FUNDING.yaml': 'github: x' } })),
+    null,
+  )
 })
 
-test('funding is not verified when a listing it depends on is unavailable or incomplete', () => {
+test('funding is not verified, with the reason, when a listing it depends on is unavailable or incomplete', () => {
   const base = emptySnapshot()
-  for (const snapshot of [
-    { ...base, worktree: unavailable<never>('error') },
-    { ...base, ownerDefaults: unavailable<never>('rate_limited') },
-    {
-      ...base,
-      ownerDefaults: { ok: true as const, value: listing('owner-defaults', [], { truncated: true }) },
-    },
-  ]) {
-    assert.equal(funding(build(snapshot)), null)
+  for (const [snapshot, reason] of [
+    [{ ...base, worktree: unavailable<never>('error') }, 'error'],
+    [{ ...base, ownerDefaults: unavailable<never>('rate_limited') }, 'rate_limited'],
+    [{ ...base, ownerDefaults: available(listing('owner-defaults', [], { truncated: true })) }, 'truncated'],
+  ] as const) {
+    const signal = listSignals(build(snapshot).signals).find(({ id }) => id === 'funding')
+    assert.deepEqual(signal, { id: 'funding', value: null, reason })
   }
   // Off GitHub there are no owner defaults: the local listing decides.
   assert.deepEqual(funding(build({ ...base, ownerDefaults: unavailable<never>('not_github') })), {
@@ -130,4 +154,15 @@ test('reports saved before signals became a list keep their signals', () => {
   assert.equal(signalValue(legacy, 'good-first-issues'), 3)
   assert.equal(signalValue(legacy, 'days-since-last-commit'), 2)
   assert.equal(signalValue(legacy, 'funding'), undefined)
+})
+
+test('signals saved by a newer version are left out instead of breaking older readers', () => {
+  const report = build(emptySnapshot())
+  const stored = JSON.parse(
+    JSON.stringify([...listSignals(report.signals), { id: 'time-to-first-response', value: 4 }]),
+  )
+  assert.deepEqual(
+    listSignals(stored).map(({ id }) => id),
+    ['good-first-issues', 'days-since-last-commit', 'funding'],
+  )
 })
