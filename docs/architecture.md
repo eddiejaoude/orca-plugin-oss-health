@@ -71,7 +71,7 @@ one sentence when it couldn't) and lists `BesideScoreItem`s: a title, a status (
 `not_applicable` or `not_verified`), generated evidence sentences, and optional advice and link (a label
 and a URL, such as a settings page or documentation). The section's `source.cachedAt` is the age of the
 oldest reused evidence; the panel shows it under the section's description and the export prints it. The
-panel shows each section under the recommendations, labelled "Not scored", and the Markdown export lists
+panel shows each section below the recommendations and the score history, labelled "Not scored", and the Markdown export lists
 them under "Reported beside the score", after the check results. `buildReport` leaves out a section that
 doesn't apply, such as Repository settings when the repository is not on GitHub, so the renderers show
 every section they get.

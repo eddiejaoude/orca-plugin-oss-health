@@ -142,7 +142,7 @@ test('branch protection combines rulesets and classic protection; a 403 or 404 i
       /Status check requirement not verified/,
     ],
     [
-      'no approval count from a refused source',
+      'rulesets read whole, classic protection refused',
       {
         admin: admin({
           rulesets: available({ ...allRules, approvals: 0, statusChecks: false }),
@@ -150,7 +150,7 @@ test('branch protection combines rulesets and classic protection; a 403 or 404 i
         }),
       },
       'not_verified',
-      /Changes need a pull request\. Approving reviews not verified\./,
+      /Changes need a pull request\. The rulesets require no approving review\./,
     ],
     [
       'no approval count from an incomplete rule page',
@@ -159,10 +159,32 @@ test('branch protection combines rulesets and classic protection; a 403 or 404 i
       /Approving reviews not verified\./,
     ],
     [
-      'no approving review, read whole',
-      { admin: admin({ rulesets: available({ ...allRules, approvals: 0 }) }) },
+      'no approval count when the rulesets were refused',
+      {
+        admin: admin({
+          rulesets: unavailable('forbidden'),
+          classic: available({ ...allRules, approvals: 0 }),
+        }),
+      },
       'pass',
-      /No approving review is required\./,
+      /Approving reviews not verified\./,
+    ],
+    [
+      'rulesets read whole, classic protection not requested',
+      { admin: admin({ rulesets: available({ ...allRules, approvals: 0 }), classic: null }) },
+      'pass',
+      /Changes need a pull request\. The rulesets require no approving review\./,
+    ],
+    [
+      'rulesets and classic protection both read',
+      {
+        admin: admin({
+          rulesets: available({ ...allRules, approvals: 0, statusChecks: false }),
+          classic: available({ ...allRules, approvals: 0 }),
+        }),
+      },
+      'pass',
+      /Changes need a pull request\. No approving review is required\./,
     ],
     [
       'no commits',

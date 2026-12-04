@@ -255,6 +255,56 @@ test('admin endpoints that refuse access leave settings not verified, never fail
   assert.equal(adminItems(covered.github)['branch-protection'], 'pass')
 })
 
+test('when the rulesets cover every rule, classic reviews are not requested and not claimed absent', async () => {
+  const { routes, request, cache, calls } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request', parameters: { required_approving_review_count: 0 } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check' }] } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  routes.set(protectionRoute, () =>
+    Response.json({ required_pull_request_reviews: { required_approving_review_count: 2 } }),
+  )
+  const { github } = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  assert.ok(calls.every(({ url }) => !url.pathname.endsWith('/protection')))
+  const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+  const protection = report.besideScore?.[0]?.items.find(({ id }) => id === 'branch-protection')
+  assert.equal(protection?.status, 'pass')
+  assert.match(protection?.evidence.join(' ') ?? '', /The rulesets require no approving review\./)
+  assert.doesNotMatch(protection?.evidence.join(' ') ?? '', /No approving review is required/)
+})
+
+test('a ruleset status check rule that names no check does not count', async () => {
+  const { routes, request, cache, calls } = harness()
+  routes.set(route, () => Response.json(adminRepoMeta))
+  routes.set(rulesRoute, () =>
+    Response.json([
+      { type: 'pull_request' },
+      { type: 'required_status_checks', parameters: { required_status_checks: [] } },
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+    ]),
+  )
+  routes.set(protectionRoute, () => new Response(null, { status: 404 }))
+  const { github } = await collectGitHubEvidence(
+    createClient({ cache, fetch: request, token: 'ghp_fixture_secret' }),
+    repo,
+  )
+  assert.ok(calls.some(({ url }) => url.pathname.endsWith('/protection')))
+  const rulesets = github.admin.ok ? github.admin.value?.rulesets : null
+  assert.equal(rulesets?.ok && rulesets.value.statusChecks, false)
+  const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
+  const protection = report.besideScore?.[0]?.items.find(({ id }) => id === 'branch-protection')
+  assert.match(protection?.evidence.join(' ') ?? '', /Status check requirement not verified\./)
+})
+
 test('the collected score is the same for an anonymous audit and an admin, whatever the admin endpoints answer', async () => {
   const scored = async (token: string | undefined, meta: object, admin: number) => {
     const { routes, request, cache, calls } = harness()

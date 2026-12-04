@@ -94,14 +94,18 @@ function branchProtection(github: GitHubEvidence, admin: AdminEvidence): Outcome
     if (state === false) missing = true
     evidence.push(state === null ? `${ruleNames[rule]} not verified.` : state ? on : off)
     if (rule === 'pullRequest' && state) {
-      // A count read from any source is a lower bound; zero holds only when every source was read whole.
+      // A count read from any source is a lower bound. Zero is said only of what was read whole: classic
+      // protection is skipped when the rulesets cover every rule, and may still require reviews.
       const approvals = Math.max(0, ...sources.map((source) => (source.ok ? source.value.approvals : 0)))
+      const rulesetsWhole = admin.rulesets?.ok === true && admin.rulesets.value.complete
       evidence.push(
         approvals > 0
           ? `${approvals} approving ${approvals === 1 ? 'review is' : 'reviews are'} required.`
-          : sources.every((source) => source.ok && source.value.complete)
+          : rulesetsWhole && admin.classic?.ok
             ? 'No approving review is required.'
-            : 'Approving reviews not verified.',
+            : rulesetsWhole
+              ? 'The rulesets require no approving review.'
+              : 'Approving reviews not verified.',
       )
     }
   }
