@@ -40,8 +40,6 @@ export interface ScorecardCache {
 
 export interface ScorecardOptions {
   cache: ScorecardCache
-  /** ISO 8601 of when this audit began: only GitHub's answer since then confirms the repository is public. */
-  collectedAt: string
   fetch?: typeof fetch
   now?: () => number
   signal?: AbortSignal
@@ -121,16 +119,17 @@ async function cappedText(response: Response): Promise<string | null> {
 }
 
 /**
- * Reads Scorecard's results for `repo`. Returns null, without any request, unless GitHub's answer
- * during this audit (`details`, not a cached one reused) confirmed the repository is public. A 404 is
- * cached as `not_found`; a network failure or an unreadable answer falls back to a cached answer of any age.
+ * Reads Scorecard's results for `repo`. Returns null, without any request, unless GitHub's latest
+ * answer (`details`) says the repository is public. Asks Scorecard only when GitHub said so in this
+ * audit (`confirmedPublic`); when GitHub's answer was reused from storage it sends nothing and hands
+ * back Scorecard results stored in the last day, if any. A 404 is cached as `not_found`; a network
+ * failure or an unreadable answer falls back to a cached answer of any age.
  */
 export async function readScorecard(
   repo: RepoRef,
   details: Fact<GitHubRepo>,
   {
     cache,
-    collectedAt,
     fetch: request = fetch,
     now = Date.now,
     signal,
@@ -138,7 +137,7 @@ export async function readScorecard(
     timeoutMs = defaultTimeoutMs,
   }: ScorecardOptions,
 ): Promise<Fact<Scorecard> | null> {
-  if (!confirmedPublic(details, collectedAt)) return null
+  if (!details.ok || details.value.visibility !== 'public') return null
   const path = `/projects/github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
   const url = new URL(path, scorecardOrigin)
   if (!ownerPattern.test(repo.owner) || !namePattern.test(repo.name) || url.pathname !== path)
@@ -146,9 +145,10 @@ export async function readScorecard(
   const saved = await cache.get().catch(() => undefined)
   signal?.throwIfAborted()
   const cached = saved ? { ...saved.fact, cachedAt: saved.fetchedAt } : null
-  const started = now()
-  if (cached && started - Date.parse(saved?.fetchedAt ?? '') < (force ? forcedReuseMs : reuseMs))
-    return cached
+  const age = now() - Date.parse(saved?.fetchedAt ?? '')
+  // Reading storage contacts no host; only a request needs this audit's confirmation.
+  if (!confirmedPublic(details)) return cached && age < reuseMs ? cached : null
+  if (cached && age < (force ? forcedReuseMs : reuseMs)) return cached
   const fallback = (reason: UnavailableReason, message: string) => cached ?? failure(reason, message)
   let response: Response
   try {

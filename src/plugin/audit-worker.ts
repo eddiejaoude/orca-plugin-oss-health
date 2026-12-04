@@ -429,7 +429,6 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           (await orca.settings.get(scorecardSetting)) === true
             ? await readScorecard(target.repo, details, {
                 cache: storage.scorecardCache(target.repo.fullName, () => unsaved.add(key)),
-                collectedAt: base.collectedAt,
                 fetch: options.fetch,
                 now,
                 signal,

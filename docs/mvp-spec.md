@@ -97,7 +97,7 @@ The panel is desktop-only and English-only.
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
-   | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time. Written only after a request to Scorecard, so only while the `scorecard` setting is on; read only while it is on and the audit confirmed the repository is public. Turning the setting off doesn't delete it: it stays, unread, until a later answer overwrites it or eviction removes it (section 7) | repository |
+   | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time. Written only after a request to Scorecard, so only while the `scorecard` setting is on; read only while it is on and GitHub's latest answer (this audit's or a stored one) says the repository is public. Turning the setting off doesn't delete it: it stays, unread, until a later answer overwrites it or eviction removes it (section 7) | repository |
    | `auth` | `{ ghCli: boolean }` | global |
    | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers (section 8) | workspace |
 
@@ -477,10 +477,13 @@ evidence follows section 3.
   cached one) confirmed is public, only with `GET`, sending nothing but the repository's owner and name in the
   path, and never with a token or any other credential. The worker reads the setting at every audit. After
   the GitHub evidence it sends one `GET /projects/github.com/{owner}/{repo}`, and only when `GET /repos/{o}/{r}`
-  answered `public` during this audit: a fresh response, or a 304 that revalidated the stored one. A stored
-  answer reused without asking GitHub (within its 10-minute reuse, or of any age when GitHub is limiting
-  requests or unreachable) does not count, so the section then says nothing was sent; so does a private or
-  internal repository, or unknown visibility. The owner and name must match GitHub's rules (owner
+  answered `public` during this audit: a 200, or a 304 that revalidated the stored answer. The GitHub client
+  marks exactly those facts (`answered`), never stores the mark, and drops it from anything read from
+  storage, so the check depends on no clock. A stored answer reused without asking GitHub (within its
+  10-minute reuse, of any age when GitHub is limiting requests or unreachable, or dated in the future after
+  the clock was set back) does not count: nothing is sent, and the section shows Scorecard results stored in
+  the last day, with their age, or else says nothing was sent. A private or internal repository, or unknown
+  visibility, sends nothing either. The owner and name must match GitHub's rules (owner
   `[A-Za-z0-9-]{1,39}`, name `[A-Za-z0-9._-]{1,100}` and not `.` or `..`). A separate client is pinned
   to that origin and path. It sends no `Authorization` header, cookie or other credential, follows no
   redirect (a 3xx is "not available"), and gives up after 8 seconds. The answer is untrusted API text: the

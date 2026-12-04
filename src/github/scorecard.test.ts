@@ -10,10 +10,11 @@ import {
 } from './scorecard.ts'
 
 const repo = { owner: 'acme', name: 'widget', fullName: 'acme/widget' }
-const publicRepo = available(emptyRepo())
+/** GitHub said "public" in this audit: the GitHub client marks such a fact `answered`. */
+const publicRepo: Fact<GitHubRepo> = { ...available(emptyRepo()), answered: true }
+/** The same "public" reused from storage without asking GitHub. */
+const storedPublic = (cachedAt: string): Fact<GitHubRepo> => ({ ...available(emptyRepo()), cachedAt })
 const now = Date.parse('2026-06-01T12:00:00Z')
-/** When the audit began: GitHub's answer must be from then on. */
-const collectedAt = new Date(now - 1000).toISOString()
 const body = {
   date: '2026-05-25T01:39:13Z',
   repo: { name: 'github.com/acme/widget', commit: 'abc' },
@@ -50,20 +51,22 @@ function harness(
     return answer(new URL(String(input)), init)
   }
   const read = (details: Fact<GitHubRepo> = publicRepo, { target = repo, ...options }: ReadOptions = {}) =>
-    readScorecard(target, details, { cache, collectedAt, fetch, now: () => now, ...options })
+    readScorecard(target, details, { cache, fetch, now: () => now, ...options })
   return { seen, cache, read }
 }
 
-test('asks nothing about a repository GitHub has not confirmed, during this audit, is public', async () => {
+test('asks nothing about a repository GitHub has not said, in this audit, is public', async () => {
   for (const details of [
-    available(emptyRepo({ visibility: 'private' })),
-    available(emptyRepo({ visibility: 'internal' })),
+    { ...available(emptyRepo({ visibility: 'private' })), answered: true as const },
+    { ...available(emptyRepo({ visibility: 'internal' })), answered: true as const },
     unavailable<GitHubRepo>('network'),
     unavailable<GitHubRepo>('not_found'),
-    // A stored "public" reused because GitHub was limiting requests or unreachable: it may be private now.
-    { ...publicRepo, cachedAt: '2026-05-02T12:00:00.000Z' },
+    // Reused because GitHub was limiting requests or unreachable: it may be private by now.
+    storedPublic('2026-05-02T12:00:00.000Z'),
     // Reused within the GitHub client's 10-minute window, without asking GitHub.
-    { ...publicRepo, cachedAt: new Date(now - 5 * 60 * 1000).toISOString() },
+    storedPublic(new Date(now - 5 * 60 * 1000).toISOString()),
+    // Stored while the clock was ahead: its time is after this audit began, yet GitHub wasn't asked.
+    storedPublic(new Date(now + 24 * 60 * 60 * 1000).toISOString()),
   ]) {
     const { seen, read } = harness(() => assert.fail('No request may be made'))
     assert.equal(await read(details), null)
@@ -71,10 +74,24 @@ test('asks nothing about a repository GitHub has not confirmed, during this audi
   }
 })
 
-test('GitHub revalidating its stored "public" during this audit (a 304) counts as confirmation', async () => {
+test('GitHub revalidating its stored "public" in this audit (a 304) counts as confirmation', async () => {
   const { seen, read } = harness(() => Response.json(body))
   assert.equal((await read({ ...publicRepo, cachedAt: new Date(now).toISOString() }))?.ok, true)
   assert.equal(seen.length, 1)
+})
+
+test('with GitHub’s "public" reused from storage, stored results from the last day show, and nothing is sent', async () => {
+  const stored = (hoursAgo: number): ScorecardCacheEntry => ({
+    fact: { ok: true, value: { date: '2026-05-25T01:39:13.000Z', score: 5, checks: [] } },
+    fetchedAt: new Date(now - hoursAgo * 60 * 60 * 1000).toISOString(),
+  })
+  const recent = harness(() => assert.fail('No request may be made'), stored(3))
+  const shown = await recent.read(storedPublic('2026-06-01T11:55:00.000Z'), { force: true })
+  assert.equal(shown?.ok && shown.cachedAt, stored(3).fetchedAt)
+  const old = harness(() => assert.fail('No request may be made'), stored(25))
+  assert.equal(await old.read(storedPublic('2026-06-01T11:55:00.000Z')), null)
+  const privateNow = harness(() => assert.fail('No request may be made'), stored(3))
+  assert.equal(await privateNow.read(available(emptyRepo({ visibility: 'private' }))), null)
 })
 
 test('refuses names outside GitHub’s rules, so the request never leaves the pinned path', async () => {

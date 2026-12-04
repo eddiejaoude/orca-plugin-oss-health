@@ -1,6 +1,5 @@
 import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
-import { scorecardSectionId } from '../core/scorecard.ts'
 import type {
   AuditReport,
   BesideScoreSection,
@@ -13,6 +12,7 @@ import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
 import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
+import { scorecardNote } from './scorecard-note.ts'
 import { useState } from './vendor/preact/hooks/src/index.js'
 import type { ComponentChildren } from './vendor/preact/src/index.js'
 
@@ -879,6 +879,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
   const { report, auth, target } = state
   const source = report?.sources.github
   const pending = report ? pendingDefaultBranchCount(report) : 0
+  const note = scorecardNote(state)
   return (
     <footer class="footer">
       <span>
@@ -909,14 +910,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
           branch.
         </p>
       ) : null}
-      {report?.repository.visibility === 'public' &&
-      (!state.scorecard || !report.besideScore?.some(({ id }) => id === scorecardSectionId)) ? (
-        <p>
-          {state.scorecard
-            ? 'Re-audit to read OpenSSF Scorecard results.'
-            : 'OpenSSF Scorecard results are off. To show them beside the score, turn on Show OpenSSF Scorecard in Orca Settings → Plugins → Open Source Health.'}
-        </p>
-      ) : null}
+      {note ? <p>{note}</p> : null}
       <p>Self-assessed. An improvement indicator, not a certification.</p>
       <div class="action-row">
         <button class="button" type="button" onClick={actions.settings}>

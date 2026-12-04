@@ -60,6 +60,13 @@ export type Fact<T> = (
 ) & {
   /** ISO 8601, set when reused instead of obtained from a fresh request. */
   cachedAt?: string
+  /**
+   * Set by the GitHub client only on a fact it returns from GitHub's answer in that same call: a
+   * 200, or a 304 that revalidated the stored fact. Never stored, so a stored fact reused without
+   * asking GitHub never has it, whatever the clock says. OpenSSF Scorecard is asked only about a
+   * repository whose `repo` fact has it (AGENTS.md).
+   */
+  answered?: true
 }
 
 // ---------------------------------------------------------------------------------------------

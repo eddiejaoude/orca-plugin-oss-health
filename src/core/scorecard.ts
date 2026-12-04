@@ -16,17 +16,13 @@ import type {
 export const scorecardSectionId = 'openssf-scorecard'
 
 /**
- * GitHub answered during this audit that the repository is public: a fresh response, or a 304 that
- * revalidated the cached one (its `cachedAt` is then the time of that answer). A cached answer reused
- * without asking GitHub, which can be of any age when GitHub is limiting requests or unreachable,
- * never counts: the repository may have gone private since.
+ * GitHub's answer in this audit says the repository is public: the GitHub client marked the fact
+ * `answered` (a 200, or a 304 that revalidated the stored one). A stored answer reused without asking
+ * GitHub, which can be of any age when GitHub is limiting requests or unreachable, never counts,
+ * whatever its timestamp says: the repository may have gone private since.
  */
-export function confirmedPublic(details: Fact<GitHubRepo>, collectedAt: string): boolean {
-  return (
-    details.ok &&
-    details.value.visibility === 'public' &&
-    (details.cachedAt === undefined || Date.parse(details.cachedAt) >= Date.parse(collectedAt))
-  )
+export function confirmedPublic(details: Fact<GitHubRepo>): boolean {
+  return details.ok && details.answered === true && details.value.visibility === 'public'
 }
 
 const base = {
@@ -80,15 +76,14 @@ function notSent(details: Fact<GitHubRepo>): string {
   return 'GitHub’s answer that this repository is public came from the cache, not this audit, so nothing was sent to OpenSSF Scorecard.'
 }
 
-/** Null when the user has not opted in, or the repository is not on GitHub. */
-export function scorecardSection({
-  scorecard,
-  github,
-  repo,
-  collectedAt,
-}: RepoSnapshot): BesideScoreSection | null {
+/**
+ * Null when the user has not opted in, or the repository is not on GitHub. When GitHub's answer was
+ * reused from storage, `readScorecard` sends nothing but may hand back Scorecard results stored in the
+ * last day; they are shown with their age, as long as GitHub's latest answer still says public.
+ */
+export function scorecardSection({ scorecard, github, repo }: RepoSnapshot): BesideScoreSection | null {
   if (scorecard === undefined || !repo) return null
-  if (scorecard === null || !confirmedPublic(github.repo, collectedAt)) {
+  if (scorecard === null || !github.repo.ok || github.repo.value.visibility !== 'public') {
     return { ...base, source: { available: false, message: notSent(github.repo) }, items: [] }
   }
   if (!scorecard.ok) {

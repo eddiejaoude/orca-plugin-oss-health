@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os'
 import { type TestContext, test } from 'node:test'
 import { setTimeout as delay, setImmediate as nextTurn } from 'node:timers/promises'
 import { hostError, mockHost, mountWorker, type TestWorker } from 'orca/testing'
+import type { OrcaWorkerApi } from 'orca/worker'
 import type { AuditReport } from '../src/core/types.ts'
 import { workspaceKey } from '../src/local/workspace.ts'
 import { registerAuditWorker } from '../src/plugin/audit-worker.ts'
+import type { PanelState } from '../src/plugin/protocol.ts'
 
 const iso = '2026-06-01T12:00:00Z'
 
@@ -85,9 +87,11 @@ async function setup(
     },
     secrets: options.token ? { githubToken: options.token } : {},
   })
+  let orcaApi: OrcaWorkerApi | undefined
   const worker = await mountWorker(
     {
-      default: (orca) =>
+      default: (orca) => {
+        orcaApi = orca
         registerAuditWorker(orca, {
           now: options.clock ?? (() => Date.parse(iso)),
           fetch: options.fetch,
@@ -108,7 +112,8 @@ async function setup(
             if (args[0] === 'symbolic-ref') return 'main\n'
             return ''
           },
-        }),
+        })
+      },
     },
     { host },
   )
@@ -120,6 +125,11 @@ async function setup(
     otherWorkspaceKey: workspaceKey(hostId, other.path),
     changeFocus: (id?: string) => {
       focus = id
+    },
+    /** Changes a setting as the person would in Orca Settings, so the worker hears it. */
+    changeSetting: async (key: string, value: boolean) => {
+      assert.ok(orcaApi)
+      await orcaApi.settings.set(key, value)
     },
   }
 }
@@ -756,6 +766,8 @@ interface FixtureGitHub {
   visibility: 'public' | 'private'
   /** api.github.com can't be reached. */
   offline?: boolean
+  /** Scorecard answers with this status and no results; 200 with results by default. */
+  scorecardStatus?: number
 }
 
 /** acme/widget on GitHub as `github` says, with Scorecard results for it. */
@@ -769,6 +781,8 @@ function scorecardFetch(github: FixtureGitHub) {
       method: init?.method,
       auth: new Headers(init?.headers).get('Authorization'),
     })
+    if (url.origin === scorecardOrigin && github.scorecardStatus)
+      return new Response(null, { status: github.scorecardStatus })
     if (url.origin === scorecardOrigin)
       return Response.json({
         date: '2026-05-25T01:39:13Z',
@@ -802,7 +816,7 @@ async function auditWithScorecard(
 ) {
   const token = 'ghp_valid_fixture_for_test'
   const { requests, fetch } = scorecardFetch(typeof github === 'string' ? { visibility: github } : github)
-  const { worker, host, workspaceKey } = await setup(t, {
+  const { worker, host, workspaceKey, changeSetting } = await setup(t, {
     remoteUrl: 'git@github.com:acme/widget.git',
     token,
     scorecard,
@@ -817,7 +831,7 @@ async function auditWithScorecard(
     const { markdown } = await worker.request('report.markdown', { workspaceKey, reportId: state.reportId })
     return { state, markdown }
   }
-  return { ...(await audit()), audit, requests, token, worker, host, workspaceKey }
+  return { ...(await audit()), audit, requests, token, worker, host, workspaceKey, changeSetting }
 }
 
 function scorecardSection(state: { report: AuditReport | null }) {
@@ -893,20 +907,59 @@ test('a stored "public" reused while GitHub is unreachable never names the repos
   assert.doesNotMatch(markdown, /Score 7\.1/)
 })
 
+test('a stored "public" dated after the audit began (the clock went back) never names the repository to Scorecard', async (t) => {
+  let time = Date.parse('2026-06-02T12:00:00Z')
+  // Scorecard fails the first time, so no stored Scorecard answer hides a second request.
+  const github: FixtureGitHub = { visibility: 'public', scorecardStatus: 503 }
+  const { requests, audit } = await auditWithScorecard(t, true, github, () => time)
+  const scorecardRequests = () => requests.filter(({ origin }) => origin === scorecardOrigin).length
+  assert.equal(scorecardRequests(), 1)
+  time = Date.parse('2026-06-01T12:30:00Z')
+  github.offline = true
+  const { state } = await audit()
+  assert.equal(state.report?.sources.github.cachedAt, '2026-06-02T12:00:00.000Z')
+  assert.equal(scorecardRequests(), 1)
+  assert.match(scorecardSection(state)?.source.message ?? '', /came from the cache, not this audit/)
+})
+
+test('with GitHub’s "public" reused, Scorecard results stored in the last day still show, dated, with no request', async (t) => {
+  let time = Date.parse(iso)
+  const github: FixtureGitHub = { visibility: 'public' }
+  const { requests, audit } = await auditWithScorecard(t, true, github, () => time)
+  time += 60 * 60 * 1000
+  github.offline = true
+  const { state, markdown } = await audit()
+  assert.equal(requests.filter(({ origin }) => origin === scorecardOrigin).length, 1)
+  const section = scorecardSection(state)
+  assert.deepEqual(section?.score, { value: 7.1, outOf: 10 })
+  assert.equal(section?.source.cachedAt, new Date(Date.parse(iso)).toISOString())
+  assert.match(markdown, /read 2026-06-01 12:00 UTC from the cache/)
+})
+
 test('with GitHub unreachable and nothing stored, Scorecard is not asked', async (t) => {
   const { state, requests } = await auditWithScorecard(t, true, { visibility: 'public', offline: true })
   assert.ok(requests.every(({ origin }) => origin === 'https://api.github.com'))
   assert.match(scorecardSection(state)?.source.message ?? '', /could not confirm/)
 })
 
-test('turning the setting off hides a stored Scorecard section from the panel and the export', async (t) => {
-  const { state, markdown, host, worker, workspaceKey } = await auditWithScorecard(t, true, 'public')
+test('turning the setting off hides a stored Scorecard section from the panel at once, and from the export', async (t) => {
+  const { state, markdown, host, worker, workspaceKey, changeSetting } = await auditWithScorecard(
+    t,
+    true,
+    'public',
+  )
   assert.ok(scorecardSection(state))
   assert.match(markdown, /OpenSSF Scorecard/)
-  host.respond('settings.get', { settings: { autoAudit: false, agent: 'codex', scorecard: false } })
+  const before = worker.posts.length
+  await changeSetting('scorecard', false)
+  for (let attempt = 0; attempt < 50 && worker.posts.length === before; attempt += 1) await delay(10)
+  const pushed = worker.posts.slice(before).findLast(({ event }) => event === 'state.changed')
+  assert.ok(pushed, 'the open panel hears the change without asking')
+  const panel = pushed.payload as Extract<PanelState, { kind: 'repo' }>
+  assert.equal(panel.scorecard, false)
+  assert.equal(scorecardSection(panel), undefined)
   const hidden = await worker.request('state.get', {})
   assert.ok(hidden.kind === 'repo' && hidden.report && hidden.reportId)
-  assert.equal(hidden.scorecard, false)
   assert.equal(scorecardSection(hidden), undefined)
   const { markdown: exported } = await worker.request('report.markdown', {
     workspaceKey,

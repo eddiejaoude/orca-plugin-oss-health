@@ -112,9 +112,11 @@ no extra request is made and the section says it needs them.
 host. It is off until the user turns on the `scorecard` setting; until then the worker makes no request to
 `api.securityscorecards.dev`, and the panel footer says, for a public repository, where to turn it on.
 With it on, after the GitHub evidence, the worker calls `readScorecard` (`src/github/scorecard.ts`), which
-asks nothing unless `GET /repos/{o}/{r}` answered `public` during this audit (`confirmedPublic`: a fresh
-response or a 304, never a stored answer reused without asking GitHub, which can be of any age when GitHub
-is limiting requests or unreachable) and the owner and name match GitHub's naming rules. It then sends one
+asks nothing unless `GET /repos/{o}/{r}` answered `public` during this audit (`confirmedPublic`: the GitHub
+client marks a fact `answered` only when it comes from a 200 or a 304 in that call, never stores the mark,
+and drops it from anything read from storage, so no clock is involved) and the owner and name match
+GitHub's naming rules. When GitHub's `public` was reused from storage instead, nothing is sent and the
+Scorecard answer stored in the last day, if any, is shown with its age. When GitHub did answer, it sends one
 `GET /projects/github.com/{owner}/{repo}` to the pinned origin, without an `Authorization` header or other
 credential, with `redirect: 'manual'` (any 3xx is not available) and an 8-second timeout. The answer is
 capped at 512 KiB, validated and narrowed to the run date, the overall score and each check's name, score
@@ -125,7 +127,8 @@ to Scorecard's documentation for that check, built from the validated name. The 
 score, its run date (`ranAt`) and when it was read: during the audit, or the cache's age. A 404 means
 Scorecard has not scanned the repository; it, a network failure and an unreadable answer show as not
 available, with one sentence. A private or internal repository, one whose visibility GitHub couldn't
-confirm, or one confirmed only by a reused stored answer gets a section that says nothing was sent. A report
+confirm, or one whose `public` was only reused from storage with no Scorecard answer from the last day,
+gets a section that says nothing was sent. A report
 made with the setting on keeps the section in storage; while the setting is off the worker leaves it out of
 the report it sends the panel and of the export (`shownReport`).
 

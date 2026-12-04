@@ -96,7 +96,7 @@ test('not scanned, unreachable, private, unconfirmed and stale-confirmed reposit
         ...emptySnapshot({
           github: { repo: { ...available(emptyRepo()), cachedAt: '2026-05-02T12:00:00.000Z' } },
         }),
-        scorecard: available(results),
+        scorecard: null,
       },
       /came from the cache, not this audit, so nothing was sent/,
     ],
