@@ -1,9 +1,10 @@
 import type {} from 'orca/frame'
 import { redactSecrets } from '../core/redaction.ts'
 import type { CheckException, PrioritisedRecommendation } from '../core/types.ts'
-import type { AuthStatus, PanelState, PromptPreview } from '../plugin/protocol.ts'
+import type { AuthStatus, HandoffPlace, PanelState, PromptPreview } from '../plugin/protocol.ts'
 import { Dashboard, type DashboardActions } from './dashboard.tsx'
 import { type ExportSelection, ReportExport } from './export.ts'
+import { startTimedOut, worktreeOutcome } from './handoff.ts'
 import { Exclusion, ExportConfirmation, Handoff, Settings } from './sheets.tsx'
 import { useEffect, useRef, useState } from './vendor/preact/hooks/src/index.js'
 import { render } from './vendor/preact/src/index.js'
@@ -11,7 +12,7 @@ import { render } from './vendor/preact/src/index.js'
 type Modal =
   | { kind: 'settings' }
   | { kind: 'exclude'; id: string }
-  | { kind: 'handoff'; id: string }
+  | { kind: 'handoff'; ids: string[]; place: HandoffPlace }
   | { kind: 'export'; selection: ExportSelection }
 
 function keyFor(state: PanelState | null): string | null {
@@ -31,11 +32,16 @@ function App() {
   const [problem, setProblem] = useState('')
   const [handoffError, setHandoffError] = useState('')
   const [notice, setNotice] = useState('')
+  /** A message the user must read, such as a late hand-off failure: it stays until dismissed. */
+  const [alert, setAlert] = useState('')
   const [reportExport] = useState(() => new ReportExport())
   const live = useRef<PanelState | null>(null)
   const sequence = useRef(0)
   const previewSequence = useRef(0)
   const terminal = useRef<string | null>(null)
+  const place = useRef<HandoffPlace>('workspace')
+  /** The workspace whose new-worktree start timed out in the panel and is still running in Orca. */
+  const awaitingWorktree = useRef<string | null>(null)
 
   function apply(next: PanelState) {
     if (reportExport.update(next)) setModal((current) => (current?.kind === 'export' ? null : current))
@@ -96,6 +102,14 @@ function App() {
           setNotice('Agent finished. Review its changes, then Re-audit.')
         }
       }),
+      orca.plugin.on('handoff.worktree', (outcome) => {
+        // Only a start whose request timed out is still waiting to hear how it ended.
+        if (outcome.workspaceKey !== awaitingWorktree.current) return
+        awaitingWorktree.current = null
+        const { text, persist } = worktreeOutcome(outcome)
+        if (persist) setAlert(text)
+        else setNotice(text)
+      }),
     ]
     void refresh()
     return () => {
@@ -142,19 +156,20 @@ function App() {
     return copied
   }
 
-  async function openPreview(id: string) {
+  async function openPreview(ids: string[], at: HandoffPlace) {
     const workspaceKey = keyFor(live.current)
     if (!workspaceKey) return
     const turn = ++previewSequence.current
+    place.current = at
     setPreview(null)
     setHandoffError('')
-    setModal({ kind: 'handoff', id })
+    setModal({ kind: 'handoff', ids, place: at })
     try {
-      const result = await orca.plugin.request('prompt.preview', { workspaceKey, checkId: id })
+      const result = await orca.plugin.request('prompt.preview', { workspaceKey, checkIds: ids, place: at })
       if (previewSequence.current === turn) setPreview(result)
     } catch (error) {
       if (previewSequence.current === turn)
-        setPreview({ kind: 'refused', checkId: id, reason: problemText(error) })
+        setPreview({ kind: 'refused', checkIds: ids, reason: problemText(error) })
     }
   }
 
@@ -164,17 +179,34 @@ function App() {
     setModal(null)
   }
 
-  async function launch(previewId: string): Promise<boolean> {
+  async function launch(previewId: string, place: HandoffPlace): Promise<boolean> {
     const workspaceKey = keyFor(live.current)
     if (!workspaceKey) return false
     try {
-      const result = await orca.plugin.request('agent.start', { workspaceKey, previewId })
-      terminal.current = result.terminalId
-      setNotice('Agent started. Review its changes before keeping them.')
+      // A new worktree waits for the project's setup script and the agent: allow the longest request.
+      const result = await orca.plugin.request(
+        'agent.start',
+        { workspaceKey, previewId },
+        { timeoutMs: 120_000 },
+      )
+      if (result.place === 'workspace') {
+        terminal.current = result.terminalId
+        setNotice('Agent started. Review its changes before keeping them.')
+      } else {
+        setNotice(worktreeOutcome({ workspaceKey, worktreeName: result.worktreeName, error: null }).text)
+      }
       closeModal()
       return true
     } catch (error) {
-      setHandoffError(problemText(error))
+      const timedOut = startTimedOut(place, error)
+      if (timedOut?.close) {
+        // The worker is still waiting for Orca, refuses another worktree until it answers, then posts the outcome.
+        awaitingWorktree.current = workspaceKey
+        setNotice(timedOut.text)
+        closeModal()
+        return false
+      }
+      setHandoffError(timedOut?.text ?? problemText(error))
       return false
     }
   }
@@ -240,7 +272,7 @@ function App() {
         const value = await orca.plugin.request('target.fork', { workspaceKey, choice })
         if (keyFor(live.current) === workspaceKey) apply(value)
       }),
-    review: (item: PrioritisedRecommendation) => void openPreview(item.checkId),
+    review: (item: PrioritisedRecommendation) => void openPreview([item.checkId], place.current),
     exclude: (id) => setModal({ kind: 'exclude', id }),
     restore: (checkId) =>
       void action(async () => {
@@ -289,11 +321,19 @@ function App() {
       {modal?.kind === 'handoff' ? (
         <Handoff
           preview={preview}
+          fixes={
+            state?.kind === 'repo'
+              ? (state.report?.recommendations.filter(({ delegable }) => delegable) ?? [])
+              : []
+          }
+          selected={modal.ids}
+          place={modal.place}
+          choose={(ids, at) => void openPreview(ids, at)}
           close={closeModal}
           copy={copy}
           start={launch}
           error={handoffError || undefined}
-          retry={() => void openPreview(modal.id)}
+          retry={() => void openPreview(modal.ids, modal.place)}
           remote={state?.kind === 'repo' && state.workspace.remote}
         />
       ) : null}
@@ -308,9 +348,21 @@ function App() {
           }}
         />
       ) : null}
-      {notice ? (
-        <div class="toast" role="status">
-          {notice}
+      {alert || notice ? (
+        <div class="toasts">
+          {alert ? (
+            <div class="toast" role="alert">
+              <span>{alert}</span>
+              <button class="button" type="button" onClick={() => setAlert('')}>
+                Dismiss
+              </button>
+            </div>
+          ) : null}
+          {notice ? (
+            <div class="toast" role="status">
+              {notice}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>

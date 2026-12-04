@@ -1,6 +1,6 @@
 name: New health check
 description: Propose a check the audit should run.
-labels: [enhancement, "area: checks"]
+labels: [enhancement, "type: feature", "area: checks"]
 body:
   - type: markdown
     attributes:

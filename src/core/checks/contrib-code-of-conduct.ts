@@ -4,6 +4,7 @@ import { communityFile } from './evidence.ts'
 export const codeOfConduct = fileRule(
   {
     id: 'contrib.code-of-conduct',
+    version: 2,
     title: 'Code of conduct',
     category: 'contributors',
     impact: 'medium',

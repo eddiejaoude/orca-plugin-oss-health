@@ -1,8 +1,8 @@
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { available, emptyRepo, emptySnapshot, unavailable } from '../core/fixtures.ts'
-import type { AuditReport, RepoSnapshot, UnavailableReason } from '../core/types.ts'
-import type { PanelState } from '../plugin/protocol.ts'
+import { available, emptyRepo, emptySnapshot, engagement, unavailable } from '../core/fixtures.ts'
+import type { AuditReport, EngagementItem, RepoSnapshot, UnavailableReason } from '../core/types.ts'
+import type { AuditHistory, PanelState } from '../plugin/protocol.ts'
 
 const now = new Date('2026-06-01T12:00:00Z')
 const repo = { owner: 'northstar', name: 'Toolkit', fullName: 'northstar/Toolkit' }
@@ -13,6 +13,7 @@ const files = {
   'SECURITY.md': 'Use private reporting to contact a maintainer.',
   'package.json': '{}',
   '.github/workflows/check.yml': 'name: Check',
+  '.github/FUNDING.yml': 'github: [northstar]\nopen_collective: toolkit\n',
 }
 const fixture = emptySnapshot({
   files,
@@ -27,6 +28,36 @@ const fixture = emptySnapshot({
 })
 const snapshot = { ...fixture, repo }
 const report = buildReport(checks, snapshot, { now })
+const audits = [
+  '2026-04-20T09:00:00Z',
+  '2026-05-04T09:00:00Z',
+  '2026-05-18T09:00:00Z',
+  '2026-05-30T12:00:00Z',
+]
+const earlier = [41, 48, 55, 62]
+const history: AuditHistory = {
+  points: [
+    ...audits.map((generatedAt, index) => ({ generatedAt, score: earlier[index] ?? null, rescored: false })),
+    { generatedAt: report.generatedAt, score: report.score.value, rescored: false },
+  ],
+  categories: report.categories
+    .filter(({ scored }) => scored)
+    .map(({ id, title, score }, index) => {
+      const latest = score === null ? null : Math.round(score)
+      const scores = [...audits, report.generatedAt].map((_, step) =>
+        latest === null ? null : Math.max(0, latest - (4 - step) * (3 + index * 2)),
+      )
+      return { id, title, scores, change: latest === null ? null : 3 + index * 2 }
+    }),
+  completed: report.results
+    .filter(({ status, impact }) => status === 'pass' && impact !== 'critical')
+    .slice(0, 3)
+    .map(({ id }, index) => ({
+      checkId: id,
+      title: checks.find((check) => check.id === id)?.recommendation.title ?? id,
+      completedAt: [report.generatedAt, audits[3], audits[2]][index] ?? report.generatedAt,
+    })),
+}
 const publicState = {
   kind: 'repo',
   workspace: { key: 'northstar', name: 'Toolkit', path: '/demo/toolkit', branch: 'main', remote: false },
@@ -34,12 +65,14 @@ const publicState = {
   report,
   reportId: 'toolkit-fixture',
   previous: { generatedAt: '2026-05-30T12:00:00Z', score: 62, comparableScore: null, rulesChanged: false },
+  history,
   exceptions: [],
   running: false,
   progress: null,
   error: null,
   saveError: null,
   auth: { mode: 'anonymous', ghCliEnabled: false, tokenSaved: false, canSaveToken: true, problem: null },
+  scorecard: false,
 } satisfies Extract<PanelState, { kind: 'repo' }>
 
 function unavailableReport(reason: UnavailableReason, message: string): AuditReport {
@@ -59,8 +92,190 @@ function unavailableReport(reason: UnavailableReason, message: string): AuditRep
   return buildReport(checks, partial, { now })
 }
 
+const item = (number: number, overrides: Partial<EngagementItem> = {}): EngagementItem => ({
+  number,
+  pullRequest: false,
+  author: 100 + number,
+  maintainer: false,
+  firstTime: false,
+  open: false,
+  draft: false,
+  createdAt: '2026-05-01T09:00:00Z',
+  closedAt: '2026-05-03T09:00:00Z',
+  mergedAt: null,
+  ...overrides,
+})
+const engaged = engagement({
+  items: available([
+    item(1),
+    item(2, { pullRequest: true, mergedAt: '2026-05-03T09:00:00Z' }),
+    item(3, {
+      pullRequest: true,
+      open: true,
+      closedAt: null,
+      firstTime: true,
+      createdAt: '2026-05-28T09:00:00Z',
+    }),
+    item(4, { open: true, closedAt: null, firstTime: true, createdAt: '2026-05-30T09:00:00Z' }),
+    item(5, { pullRequest: true, maintainer: true, author: 1, mergedAt: '2026-05-03T09:00:00Z' }),
+  ]),
+  comments: available([
+    { issue: 1, author: 1, createdAt: '2026-05-01T15:00:00Z' },
+    { issue: 2, author: 1, createdAt: '2026-05-02T09:00:00Z' },
+    { issue: 5, author: 7, createdAt: '2026-05-01T13:00:00Z' },
+  ]),
+  releases: available(['2025-09-01T12:00:00Z', '2026-01-10T12:00:00Z', '2026-04-12T12:00:00Z']),
+  commits: available([64, 22, 9, 3]),
+})
+
 export const examples: { label: string; state: PanelState }[] = [
   { label: 'Public repository', state: publicState },
+  {
+    label: 'Admin credential',
+    state: {
+      ...publicState,
+      auth: { ...publicState.auth, mode: 'token', tokenSaved: true },
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          github: {
+            ...snapshot.github,
+            auth: 'token',
+            repo: available(
+              emptyRepo({ topicCount: 2, hasDescription: true, license: 'MIT', hasDiscussions: true }),
+            ),
+            admin: available({
+              settings: {
+                secretScanning: true,
+                secretScanningPushProtection: false,
+                dependabotSecurityUpdates: false,
+                deleteBranchOnMerge: true,
+                allowMergeCommit: false,
+                allowSquashMerge: true,
+                allowRebaseMerge: false,
+                hasWiki: true,
+                hasProjects: false,
+              },
+              rulesets: available({
+                pullRequest: true,
+                approvals: 1,
+                statusChecks: true,
+                forcePushesBlocked: true,
+                deletionsBlocked: true,
+                complete: true,
+              }),
+              classic: null,
+              activity: available({ discussionStarted: true, wikiEdited: false, complete: true }),
+            }),
+            engagement: available(engaged),
+          },
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'Engagement over budget',
+    state: {
+      ...publicState,
+      auth: { ...publicState.auth, mode: 'gh-cli', ghCliEnabled: true },
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          github: {
+            ...snapshot.github,
+            auth: 'gh-cli',
+            engagement: available({
+              ...engaged,
+              items: unavailable('truncated', 'More issues and pull requests than the budget reads.'),
+              comments: unavailable('truncated', 'More issues and pull requests than the budget reads.'),
+            }),
+          },
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'Reading engagement',
+    state: {
+      ...publicState,
+      auth: { ...publicState.auth, mode: 'gh-cli', ghCliEnabled: true },
+      running: true,
+      progress: {
+        workspaceKey: 'northstar',
+        step: 'Reading community engagement',
+        done: report.results.length,
+        total: checks.length,
+        results: [],
+      },
+      report: buildReport(
+        checks,
+        { ...snapshot, github: { ...snapshot.github, auth: 'gh-cli', engagement: undefined } },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'OpenSSF Scorecard',
+    state: {
+      ...publicState,
+      scorecard: true,
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          scorecard: {
+            ok: true,
+            cachedAt: '2026-06-01T09:00:00Z',
+            value: {
+              date: '2026-05-25T01:39:13.000Z',
+              score: 6.4,
+              checks: [
+                {
+                  name: 'Branch-Protection',
+                  score: 3,
+                  reason: 'branch protection is not maximal on development and all release branches',
+                },
+                { name: 'Code-Review', score: 10, reason: 'all changesets reviewed' },
+                { name: 'Fuzzing', score: 0, reason: 'project is not fuzzed' },
+                { name: 'Signed-Releases', score: null, reason: 'no releases found' },
+              ],
+            },
+          },
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'OpenSSF Scorecard not scanned',
+    state: {
+      ...publicState,
+      scorecard: true,
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          scorecard: unavailable('not_found', 'OpenSSF Scorecard has not scanned this repository.'),
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'Scoring rules changed',
+    state: {
+      ...publicState,
+      previous: { generatedAt: '2026-05-30T12:00:00Z', score: 58, comparableScore: 62, rulesChanged: true },
+      history: {
+        ...history,
+        points: history.points.map((point, index) => ({ ...point, rescored: index < 4 })),
+      },
+    },
+  },
   {
     label: 'Partial audit',
     state: {
@@ -85,7 +300,7 @@ export const examples: { label: string; state: PanelState }[] = [
         workspaceKey: 'northstar',
         step: 'Reading the working tree',
         done: 0,
-        total: 23,
+        total: checks.length,
         results: [],
       },
     },

@@ -1,0 +1,24 @@
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask anything about installing, using or contributing to Open Source Health. The [README](https://github.com/eddiejaoude/orca-plugin-oss-health#readme) covers installation, GitHub access and troubleshooting. Never post a token or other secret here, and report vulnerabilities privately using the [security policy](https://github.com/eddiejaoude/orca-plugin-oss-health/security/policy).
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to know or do, and what you are trying to achieve.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you've tried or read
+      description: Commands you ran, settings you changed or documentation you followed, and what happened.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: If your question is about running the plugin, its version, Orca's version (`orca --version`) and your OS.
+      placeholder: oss-health 0.1.0, Orca 1.4.282, macOS 26

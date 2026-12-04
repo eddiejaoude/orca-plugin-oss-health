@@ -2,6 +2,7 @@ import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
 import type {
   AuditReport,
+  BesideScoreSection,
   CategoryId,
   CheckStatus,
   FileEvidence,
@@ -9,7 +10,10 @@ import type {
 } from '../core/types.ts'
 import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
+import { describeSignals, engagementNotRead, engagementNotReadNote } from '../report/signals.ts'
+import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
+import { scorecardNote } from './scorecard-note.ts'
 import { useState } from './vendor/preact/hooks/src/index.js'
 import type { ComponentChildren } from './vendor/preact/src/index.js'
 
@@ -212,9 +216,11 @@ function Change({ report, previous }: { report: AuditReport; previous: PreviousA
       <span
         class="chip"
         title={
-          previous.comparableScore === null
-            ? 'Not enough shared evidence for a comparison'
-            : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
+          previous.awaitingAudit
+            ? 'Re-audit to compare with the previous score under the current rules'
+            : previous.comparableScore === null
+              ? 'Not enough shared evidence for a comparison'
+              : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
         }
       >
         Scoring rules changed
@@ -313,7 +319,16 @@ function Hero({ state, actions }: { state: RepoState; actions: DashboardActions 
   )
 }
 
-function CategorySummary({ report }: { report: AuditReport }) {
+function CategorySummary({
+  report,
+  actions,
+  running,
+}: {
+  report: AuditReport
+  actions: DashboardActions
+  running: boolean
+}) {
+  const { views, accessNote, engagement } = describeSignals(report.signals)
   return (
     <section class="section" aria-labelledby="category-heading">
       <div class="section-heading">
@@ -362,22 +377,51 @@ function CategorySummary({ report }: { report: AuditReport }) {
             )
           })}
       </div>
-      <div class="signals">
-        <div>
-          <span>Good first issues</span>
-          <strong>{report.signals.goodFirstIssues ?? '—'}</strong>
+      <section aria-labelledby="signals-heading">
+        <div class="signals-heading">
+          <h3 id="signals-heading">Community engagement</h3>
+          <span class="chip">Not scored</span>
         </div>
-        <div>
-          <span>Last commit</span>
-          <strong>
-            {report.signals.daysSinceLastCommit === null
-              ? '—'
-              : report.signals.daysSinceLastCommit === 0
-                ? 'Today'
-                : `${report.signals.daysSinceLastCommit}d`}
-          </strong>
+        <div class="signals">
+          {views.map(({ id, label, value, details, recommendation }) => (
+            <div key={id} data-wide={details.length ? '' : undefined}>
+              <span class="signal-note">{label}</span>
+              <strong>
+                {value ?? (
+                  <>
+                    <span aria-hidden="true">—</span>
+                    <span class="sr-only">Not verified</span>
+                  </>
+                )}
+              </strong>
+              {details.map((text) => (
+                <p class="signal-note" key={text}>
+                  {text}
+                </p>
+              ))}
+              {recommendation ? <p class="signal-advice">{recommendation}</p> : null}
+            </div>
+          ))}
         </div>
-      </div>
+        {running && !engagement ? (
+          <p class="signal-note signals-reading" role="status">
+            Reading response times, pull request closure, releases and contributors…
+          </p>
+        ) : !running && engagementNotRead(report, engagement) ? (
+          <p class="signal-note signals-reading">{engagementNotReadNote}</p>
+        ) : null}
+        {accessNote ? (
+          <div class="empty-list beside-unavailable signals-access">
+            <Icon name="info" />
+            <div>
+              <p>{accessNote}</p>
+              <button class="button" type="button" onClick={actions.settings}>
+                GitHub settings
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
     </section>
   )
 }
@@ -673,6 +717,104 @@ function AllChecks({ state, actions }: { state: RepoState; actions: DashboardAct
   )
 }
 
+/** "Cached 5 min ago", for evidence reused from storage. */
+function cachedLabel(cachedAt: string): string {
+  const age = Math.max(1, Math.round((Date.now() - Date.parse(cachedAt)) / 60_000))
+  return `Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago`
+}
+
+function BesideScore({ section, actions }: { section: BesideScoreSection; actions: DashboardActions }) {
+  const { source, items } = section
+  const headingId = `beside-${section.id}`
+  let passed = 0
+  let tone: Tone | undefined
+  for (const { status } of items) {
+    if (status === 'pass') passed += 1
+    if (status === 'fail') tone = 'bad'
+    else if (tone !== 'bad' && (status === 'warn' || status === 'not_verified')) tone = 'warning'
+  }
+  const needsCredential = source.reason === 'unauthenticated' || source.reason === 'forbidden'
+  return (
+    <section class="section" aria-labelledby={headingId}>
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Not scored</div>
+          <h2 id={headingId}>{section.title}</h2>
+        </div>
+        <span class="chip" data-tone={source.available && !section.score ? (tone ?? 'good') : undefined}>
+          {!source.available
+            ? needsCredential
+              ? 'Needs access'
+              : 'Unavailable'
+            : section.score
+              ? `Score ${section.score.value} of ${section.score.outOf}`
+              : `${passed}/${items.length} passed`}
+        </span>
+      </div>
+      <p class="section-note">
+        {section.description}
+        {source.ranAt ? (
+          <>
+            {' Results dated '}
+            <time dateTime={source.ranAt}>
+              {new Date(source.ranAt).toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </time>
+            {source.cachedAt ? `. ${cachedLabel(source.cachedAt)}.` : ', read during this audit.'}
+          </>
+        ) : source.cachedAt ? (
+          ` ${cachedLabel(source.cachedAt)}.`
+        ) : null}
+      </p>
+      {source.available ? (
+        <div class="checks">
+          {items.map((item) => (
+            <details class="check-detail" key={item.id}>
+              <summary>
+                <span>{item.title}</span>
+                <Status status={item.status} />
+              </summary>
+              <div class="check-evidence">
+                {item.message ? <p>{item.message}</p> : null}
+                {item.evidence.map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+                {item.advice ? <p>{item.advice}</p> : null}
+                {item.link ? (
+                  <button
+                    class="button"
+                    type="button"
+                    onClick={() => {
+                      if (item.link) actions.external(item.link.url)
+                    }}
+                  >
+                    {item.link.label} <Icon name="arrow" size={13} />
+                  </button>
+                ) : null}
+              </div>
+            </details>
+          ))}
+        </div>
+      ) : (
+        <div class="empty-list beside-unavailable">
+          <Icon name="info" />
+          <div>
+            <p>{source.message}</p>
+            {source.reason === 'unauthenticated' ? (
+              <button class="button" type="button" onClick={actions.settings}>
+                GitHub settings
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function SourceBanner({ state, actions }: { state: RepoState; actions: DashboardActions }) {
   const { report, target, auth } = state
   const source = report?.sources.github
@@ -776,9 +918,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
   const { report, auth, target } = state
   const source = report?.sources.github
   const pending = report ? pendingDefaultBranchCount(report) : 0
-  const age = source?.cachedAt
-    ? Math.max(1, Math.round((Date.now() - Date.parse(source.cachedAt)) / 60_000))
-    : null
+  const note = scorecardNote(state)
   return (
     <footer class="footer">
       <span>
@@ -792,7 +932,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
             : 'GitHub connected'}
         {target.repo && auth.mode === 'anonymous' ? ' · 60/h' : ''}
         {source?.rateLimit ? ` · ${source.rateLimit.remaining} left` : ''}
-        {age ? ` · Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago` : ''}
+        {source?.cachedAt ? ` · ${cachedLabel(source.cachedAt)}` : ''}
       </span>
       {source?.rateLimit && source.rateLimit.remaining <= 8 ? (
         <span>
@@ -809,6 +949,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
           branch.
         </p>
       ) : null}
+      {note ? <p>{note}</p> : null}
       <p>Self-assessed. An improvement indicator, not a certification.</p>
       <div class="action-row">
         <button class="button" type="button" onClick={actions.settings}>
@@ -883,8 +1024,12 @@ export function Dashboard({
             ) : null}
             {state.report ? (
               <>
-                <CategorySummary report={state.report} />
+                <CategorySummary report={state.report} actions={actions} running={state.running} />
                 <Recommendations report={state.report} actions={actions} />
+                {state.history ? <History history={state.history} /> : null}
+                {state.report.besideScore?.map((section) => (
+                  <BesideScore key={section.id} section={section} actions={actions} />
+                ))}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

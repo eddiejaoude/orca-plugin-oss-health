@@ -60,6 +60,13 @@
         "description": "Audit when the panel opens or you switch workspace. Off: only when you press Re-audit.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "scorecard",
+        "title": "Show OpenSSF Scorecard",
+        "description": "For public repositories, send the repository's owner and name to api.securityscorecards.dev to read its OpenSSF Scorecard results, and show them beside the score. No token is sent. Off: nothing is sent there.",
+        "type": "boolean",
+        "default": false
       }
     ]
   },
@@ -81,6 +88,9 @@
     },
     {
       "kind": "agent:launch"
+    },
+    {
+      "kind": "workspace:create"
     }
   ]
 }
