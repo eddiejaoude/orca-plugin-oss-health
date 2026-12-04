@@ -11,15 +11,17 @@ flowchart LR
     worker["Worker (src/plugin)<br/>Node process"]
   end
   local["src/local<br/>git + files"]
-  github["src/github<br/>REST client"]
+  github["src/github<br/>REST client, Scorecard client"]
   core["src/core<br/>checks, runner, scoring"]
   report["src/report<br/>Markdown, prompts"]
   api[(api.github.com)]
+  scorecard[("api.securityscorecards.dev<br/>opt-in, public repositories")]
 
   panel -- "plugin.request" --> worker
   worker -- "panels.post" --> panel
   worker --> local
   worker --> github --> api
+  github -. "GET, no credential" .-> scorecard
   local -- "Fact&lt;Worktree&gt;" --> core
   github -- "GitHubEvidence" --> core
   core -- "AuditReport" --> report
@@ -32,7 +34,7 @@ flowchart LR
 | ------------ | ---------------------------------------------------------------------------- | ----------- | -------------------------------------------------- |
 | `src/core`   | The contract (`types.ts`), checks, runner, scoring, file matcher             | anywhere    | `src/core` only                                    |
 | `src/report` | Markdown export and agent prompt builder                                     | anywhere    | `src/core`                                         |
-| `src/github` | GET-only GitHub client, auth, rate limits, cache, evidence collector         | Node        | `src/core`, `node:`                                |
+| `src/github` | GET-only GitHub client, auth, rate limits, cache, evidence collector; pinned Scorecard client | Node | `src/core`, `node:` |
 | `src/local`  | Workspace detection, remote parsing, `git` listing, file contents            | Node        | `src/core`, `node:`                                |
 | `src/plugin` | Orca worker: lifecycle, audit jobs, storage, settings, secrets, agent launch | Orca worker | engine layers, `node:`, `orca/*` types             |
 | `src/ui`     | The panel                                                                    | Orca frame  | `src/core`, `src/report`, `src/plugin/protocol.ts` |
@@ -52,13 +54,15 @@ flowchart LR
    8 requests for a worktree audit or 12 for a repository-tree audit. These are budgeting estimates, not
    request counts: cache hits can avoid calls, and tree lookups or up to four pages of labelled issues
    can add calls. Public owner defaults are requested anonymously with their own rate limit.
-4. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
+4. With the `scorecard` setting on, and only when GitHub confirmed the repository is public,
+   `src/github/scorecard.ts` reads the repository's OpenSSF Scorecard results (below).
+5. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
    reason it is missing.
-5. The runner evaluates every check in `src/core/checks` against the snapshot. Checks are pure functions.
+6. The runner evaluates every check in `src/core/checks` against the snapshot. Checks are pure functions.
    Unavailable evidence becomes `not_verified`. The user's exceptions are applied.
-6. Scoring computes the score, coverage, gates, category scores, gains and priorities, and the report gets
+7. Scoring computes the score, coverage, gates, category scores, gains and priorities, and the report gets
    its `rulesetVersion`.
-7. The worker stores the report and posts `state.changed` to the panel.
+8. The worker stores the report and posts `state.changed` to the panel.
 
 While the audit runs, `audit.progress` publishes available local results before GitHub collection starts.
 The full set of check results is published after GitHub collection completes, not request by request.
@@ -70,7 +74,9 @@ The full set of check results is published after GitHub collection completes, no
 one sentence when it couldn't) and lists `BesideScoreItem`s: a title, a status (`pass`, `warn`, `fail`,
 `not_applicable` or `not_verified`), generated evidence sentences, and optional advice and link (a label
 and a URL, such as a settings page or documentation). The section's `source.cachedAt` is the age of the
-oldest reused evidence; the panel shows it under the section's description and the export prints it. The
+oldest reused evidence; the panel shows it under the section's description and the export prints it. A
+source that dates its own results sets `source.ranAt`, and one with its own overall score sets `score`
+(`{ value, outOf }`), which the panel's chip and the export show instead of the pass count. The
 panel shows each section below the recommendations and the score history, labelled "Not scored", and the Markdown export lists
 them under "Reported beside the score", after the check results. `buildReport` leaves out a section that
 doesn't apply, such as Repository settings when the repository is not on GitHub, so the renderers show
@@ -78,8 +84,8 @@ every section they get.
 
 A section never changes the score, coverage, categories, recommendations or `rulesetVersion`, and no
 scored check reads its evidence. That keeps the score independent of the credential (docs/mvp-spec.md §5).
-A new external source, such as OpenSSF Scorecard, adds its evidence to the snapshot and one more section
-builder in `src/core`, called from `buildReport`.
+A new external source adds its evidence to the snapshot and one more section builder in `src/core`, called
+from `buildReport`, as OpenSSF Scorecard does (`RepoSnapshot.scorecard`).
 
 **Repository settings** (`src/core/repository-settings.ts`) is the first section. It needs a credential
 with admin rights: `permissions.admin` on `GET /repos/{o}/{r}`, the request the audit already makes. That
@@ -102,6 +108,30 @@ verified. GitHub's REST API can't show
 whether a project is linked to a repository, so Projects that is on is `not_verified`. Without admin rights
 no extra request is made and the section says it needs them.
 
+**OpenSSF Scorecard** (`src/core/scorecard.ts`) is the second section, and the plugin's only other network
+host. It is off until the user turns on the `scorecard` setting; until then the worker makes no request to
+`api.securityscorecards.dev`, and the panel footer says, for a public repository, where to turn it on.
+With it on, after the GitHub evidence, the worker calls `readScorecard` (`src/github/scorecard.ts`), which
+asks nothing unless `GET /repos/{o}/{r}` answered `public` during this audit (`confirmedPublic`: the GitHub
+client marks a fact `answered` only when it comes from a 200 or a 304 in that call, never stores the mark,
+and drops it from anything read from storage, so no clock is involved) and the owner and name match
+GitHub's naming rules. When GitHub's `public` was reused from storage instead, nothing is sent and the
+Scorecard answer stored in the last day, if any, is shown with its age. When GitHub did answer, it sends one
+`GET /projects/github.com/{owner}/{repo}` to the pinned origin, without an `Authorization` header or other
+credential, with `redirect: 'manual'` (any 3xx is not available) and an 8-second timeout. The answer is
+capped at 512 KiB, validated and narrowed to the run date, the overall score and each check's name, score
+(0–10, or null for Scorecard's -1) and reason, one line of at most 300 characters. The panel and export
+show those only as plain text; a reason is never part of a prompt. Each check maps to `pass` at 10, `fail`
+at 0, `warn` in between and `not_verified` with no score, with its score and reason as evidence and a link
+to Scorecard's documentation for that check, built from the validated name. The section shows Scorecard's
+score, its run date (`ranAt`) and when it was read: during the audit, or the cache's age. A 404 means
+Scorecard has not scanned the repository; it, a network failure and an unreadable answer show as not
+available, with one sentence. A private or internal repository, one whose visibility GitHub couldn't
+confirm, or one whose `public` was only reused from storage with no Scorecard answer from the last day,
+gets a section that says nothing was sent. A report
+made with the setting on keeps the section in storage; while the setting is off the worker leaves it out of
+the report it sends the panel and of the export (`shownReport`).
+
 ## Storage
 
 The keys, from [the MVP specification](mvp-spec.md) §2.7, which also sets the size limits and eviction. Raw
@@ -113,6 +143,7 @@ API responses are never stored; storage is an unencrypted file.
 | `target:<workspace key>` | the `owner/name` override | workspace |
 | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
 | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
+| `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time; written only after a request to Scorecard and read only while the setting is on, reused for a day, or 10 minutes on Re-audit. Turning the setting off doesn't delete it; it stays unread until overwritten or evicted like `gh:` entries | repository |
 | `auth` | `{ ghCli: boolean }` | global |
 | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers | workspace |
 

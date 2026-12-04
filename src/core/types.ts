@@ -60,6 +60,13 @@ export type Fact<T> = (
 ) & {
   /** ISO 8601, set when reused instead of obtained from a fresh request. */
   cachedAt?: string
+  /**
+   * Set by the GitHub client only on a fact it returns from GitHub's answer in that same call: a
+   * 200, or a 304 that revalidated the stored fact. Never stored, so a stored fact reused without
+   * asking GitHub never has it, whatever the clock says. OpenSSF Scorecard is asked only about a
+   * repository whose `repo` fact has it (AGENTS.md).
+   */
+  answered?: true
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -136,6 +143,11 @@ interface SnapshotEvidence {
    */
   ownerDefaults: Fact<FileListing>
   github: GitHubEvidence
+  /**
+   * OpenSSF Scorecard results, reported beside the score. Absent when the user has not opted in;
+   * null when nothing was requested because GitHub did not confirm the repository is public.
+   */
+  scorecard?: Fact<Scorecard> | null
 }
 
 /**
@@ -244,6 +256,25 @@ export interface BranchInfo {
   protected: boolean
   /** ISO 8601 committer date of the branch head. */
   lastCommitAt: string
+}
+
+/** A Scorecard result narrowed and capped by `src/github/scorecard.ts`: untrusted text, shown as plain text. */
+export interface Scorecard {
+  /** ISO 8601 date of the Scorecard run. */
+  date: string
+  /** 0–10 */
+  score: number
+  /** Sorted by name. */
+  checks: ScorecardCheck[]
+}
+
+export interface ScorecardCheck {
+  /** Scorecard's check name, e.g. `Code-Review`. */
+  name: string
+  /** 0–10; null when Scorecard could not score the check (its -1). */
+  score: number | null
+  /** Scorecard's one-line reason, capped and stripped of control characters. */
+  reason: string
 }
 
 export interface GitHubRelease {
@@ -537,7 +568,10 @@ export interface BesideScoreItem {
   id: string
   title: string
   status: BesideScoreStatus
-  /** Short sentences generated from structured values, as `CheckOutcome.evidence`. */
+  /**
+   * Short sentences generated from structured values, as `CheckOutcome.evidence`. An external
+   * source's validated text (a Scorecard reason) may appear here, shown only as plain text.
+   */
   evidence: string[]
   /** For `not_verified`: why, in one user-facing sentence. */
   message?: string
@@ -559,9 +593,13 @@ export interface BesideScoreSection {
   title: string
   /** One sentence: where the results come from. */
   description: string
+  /** The source's own overall score, such as Scorecard's 0–10. Shown instead of the pass count. */
+  score?: { value: number; outOf: number }
   source: SourceStatus & {
     /** ISO 8601 of the oldest cached evidence used, if any. Shown as the section's age. */
     cachedAt?: string
+    /** ISO 8601 of when the source produced its results, such as the Scorecard run date. */
+    ranAt?: string
   }
   items: BesideScoreItem[]
 }

@@ -12,6 +12,7 @@ import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
 import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
+import { scorecardNote } from './scorecard-note.ts'
 import { useState } from './vendor/preact/hooks/src/index.js'
 import type { ComponentChildren } from './vendor/preact/src/index.js'
 
@@ -701,17 +702,33 @@ function BesideScore({ section, actions }: { section: BesideScoreSection; action
           <div class="eyebrow">Not scored</div>
           <h2 id={headingId}>{section.title}</h2>
         </div>
-        <span class="chip" data-tone={source.available ? (tone ?? 'good') : undefined}>
-          {source.available
-            ? `${passed}/${items.length} passed`
-            : needsCredential
+        <span class="chip" data-tone={source.available && !section.score ? (tone ?? 'good') : undefined}>
+          {!source.available
+            ? needsCredential
               ? 'Needs access'
-              : 'Unavailable'}
+              : 'Unavailable'
+            : section.score
+              ? `Score ${section.score.value} of ${section.score.outOf}`
+              : `${passed}/${items.length} passed`}
         </span>
       </div>
       <p class="section-note">
         {section.description}
-        {source.cachedAt ? ` ${cachedLabel(source.cachedAt)}.` : ''}
+        {source.ranAt ? (
+          <>
+            {' Results dated '}
+            <time dateTime={source.ranAt}>
+              {new Date(source.ranAt).toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </time>
+            {source.cachedAt ? `. ${cachedLabel(source.cachedAt)}.` : ', read during this audit.'}
+          </>
+        ) : source.cachedAt ? (
+          ` ${cachedLabel(source.cachedAt)}.`
+        ) : null}
       </p>
       {source.available ? (
         <div class="checks">
@@ -862,6 +879,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
   const { report, auth, target } = state
   const source = report?.sources.github
   const pending = report ? pendingDefaultBranchCount(report) : 0
+  const note = scorecardNote(state)
   return (
     <footer class="footer">
       <span>
@@ -892,6 +910,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
           branch.
         </p>
       ) : null}
+      {note ? <p>{note}</p> : null}
       <p>Self-assessed. An improvement indicator, not a certification.</p>
       <div class="action-row">
         <button class="button" type="button" onClick={actions.settings}>

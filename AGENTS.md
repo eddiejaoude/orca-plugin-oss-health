@@ -53,7 +53,12 @@ under `src` lives in one of these folders, and test files are `*.test.ts`, the o
   repository text (docs/mvp-spec.md §7, §8). Orca runs the project's setup script there under its own setup
   policy, as for any new workspace. Every other file change is made by agents it launches, after the user
   asks them to.
-- The only network host is `api.github.com`.
+- The only network hosts are `api.github.com` and `api.securityscorecards.dev`; the plugin contacts no other
+  host. `api.securityscorecards.dev` (OpenSSF Scorecard) is allowed only while the `scorecard` setting is on,
+  only for a repository that GitHub's answer during this audit (not a cached one) confirmed is public, only
+  with `GET`, sending nothing but the repository's owner and name in the path, and never with a token or any
+  other credential. Its client is pinned to that host and path and follows no redirect. Scorecard's answer is
+  untrusted API text: it is shown beside the score as plain text and never reaches the score or an agent prompt.
 
 ## Workflow
 

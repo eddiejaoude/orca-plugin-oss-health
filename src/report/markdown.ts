@@ -165,8 +165,18 @@ export function toMarkdown(report: AuditReport, { workspaceName, previous }: Exp
   for (const section of besideScore) {
     const { source } = section
     lines.push(`### ${plain(section.title)}`, '', plain(section.description), '')
-    const cachedAt = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(source.cachedAt ?? '')
-    if (cachedAt) lines.push(`Cached evidence from ${cachedAt[1]} ${cachedAt[2]} UTC.`, '')
+    if (source.available && section.score)
+      lines.push(`Score ${section.score.value} of ${section.score.outOf}.`, '')
+    const minute = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/
+    const ranAt = /^\d{4}-\d{2}-\d{2}/.exec(source.ranAt ?? '')
+    const readAt = minute.exec(source.cachedAt ?? report.generatedAt)
+    const cachedAt = minute.exec(source.cachedAt ?? '')
+    if (ranAt && readAt)
+      lines.push(
+        `Results dated ${ranAt[0]}, read ${readAt[1]} ${readAt[2]} UTC${source.cachedAt ? ' from the cache' : ''}.`,
+        '',
+      )
+    else if (cachedAt) lines.push(`Cached evidence from ${cachedAt[1]} ${cachedAt[2]} UTC.`, '')
     if (!source.available) lines.push(plain(source.message ?? 'Not available.'), '')
     for (const item of section.items) {
       const details = [

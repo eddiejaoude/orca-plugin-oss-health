@@ -73,7 +73,7 @@ test('anonymous audits request only GitHub GET endpoints and retain just narrowe
   assert.equal(result.github.repo.ok && result.github.repo.value.hasDescription, true)
   assert.equal(result.github.defaultBranch.ok && result.github.defaultBranch.value?.protected, true)
   assert.deepEqual(result.github.goodFirstIssues, { ok: true, value: 1 })
-  assert.deepEqual(result.github.latestRelease, { ok: true, value: null })
+  assert.deepEqual(result.github.latestRelease, { ok: true, value: null, answered: true })
   assert.deepEqual(result.ownerDefaults.ok && result.ownerDefaults.value.files, [])
   assert.equal(calls[0]?.url.pathname, '/rate_limit')
   for (const { url, init } of calls) {
@@ -422,6 +422,53 @@ test('anonymous TTL, manual refresh, ETag and authenticated cache scope', async 
   assert.equal(fallback.ok && fallback.value, 'read-only fact')
   assert.equal(fallback.cachedAt, refreshedAt)
   assert.doesNotMatch(JSON.stringify([...data]), /ghp_another_fixture/)
+})
+
+test('only a fact GitHub answered in this call is marked answered, whatever the clock says', async () => {
+  const { routes, request, cache, data } = harness()
+  let timestamp = now
+  const path = `${route}/probe`
+  const key = `anonymous:${path}`
+  const offline = () => {
+    throw new Error('Offline')
+  }
+  routes.set(path, () => Response.json('read-only fact', { headers: { etag: '"v1"' } }))
+  const client = createClient({ cache, fetch: request, now: () => timestamp })
+  await client.plan(1, false)
+  assert.equal((await client.get(path, text)).answered, true, 'a 200')
+  assert.equal(data.get(key)?.fact.answered, undefined, 'the mark is never stored')
+  assert.equal((await client.get(path, text)).answered, undefined, 'reused within 10 minutes')
+  // The clock goes back a day: the stored answer now looks newer than the audit, and is still reused.
+  timestamp -= 24 * 60 * 60 * 1000
+  assert.equal((await client.get(path, text)).answered, undefined, 'reused after the clock went back')
+  routes.set(path, offline)
+  timestamp = now + 60 * 60 * 1000
+  assert.equal((await client.get(path, text)).answered, undefined, 'reused while GitHub is unreachable')
+  routes.set(path, () => new Response(null, { status: 304 }))
+  await client.plan(1, true)
+  assert.equal((await client.get(path, text)).answered, true, 'a 304 revalidating the stored fact')
+  const stored = data.get(key)
+  assert.ok(stored)
+  data.set(key, { ...stored, fact: { ok: true, value: 'forged', answered: true } })
+  routes.set(path, offline)
+  timestamp += 60 * 60 * 1000
+  assert.equal((await client.get(path, text)).answered, undefined, 'a stored value cannot claim it')
+  // GitHub's budget is spent: the stored fact is reused without a request.
+  routes.set('/rate_limit', () => rate(0))
+  routes.set(path, () => assert.fail('No request may be made with the budget spent'))
+  await client.plan(1, false)
+  timestamp += 60 * 60 * 1000
+  const spent = await client.get(path, text)
+  assert.equal(spent.ok, true, 'the stored fact is reused')
+  assert.equal(spent.answered, undefined, 'reused with the budget spent')
+  // GitHub answers 429: the stored fact stands in for the answer it refused.
+  routes.set('/rate_limit', () => rate(60))
+  routes.set(path, () => new Response(null, { status: 429, headers: { 'retry-after': '60' } }))
+  await client.plan(1, true)
+  timestamp += 60 * 60 * 1000
+  const limited = await client.get(path, text)
+  assert.equal(limited.ok, true, 'the stored fact is reused')
+  assert.equal(limited.answered, undefined, 'reused after a 429')
 })
 
 test('GitHub failure reasons preserve privacy and rejections are not redirects or failures of a check', async () => {
