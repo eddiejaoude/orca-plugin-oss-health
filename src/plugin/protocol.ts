@@ -67,9 +67,17 @@ export interface PreviousAudit {
   /** ISO 8601 */
   generatedAt: string
   score: number | null
-  /** Previous score re-scored over the current ruleset's shared checks when the rules changed. */
+  /**
+   * Previous score re-scored over the current ruleset's shared checks when the rules changed. Null
+   * when too little shared evidence is left, or while `awaitingAudit`.
+   */
   comparableScore: number | null
   rulesChanged: boolean
+  /**
+   * The latest audit predates the scoring rules the plugin ships, so no comparison is offered until
+   * the next audit.
+   */
+  awaitingAudit?: true
 }
 
 /**
@@ -82,7 +90,10 @@ export interface AuditHistory {
   points: HistoryPoint[]
   /** The scored categories, in display order. */
   categories: CategoryTrend[]
-  /** Recommendations an audit found done that the audit before it had open, newest first. */
+  /**
+   * Recommendations an audit found passing whose last verified result under the same rules was a
+   * fail or warning, and whose last verified result is still a pass, newest first.
+   */
   completed: CompletedRecommendation[]
 }
 

@@ -169,7 +169,9 @@ test('after a rules update, every point including the not yet re-run latest is r
   )
   assert.equal(view.categories[0]?.scores.at(-1), Math.round(documentation?.score ?? Number.NaN))
   // The badge's re-scored previous score would be under rules the latest score was not.
-  assert.equal(previousAudit(latest, summarise(before), shipped)?.comparableScore, null)
+  const badge = previousAudit(latest, summarise(before), shipped)
+  assert.equal(badge?.comparableScore, null)
+  assert.equal(badge?.awaitingAudit, true)
 })
 
 test('category trends compare each scored category with the audit before', () => {
@@ -244,4 +246,18 @@ test('a fix the latest audit finds failing underneath an exception is not listed
   })
   assert.equal(latest.results.find(({ id }) => id === 'docs.lost')?.status, 'ignored')
   assert.deepEqual(auditHistory(latest, [summarise(first), summarise(second)], definitions).completed, [])
+})
+
+test('a fix that regressed stays off the completed list while the latest audit cannot verify it', () => {
+  const offline: ManualCheck = {
+    ...rule('docs.x', 'pass'),
+    evaluate: (ctx) => ctx.need(unavailable('network')),
+  }
+  const fail = audit([...passing, rule('docs.x', 'fail')], 1)
+  const pass = audit([...passing, rule('docs.x', 'pass')], 8)
+  const again = audit([...passing, rule('docs.x', 'fail')], 15)
+  const latest = audit([...passing, offline], 22)
+  assert.equal(latest.results.find(({ id }) => id === 'docs.x')?.status, 'not_verified')
+  const history = [fail, pass, again].map(summarise)
+  assert.deepEqual(auditHistory(latest, history, [...passing, offline]).completed, [])
 })

@@ -23,14 +23,14 @@ export function previousAudit(
 ): PreviousAudit | null {
   if (!previous) return null
   const rulesChanged = latest.rulesetVersion !== previous.rulesetVersion
+  const awaitingAudit = rulesChanged && latest.rulesetVersion !== rulesetVersion(checks)
   return {
     generatedAt: previous.generatedAt,
     score: previous.score,
     rulesChanged,
     comparableScore:
-      rulesChanged && latest.rulesetVersion === rulesetVersion(checks)
-        ? rescore(outcomes(previous), checks, { empty: previous.empty })
-        : null,
+      rulesChanged && !awaitingAudit ? rescore(outcomes(previous), checks, { empty: previous.empty }) : null,
+    ...(awaitingAudit ? { awaitingAudit } : {}),
   }
 }
 
@@ -54,13 +54,13 @@ function comparable(summary: AuditSummary, current: string, checks: readonly Che
 
 /**
  * A recommendation is completed when a check passes after its last verified result under the same
- * rules was a fail or warning, and the latest audit does not find it open. Audits that could not
- * verify the check in between are skipped; a change of rules starts the comparison again, so a
- * relaxed rule is never credited as a fix.
+ * rules was a fail or warning, and its last verified result overall is still not open. Audits that
+ * could not verify the check are skipped, so an offline audit neither hides a fix nor hides that it
+ * regressed; a change of rules starts the comparison again, so a relaxed rule is never credited.
  */
 function completions(audits: readonly AuditSummary[], checks: readonly CheckDefinition[]) {
-  const latest = audits.at(-1)?.outcomes ?? {}
   const completed = new Map<string, CompletedRecommendation>()
+  const last = new Map<string, 'pass' | 'warn' | 'fail'>()
   let verified = new Map<string, 'pass' | 'warn' | 'fail'>()
   let rules: string | undefined
   for (const audit of audits) {
@@ -70,21 +70,22 @@ function completions(audits: readonly AuditSummary[], checks: readonly CheckDefi
       const before = verified.get(check.id)
       const outcome = audit.outcomes[check.id]
       const after = verdict(outcome)
-      const still = verdict(latest[check.id])
-      if (
-        (before === 'fail' || before === 'warn') &&
-        outcome === 'pass' &&
-        still !== 'fail' &&
-        still !== 'warn'
-      ) {
+      if ((before === 'fail' || before === 'warn') && outcome === 'pass') {
         completed.set(check.id, {
           checkId: check.id,
           title: check.recommendation.title,
           completedAt: audit.generatedAt,
         })
       }
-      if (after) verified.set(check.id, after)
+      if (after) {
+        verified.set(check.id, after)
+        last.set(check.id, after)
+      }
     }
+  }
+  for (const id of completed.keys()) {
+    const now = last.get(id)
+    if (now === 'fail' || now === 'warn') completed.delete(id)
   }
   return [...completed.values()].sort((a, b) => b.completedAt.localeCompare(a.completedAt))
 }

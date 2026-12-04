@@ -40,8 +40,8 @@ function ScoreChart({ points, xs }: { points: HistoryPoint[]; xs: number[] }) {
   const last = scored.at(-1)
   const label =
     first && last
-      ? `Health score over ${points.length} audits: ${first.score} on ${day(first.generatedAt)}, ${last.score} on ${day(last.generatedAt)}`
-      : `No health score in ${points.length} audits`
+      ? `Health score over ${points.length} recorded results: ${first.score} on ${day(first.generatedAt)}, ${last.score} on ${day(last.generatedAt)}`
+      : `No health score in ${points.length} recorded results`
   return (
     <figure class="history-chart" aria-label={label}>
       <div class="chart-plot" aria-hidden="true">
@@ -114,7 +114,7 @@ function Trend({ trend, xs, rescored }: { trend: CategoryTrend; xs: number[]; re
             {rescored ? <span aria-hidden="true">*</span> : null}
             <span class="sr-only">
               {rescored
-                ? ' since the previous audit, both re-scored with the current rules'
+                ? ' since the previous audit, compared after re-scoring with the current rules'
                 : ' since the previous audit'}
             </span>
           </>
@@ -137,7 +137,9 @@ export function History({ history }: { history: AuditHistory }) {
           <div class="eyebrow">History</div>
           <h2 id="history-heading">Score over time</h2>
         </div>
-        <span class="chip">{points.length} audits</span>
+        <span class="chip" title="An audit that finds no change is not recorded again">
+          {points.length} results
+        </span>
       </div>
       <div class="category-card history-card">
         <ScoreChart points={points} xs={xs} />

@@ -213,9 +213,11 @@ function Change({ report, previous }: { report: AuditReport; previous: PreviousA
       <span
         class="chip"
         title={
-          previous.comparableScore === null
-            ? 'Not enough shared evidence for a comparison'
-            : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
+          previous.awaitingAudit
+            ? 'Re-audit to compare with the previous score under the current rules'
+            : previous.comparableScore === null
+              ? 'Not enough shared evidence for a comparison'
+              : `Previous score reweighted on shared checks: ${previous.comparableScore}/100. Stored outcomes were not re-evaluated.`
         }
       >
         Scoring rules changed
