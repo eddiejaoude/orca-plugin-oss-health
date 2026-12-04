@@ -123,9 +123,8 @@ const todoLine = /^[^\S\n\r\u2028\u2029]*TODO:[^\S\n\r\u2028\u2029]*$/im
  * `{{…}}` not written as a GitHub Actions expression (`${{ … }}`) and, in Markdown, opening outside code.
  * Every `{{` before the first `}` after it shares that `}`, so a failed opening skips past it.
  */
-function hasTemplateBraces(text: string, markdown: boolean): boolean {
+function hasTemplateBraces(text: string, code: readonly number[]): boolean {
   if (!text.includes('{{')) return false
-  const code = markdown ? codeRanges(text) : []
   let range = 0
   for (let from = 0; ; ) {
     const open = text.indexOf('{{', from)
@@ -160,15 +159,32 @@ function withoutHtmlComments(text: string): string {
   }
 }
 
+/** Replaces Markdown code blocks and code spans with a neutral word so surrounding prose patterns do not misfire. */
+function withoutCode(text: string, ranges: readonly number[]): string {
+  if (ranges.length === 0) return text
+  const parts: string[] = []
+  let cursor = 0
+  for (let i = 0; i < ranges.length; i += 2) {
+    const start = ranges[i] ?? 0
+    const end = ranges[i + 1] ?? start
+    parts.push(text.slice(cursor, start), 'code')
+    cursor = end
+  }
+  parts.push(text.slice(cursor))
+  return parts.join('')
+}
+
 /**
  * Empty once comments and headings are removed, or holding one of the placeholder patterns. Set
  * `markdown: false` for other formats, such as the YAML of CITATION.cff, whose indentation is not code.
  */
 export function isTemplate(text: string, { markdown = true } = {}): boolean {
+  const code = markdown ? codeRanges(text) : []
+  const prose = markdown ? withoutCode(text, code) : text
   return (
-    fixedPlaceholders.test(text) ||
-    todoLine.test(text) ||
-    hasTemplateBraces(text, markdown) ||
+    fixedPlaceholders.test(prose) ||
+    todoLine.test(prose) ||
+    hasTemplateBraces(text, code) ||
     !withoutHtmlComments(text)
       .replace(/^\s{0,3}#{1,6}\s.*$/gm, '')
       .trim()

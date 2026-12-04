@@ -152,6 +152,64 @@ test('community warnings require readable content and inheritable alternatives w
   expectStatus(offline, 'contrib.issue-templates', 'pass')
   expectStatus(offline, 'contrib.pr-template', 'pass')
   expectStatus(withFiles({ '.github/ISSUE_TEMPLATE/config.yml': '' }), 'contrib.issue-templates', 'fail')
+
+  const guide = 'Follow this setup and test guide before opening a pull request. '.repeat(10)
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\n\`\`\`sh\ngit clone https://github.com/<your-username>/widget.git\n\`\`\`\n`,
+    }),
+    'contrib.contributing',
+    'pass',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\nReplace \`<your-username>\` with your GitHub username.\n`,
+    }),
+    'contrib.contributing',
+    'pass',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\nEmail <your email address> to report problems.\n`,
+    }),
+    'contrib.contributing',
+    'warn',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\n\`\`\`sh\ngit clone https://github.com/<your-username>/repo.git\n\`\`\`\n`,
+    }),
+    'contrib.contributing',
+    'pass',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\n~~~\ngit clone https://github.com/<your-username>/repo.git\n~~~\n`,
+    }),
+    'contrib.contributing',
+    'pass',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\n\`\`\`sh\nx\n\`\`\`\nEmail <your email address> to report problems.\n`,
+    }),
+    'contrib.contributing',
+    'warn',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\nTODO: \`fill in\`\n`,
+    }),
+    'contrib.contributing',
+    'pass',
+  )
+  expectStatus(
+    withFiles({
+      'CONTRIBUTING.md': `${guide}\nEmail {{email}} to report problems.\n`,
+    }),
+    'contrib.contributing',
+    'warn',
+  )
 })
 
 test('file alternatives work with truncated evidence and do not match lookalike filenames', () => {

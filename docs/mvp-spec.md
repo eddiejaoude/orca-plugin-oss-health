@@ -367,7 +367,7 @@ The community engagement metrics follow the
 
 **Constants** (part of each check and of `rulesetVersion`):
 
-- **Placeholder patterns:**
+- **Placeholder patterns** (matched outside fenced code blocks and inline code):
   - `[INSERT ` (case-insensitive);
   - `{{` … `}}`, not as `${{` (a GitHub Actions expression) and, in Markdown, opening outside code (code
     spans within a paragraph, list item, heading or table row; fenced and indented code blocks).
