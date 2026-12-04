@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { open, opendir, realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { supportQuery } from '../core/checks/evidence.ts'
 import { type FileQuery, selectFiles } from '../core/files.ts'
 import { isAuditDirectory, isAuditFile, maxListedFiles } from '../core/listing.ts'
 import type { Fact, FileListing, Worktree } from '../core/types.ts'
@@ -13,6 +14,7 @@ const contentQueries: readonly FileQuery[][] = [
   [{ communityStems: ['CONTRIBUTING'] }],
   [{ communityStems: ['CODE_OF_CONDUCT'] }],
   [{ communityStems: ['SECURITY'] }],
+  [supportQuery],
   [{ names: ['CHANGELOG*', 'HISTORY*', 'RELEASES*', 'NEWS*'] }],
   [{ names: ['package.json'], locations: ['root'] }],
 ]

@@ -16,7 +16,7 @@ as a different repository, which asks every user to approve the plugin again. **
 
 The MVP is one panel that, for the repository in the focused Orca workspace:
 
-1. Runs 23 deterministic checks (section 4) over local files and a handful of public GitHub API requests.
+1. Runs 24 deterministic checks (section 4) over local files and a handful of public GitHub API requests.
 2. Shows a transparent score with coverage, a level, a per-category breakdown and the result of every check.
 3. Lists prioritised recommendations, with quick wins marked.
 4. Lets the user exclude a check, with a reason, for one repository (section 5).
@@ -127,7 +127,7 @@ could not be collected (`unauthenticated`, `forbidden`, `not_found`, `rate_limit
 
 - an unavailable fact makes the check `not_verified`;
 - `not_github` makes it `not_applicable` instead, except where a check uses a GitHub fact only for its
-  applicability or as an alternative source (checks 7 and 22). Off GitHub, such a check ignores that fact
+  applicability or as an alternative source (checks 7 and 23). Off GitHub, such a check ignores that fact
   (`ctx.optional`) and evaluates on its local evidence.
 
 ### File evidence
@@ -151,19 +151,20 @@ only the places the checks read:
 When a listing is truncated (more than 5,000 entries, or `truncated: true` from GitHub) and a file is not
 found in it, the check is `not_verified`, never `fail`.
 
-Only CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue templates and pull request templates can be inherited.
-README and LICENSE never are. The matcher searches every alternative in the primary listing before trying
-inheritable alternatives in the owner defaults. Community stems are case-insensitive, accept any extension
-and treat `-` and `_` alike; their location order is `.github/`, root, then `docs/`. Other names use exact
-or `*` matches. If nothing matches and a needed listing is incomplete or unavailable, the check is
-`not_verified`. Off GitHub there are no owner defaults: checks 5, 6, 7, 8 and 15 use local files alone.
+Only CONTRIBUTING, CODE_OF_CONDUCT, SUPPORT, SECURITY, issue templates and pull request templates can be
+inherited. README and LICENSE never are. The matcher searches every alternative in the primary listing
+before trying inheritable alternatives in the owner defaults. Community stems are case-insensitive, accept
+any extension and treat `-` and `_` alike; their location order is `.github/`, root, then `docs/`. Other
+names use exact or `*` matches. If nothing matches and a needed listing is incomplete or unavailable, the
+check is `not_verified`. Off GitHub there are no owner defaults: checks 5, 6, 7, 8, 11 and 16 use local
+files alone.
 
 The community profile endpoint is not used at runtime. It returns `null` for YAML issue forms and 404 for
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
 **File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
-CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree files have no
-contents. Section 4 says what each check does without them.
+SUPPORT, CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree
+files have no contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
@@ -205,7 +206,7 @@ that repository are skipped and inherit its reason. The owner `.github` lookup s
 - A successful 304 refreshes the fact's timestamp. Offline or budget fallback keeps the stored timestamp.
 - There are no automatic retries and no background audits: the worker audits only while the panel is open.
 
-## 4. Check catalogue (23 scored checks)
+## 4. Check catalogue (24 scored checks)
 
 Each check is one file in `src/core/checks/`. It declares its metadata and exports a pure, synchronous
 `evaluate` over the snapshot, with no I/O. Check ids are a stable public contract: never renamed or reused.
@@ -231,26 +232,27 @@ The **Result** column is the only source of each check's outcomes.
 | 8 | `contrib.pr-template` | Contributor experience | low (1) | low | file | `PULL_REQUEST_TEMPLATE*` file, or a `PULL_REQUEST_TEMPLATE/` directory with a file, in a community location (inheritable) | pass / fail |
 | 9 | `contrib.good-first-issues` | Contributor experience | medium (2) | medium | manual | open issues labelled `good first issue` | pass at 1 or more / warn at 0; N/A when issues are disabled or the repository is archived |
 | 10 | `contrib.feedback-channel` | Contributor experience | medium (2) | low | setting | `has_issues` or `has_discussions` | pass / fail |
-| 11 | `discover.description` | Discoverability | high (3) | low | setting | `description` not empty | pass / fail |
-| 12 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
-| 13 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |
-| 14 | `discover.license-detected` | Discoverability | low (1) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
-| 15 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn when readable and containing a placeholder |
-| 16 | `security.private-reporting` | Security and maintenance | medium (2) | low | setting | private vulnerability reporting `enabled` | pass / fail; N/A while private |
-| 17 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A when there is no dependency manifest and no workflow |
-| 18 | `security.ci` | Security and maintenance | high (3) | medium | file | `.github/workflows/*.{yml,yaml}`, `.circleci/config.yml`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile` | pass / fail |
-| 19 | `security.default-branch-protected` | Security and maintenance | high (3) | low | setting | default branch `protected` (classic protection or rulesets) | pass / fail; N/A while private |
-| 20 | `maintenance.recent-commit` | Security and maintenance | low (1) | high | manual | last commit date on the default branch | pass within 6 months / warn within 12 / fail beyond; N/A when archived |
-| 21 | `release.published` | Release management | medium (2) | medium | manual | latest release | pass / fail; N/A unless a publishable package manifest exists or a release exists |
-| 22 | `release.changelog` | Release management | medium (2) | low | file | `CHANGELOG*`, `HISTORY*`, `RELEASES*`, `NEWS*` in a community location, or a non-empty body on the latest release | pass / fail; same applicability as 21 |
-| 23 | `release.recency` | Release management | low (1) | medium | manual | latest release date compared with the last default-branch commit | pass / warn when over 12 months old and the default branch has moved since; N/A with no release |
+| 11 | `contrib.support` | Contributor experience | low (1) | low | file | SUPPORT (inheritable), except `support.yml` and `support.yaml` (the Support Requests app's config) | pass / fail; warn when readable and containing a placeholder |
+| 12 | `discover.description` | Discoverability | high (3) | low | setting | `description` not empty | pass / fail |
+| 13 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
+| 14 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |
+| 15 | `discover.license-detected` | Discoverability | low (1) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
+| 16 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn when readable and containing a placeholder |
+| 17 | `security.private-reporting` | Security and maintenance | medium (2) | low | setting | private vulnerability reporting `enabled` | pass / fail; N/A while private |
+| 18 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A when there is no dependency manifest and no workflow |
+| 19 | `security.ci` | Security and maintenance | high (3) | medium | file | `.github/workflows/*.{yml,yaml}`, `.circleci/config.yml`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile` | pass / fail |
+| 20 | `security.default-branch-protected` | Security and maintenance | high (3) | low | setting | default branch `protected` (classic protection or rulesets) | pass / fail; N/A while private |
+| 21 | `maintenance.recent-commit` | Security and maintenance | low (1) | high | manual | last commit date on the default branch | pass within 6 months / warn within 12 / fail beyond; N/A when archived |
+| 22 | `release.published` | Release management | medium (2) | medium | manual | latest release | pass / fail; N/A unless a publishable package manifest exists or a release exists |
+| 23 | `release.changelog` | Release management | medium (2) | low | file | `CHANGELOG*`, `HISTORY*`, `RELEASES*`, `NEWS*` in a community location, or a non-empty body on the latest release | pass / fail; same applicability as 22 |
+| 24 | `release.recency` | Release management | low (1) | medium | manual | latest release date compared with the last default-branch commit | pass / warn when over 12 months old and the default branch has moved since; N/A with no release |
 
-The calibrated weights total 52:
+The calibrated weights total 53:
 
 | Category | Weight |
 | --- | --- |
 | Documentation | 14 |
-| Contributor experience | 12 |
+| Contributor experience | 13 |
 | Discoverability | 7 |
 | Security and maintenance | 14 |
 | Release management | 5 |
@@ -410,7 +412,7 @@ The full results follow after collection completes. The "Gate" column assumes no
 | SSH or `runtime:` workspace, `owner/repo` set | as above | "Auditing `<default branch>` on GitHub." Files come from the repository tree | checks 2 and 3 `not_verified`; score and level otherwise |
 | Rate-limited | `x-ratelimit-remaining: 0`, 403 or 429, `retry-after` | Stored GitHub results with their age, "Resets at HH:MM", and fresh local checks | from the evidence available |
 | Offline, proxy or DNS failure | `fetch` rejects | "Can't reach api.github.com." GitHub checks show as `not_verified`, never as failed | no overall number without stored facts |
-| Archived repository | `archived: true` | Banner. Checks 9 and 20 are `not_applicable` | score and level |
+| Archived repository | `archived: true` | Banner. Checks 9 and 21 are `not_applicable` | score and level |
 | Empty repository (no commits) | the branch or tree request confirms it with 409 | "This repository has no commits yet." | no overall number (the no-commits gate in §5) |
 
 **Triggers.** The panel shows the stored audit for the workspace at once, but only when its `repo` equals the
