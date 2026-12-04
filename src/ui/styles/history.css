@@ -2,19 +2,28 @@
 .history-card {
   padding: 12px 12px 0;
 }
-.history-chart svg {
-  display: block;
+.history-chart {
+  margin: 0;
+  /* Room for the score ticks, which sit left of the plot. */
+  padding-inline-start: 28px;
+}
+/* The plot stretches with the panel; text, strokes and points keep their size at any width. */
+.chart-plot {
+  position: relative;
+  height: 112px;
+  margin: 6px 6px 0 0;
+}
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
+  height: 100%;
   overflow: visible;
 }
-.chart-grid line {
+.chart-grid {
   stroke: var(--edge);
   stroke-width: 1;
-}
-.chart-grid text {
-  fill: var(--secondary);
-  font: 500 10px var(--mono);
+  vector-effect: non-scaling-stroke;
 }
 .chart-line {
   fill: none;
@@ -22,22 +31,36 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.chart-tick {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  color: var(--secondary);
+  font: 500 11px / 1 var(--mono);
 }
 .chart-point {
-  fill: var(--accent);
-  stroke: var(--surface);
-  stroke-width: 1.5;
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.chart-point.latest {
+  width: 10px;
+  height: 10px;
 }
 .chart-point.rescored {
-  fill: var(--surface);
-  stroke: var(--accent);
-  stroke-width: 2;
+  border: 2px solid var(--accent);
+  background: var(--surface);
 }
-/* Aligned with the plot area: 26 and 8 of the chart's 320 units. */
 .chart-axis {
   display: flex;
   justify-content: space-between;
-  padding: 2px 2.5% 0 8.125%;
+  margin: 8px 6px 0 0;
   color: var(--secondary);
   font-size: 11px;
 }
@@ -48,6 +71,11 @@
   margin-top: 8px;
   color: var(--secondary);
   font-size: 11px;
+}
+.trend-note {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
 }
 .legend-point {
   flex: none;
@@ -88,7 +116,8 @@
 }
 .sparkline {
   width: 100%;
-  height: 18px;
+  height: 16px;
+  overflow: visible;
 }
 .sparkline path {
   fill: none;
@@ -96,6 +125,7 @@
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 .trend-change {
   text-align: end;

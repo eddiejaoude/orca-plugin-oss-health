@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks as catalogue } from '../core/checks/index.ts'
-import { emptySnapshot } from '../core/fixtures.ts'
-import { rescore } from '../core/ruleset.ts'
-import type { CategoryId, Impact, ManualCheck, OutcomeStatus } from '../core/types.ts'
+import { emptySnapshot, unavailable } from '../core/fixtures.ts'
+import { rescore, rescoreResults } from '../core/ruleset.ts'
+import type { CategoryId, CheckException, Impact, ManualCheck, OutcomeStatus } from '../core/types.ts'
 import { auditHistory, previousAudit } from './history.ts'
 import {
   type AuditSummary,
@@ -48,7 +48,8 @@ test('history keeps at most the entry limit, dropping the oldest audits first', 
   const report = audit(passing, 1)
   let history: AuditSummary[] = []
   for (let day = 1; day <= historyLimit.entries + 12; day += 1) {
-    history = appendHistory(history, { ...summarise(report), generatedAt: `2026-05-${day}` })
+    // Each audit differs from the one before, so none is folded into its predecessor.
+    history = appendHistory(history, { ...summarise(report), score: day, generatedAt: `2026-05-${day}` })
   }
   assert.equal(history.length, historyLimit.entries)
   assert.equal(history[0]?.generatedAt, '2026-05-13')
@@ -63,7 +64,7 @@ test('history stays within its storage budget when audits grow, keeping the newe
   )
   let history: AuditSummary[] = []
   for (let day = 1; day <= 20; day += 1) {
-    history = appendHistory(history, { ...summarise(large), generatedAt: `2026-05-${day}` })
+    history = appendHistory(history, { ...summarise(large), score: day, generatedAt: `2026-05-${day}` })
     assert.ok(new TextEncoder().encode(JSON.stringify(history)).length <= historyLimit.bytes)
   }
   assert.ok(history.length > 1 && history.length < 20)
@@ -73,9 +74,34 @@ test('history stays within its storage budget when audits grow, keeping the newe
 test('a full history of real audits keeps the stored audit within the 256 KiB value limit', () => {
   const latest = buildReport(catalogue, emptySnapshot(), { now: new Date('2026-06-01T12:00:00Z') })
   let history: AuditSummary[] = []
-  for (let i = 0; i < historyLimit.entries + 5; i += 1) history = appendHistory(history, summarise(latest))
+  for (let i = 0; i < historyLimit.entries + 5; i += 1)
+    history = appendHistory(history, { ...summarise(latest), score: i })
   const record: StoredAudit = { savedAt: latest.generatedAt, latest, history }
   assert.ok(new TextEncoder().encode(JSON.stringify(record)).length < 256 * 1024)
+})
+
+test('unchanged re-audits never push an earlier change out of the history', () => {
+  const definitions = [...passing, rule('docs.fixed', 'pass')]
+  const broken = audit([...passing, rule('docs.fixed', 'fail')], 1)
+  const fixed = audit(definitions, 2)
+  let history = appendHistory([], summarise(broken))
+  let latest = fixed
+  for (let day = 3; day <= historyLimit.entries + 10; day += 1) {
+    history = appendHistory(history, summarise(latest))
+    latest = audit(definitions, day)
+  }
+  assert.deepEqual(
+    history.map(({ generatedAt }) => generatedAt),
+    [broken.generatedAt, fixed.generatedAt],
+  )
+  const view = auditHistory(latest, history, definitions)
+  assert.deepEqual(
+    view.points.map(({ score }) => score),
+    [broken.score.value, fixed.score.value, latest.score.value],
+  )
+  assert.deepEqual(view.completed, [
+    { checkId: 'docs.fixed', title: 'Fix docs.fixed', completedAt: fixed.generatedAt },
+  ])
 })
 
 test('an audit stored before history keeps its previous audit as the comparison', () => {
@@ -124,6 +150,28 @@ test('audits under other scoring rules are re-scored over shared checks and labe
   assert.equal(previous?.comparableScore, expected)
 })
 
+test('after a rules update, every point including the not yet re-run latest is re-scored and marked', () => {
+  const older = [...passing, rule('retired', 'fail', { impact: 'high' }), rule('kept', 'fail')]
+  const audited = [...passing, rule('kept', 'fail')]
+  // The plugin now ships rules the latest audit was not scored under.
+  const shipped = [...passing, rule('kept', 'fail', { impact: 'critical' })]
+  const before = audit(older, 1)
+  const middle = audit(audited, 8)
+  const latest = audit(audited, 15)
+  assert.equal(middle.rulesetVersion, latest.rulesetVersion)
+  const view = auditHistory(latest, [summarise(before), summarise(middle)], shipped)
+  assert.deepEqual(
+    view.points.map(({ score, rescored }) => ({ score, rescored })),
+    [before, middle, latest].map(({ results }) => ({ score: rescore(results, shipped), rescored: true })),
+  )
+  const documentation = rescoreResults(latest.results, shipped).categories.find(
+    ({ id }) => id === 'documentation',
+  )
+  assert.equal(view.categories[0]?.scores.at(-1), Math.round(documentation?.score ?? Number.NaN))
+  // The badge's re-scored previous score would be under rules the latest score was not.
+  assert.equal(previousAudit(latest, summarise(before), shipped)?.comparableScore, null)
+})
+
 test('category trends compare each scored category with the audit before', () => {
   const before = audit([...passing, rule('docs.fix', 'fail'), rule('docs.more', 'fail')], 1)
   const latest = audit([...passing, rule('docs.fix', 'pass'), rule('docs.more', 'fail')], 8)
@@ -154,4 +202,46 @@ test('completed recommendations list fixes made between audits that are still do
   assert.deepEqual(view.completed, [
     { checkId: 'docs.kept', title: 'Fix docs.kept', completedAt: second.generatedAt },
   ])
+})
+
+test('a relaxed rule is not credited as a completed recommendation', () => {
+  const strict = rule('docs.rule', 'fail')
+  const relaxed = { ...rule('docs.rule', 'pass'), version: 2 }
+  const before = audit([...passing, strict], 1)
+  const latest = audit([...passing, relaxed], 8)
+  assert.notEqual(before.rulesetVersion, latest.rulesetVersion)
+  assert.deepEqual(auditHistory(latest, [summarise(before)], [...passing, relaxed]).completed, [])
+})
+
+test('a fix is credited across an audit that could not verify the check', () => {
+  const definitions = [...passing, rule('docs.fixed', 'pass')]
+  const offline: ManualCheck = {
+    ...rule('docs.fixed', 'pass'),
+    evaluate: (ctx) => ctx.need(unavailable('network')),
+  }
+  const first = audit([...passing, rule('docs.fixed', 'fail')], 1)
+  const second = audit([...passing, offline], 8)
+  const latest = audit(definitions, 15)
+  assert.equal(second.results.find(({ id }) => id === 'docs.fixed')?.status, 'not_verified')
+  assert.deepEqual(auditHistory(latest, [summarise(first), summarise(second)], definitions).completed, [
+    { checkId: 'docs.fixed', title: 'Fix docs.fixed', completedAt: latest.generatedAt },
+  ])
+})
+
+test('a fix the latest audit finds failing underneath an exception is not listed as completed', () => {
+  const exception: CheckException = {
+    checkId: 'docs.lost',
+    kind: 'wont_fix',
+    note: 'Not now.',
+    createdAt: '2026-05-15T12:00:00Z',
+  }
+  const first = audit([...passing, rule('docs.lost', 'fail')], 1)
+  const second = audit([...passing, rule('docs.lost', 'pass')], 8)
+  const definitions = [...passing, rule('docs.lost', 'fail')]
+  const latest = buildReport(definitions, emptySnapshot(), {
+    now: new Date('2026-05-15T12:00:00Z'),
+    exceptions: [exception],
+  })
+  assert.equal(latest.results.find(({ id }) => id === 'docs.lost')?.status, 'ignored')
+  assert.deepEqual(auditHistory(latest, [summarise(first), summarise(second)], definitions).completed, [])
 })

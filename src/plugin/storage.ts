@@ -78,8 +78,20 @@ export function outcomes(summary: AuditSummary): StoredOutcome[] {
   })
 }
 
-/** `history` with `entry` appended, dropping the oldest entries beyond `historyLimit`. */
+/** The audit's results without its time, to tell whether anything changed. */
+function results({ generatedAt: _, ...rest }: AuditSummary): string {
+  return JSON.stringify(rest)
+}
+
+/**
+ * `history` with `entry` appended, dropping the oldest entries beyond `historyLimit`. Most audits
+ * start on their own (docs/mvp-spec.md §6) and find nothing new, so an entry with the same rules,
+ * scores and outcomes as the newest one is not added: the newest keeps the time the change was first
+ * seen, and unchanged re-audits never push an earlier change out.
+ */
 export function appendHistory(history: readonly AuditSummary[], entry: AuditSummary): AuditSummary[] {
+  const newest = history.at(-1)
+  if (newest && results(newest) === results(entry)) return [...history]
   const next = [...history, entry].slice(-historyLimit.entries)
   const sizes = next.map((summary) => encoder.encode(JSON.stringify(summary)).length)
   // A JSON array adds its brackets and a comma between entries.

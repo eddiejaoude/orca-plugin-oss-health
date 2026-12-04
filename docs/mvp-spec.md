@@ -91,7 +91,7 @@ The panel is desktop-only and English-only.
 
    | Key | Value | Per |
    | --- | --- | --- |
-   | `audit:<workspace key>` | `{ savedAt, latest, history, reportId?, handoff? }`: save time, the latest report, a summary of each earlier audit, an export revision ID and agent hand-off state. A summary keeps the score, the scored categories' scores and each check's outcome, without evidence. `history` holds only audits of the same repository, oldest first, at most 30 summaries and 48 KiB; the oldest are dropped first. A value stored before history (`previous`, a full report) is read as a history of that one audit. The repository is part of the report; no workspace path is stored here | workspace |
+   | `audit:<workspace key>` | `{ savedAt, latest, history, reportId?, handoff? }`: save time, the latest report, a summary of each earlier audit, an export revision ID and agent hand-off state. A summary keeps the score, the scored categories' scores and each check's outcome, without evidence. `history` holds only audits of the same repository, oldest first, at most 30 summaries and 48 KiB. An audit with the same rules, scores and outcomes as the newest summary is not added, so unchanged re-audits never push out an earlier change; beyond the bound the oldest are dropped first. A value stored before history (`previous`, a full report) is read as a history of that one audit. The repository is part of the report; no workspace path is stored here | workspace |
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
@@ -374,8 +374,10 @@ A quick win has critical or high impact and low effort.
 metadata and declared thresholds, plus the scoring constants. Every stored audit and export records it.
 The regular score delta is shown only within one ruleset version. Across versions, the previous score
 uses current weights on the shared checks' stored outcomes; those outcomes are not re-evaluated. The score
-history (phase 2) treats every earlier audit the same way, category scores included, and marks the
-re-scored points.
+history (phase 2) places every audit under the current catalogue's rules: an audit under other rules,
+the latest included until it is re-run after an update, is re-scored the same way, category scores
+included, and its point is marked. A recommendation counts as completed only between audits under the
+same rules.
 
 **Invariants (tested):**
 
@@ -530,8 +532,9 @@ Settings:
 
 The quality bar is "feels like Apple and Vercel". These are the checks that make it testable:
 
-- **Layout.** One scrolling view: score header, category bars, recommendations, all checks, and a footer
-  with the source and auth state. Settings live in a sheet. It works from 320 to 640 px wide.
+- **Layout.** One scrolling view: score header, category bars, recommendations, score history (phase 2),
+  all checks, and a footer with the source and auth state. Settings live in a sheet. It works from 320 to
+  640 px wide.
 - **Scales.** A type scale of 11, 12, 13, 15, 20 and 32 px, and a 4 px spacing grid.
 - **Colour.** Panel design tokens come from Orca's `--orca-*` theme variables. Frames have no dedicated
   success or warning token: pass blends the primary colour with the foreground, warning uses the
