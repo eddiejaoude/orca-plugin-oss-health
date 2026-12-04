@@ -671,7 +671,7 @@ Secret scanning, push protection and Dependabot security updates were turned on 
 
 - `discover.citation`: not applicable. This plugin is not research software, and its README has no citation
   signal, so it has no `CITATION.cff`
-  ([#28](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/28)).
+  ([#67](https://github.com/eddiejaoude/orca-plugin-oss-health/pull/67)).
 
 ## 11. Workflow
 
