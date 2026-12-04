@@ -32,6 +32,8 @@ function App() {
   const [problem, setProblem] = useState('')
   const [handoffError, setHandoffError] = useState('')
   const [notice, setNotice] = useState('')
+  /** A message the user must read, such as a late hand-off failure: it stays until dismissed. */
+  const [alert, setAlert] = useState('')
   const [reportExport] = useState(() => new ReportExport())
   const live = useRef<PanelState | null>(null)
   const sequence = useRef(0)
@@ -104,7 +106,9 @@ function App() {
         // Only a start whose request timed out is still waiting to hear how it ended.
         if (outcome.workspaceKey !== awaitingWorktree.current) return
         awaitingWorktree.current = null
-        setNotice(worktreeOutcome(outcome))
+        const { text, persist } = worktreeOutcome(outcome)
+        if (persist) setAlert(text)
+        else setNotice(text)
       }),
     ]
     void refresh()
@@ -189,7 +193,7 @@ function App() {
         terminal.current = result.terminalId
         setNotice('Agent started. Review its changes before keeping them.')
       } else {
-        setNotice(worktreeOutcome({ workspaceKey, worktreeName: result.worktreeName, error: null }))
+        setNotice(worktreeOutcome({ workspaceKey, worktreeName: result.worktreeName, error: null }).text)
       }
       closeModal()
       return true
@@ -344,9 +348,21 @@ function App() {
           }}
         />
       ) : null}
-      {notice ? (
-        <div class="toast" role="status">
-          {notice}
+      {alert || notice ? (
+        <div class="toasts">
+          {alert ? (
+            <div class="toast" role="alert">
+              <span>{alert}</span>
+              <button class="button" type="button" onClick={() => setAlert('')}>
+                Dismiss
+              </button>
+            </div>
+          ) : null}
+          {notice ? (
+            <div class="toast" role="status">
+              {notice}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>
