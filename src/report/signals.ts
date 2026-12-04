@@ -85,8 +85,8 @@ function unavailable(reason: UnavailableReason | undefined): string {
 }
 
 /**
- * The window first, then the facts, or why the metric is missing. `period` is the window's length as
- * the user reads it.
+ * The window first, then the facts, or why the metric is missing: `missing` when the signal has its own
+ * phrase for a reason. `period` is the window's length as the user reads it.
  */
 function engagementView(
   signal: Signal,
@@ -95,10 +95,11 @@ function engagementView(
   window: SignalWindow | null,
   value: string | null,
   facts: string[],
+  missing: Partial<Record<UnavailableReason, string>> = {},
 ): SignalView {
   const details = window
     ? [`Last ${period}, since ${day(window.since)}`, ...facts]
-    : [`Last ${period}`, unavailable(signal.reason)]
+    : [`Last ${period}`, (signal.reason && missing[signal.reason]) || unavailable(signal.reason)]
   return {
     id: signal.id,
     label,
@@ -165,10 +166,11 @@ export function describeSignal(signal: Signal): SignalView {
               : duration(metric.medianMinutes),
         metric?.opened
           ? [
-              metric.responded
+              metric.responded > 1
                 ? `Median of the ${metric.responded} answered, of ${count(metric.opened, 'issue or pull request', 'issues and pull requests')} opened`
-                : `None of ${count(metric.opened, 'issue or pull request', 'issues and pull requests')} answered`,
+                : `${metric.responded} of ${count(metric.opened, 'issue or pull request', 'issues and pull requests')} answered`,
               ...(metric.waiting ? [`${metric.waiting} from contributors waiting for a reply`] : []),
+              'A response is a comment or review by someone other than the author or automation',
             ]
           : [],
       )
@@ -184,8 +186,10 @@ export function describeSignal(signal: Signal): SignalView {
           ? null
           : metric.opened === 0
             ? 'None opened'
-            : `${Math.round((metric.closed / metric.opened) * 100)}%`,
-        metric
+            : metric.closed > metric.opened
+              ? `${metric.closed} closed for ${metric.opened} opened`
+              : `${Math.round((metric.closed / metric.opened) * 100)}%`,
+        metric && (metric.opened || metric.closed)
           ? [
               `${count(metric.closed, 'pull request', 'pull requests')} closed (${metric.merged} merged), ${metric.opened} opened`,
             ]
@@ -222,6 +226,11 @@ export function describeSignal(signal: Signal): SignalView {
               `${metric.factor} of ${count(metric.contributors, 'person', 'people')} made at least half of ${count(metric.commits, 'commit', 'commits')}`,
             ]
           : [],
+        {
+          truncated:
+            'GitHub lists at most 100 contributors over the whole history, so this can’t be worked out here',
+          error: 'GitHub recomputes contributor statistics after each push. Re-audit in a few minutes',
+        },
       )
     }
   }

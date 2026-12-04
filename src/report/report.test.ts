@@ -300,7 +300,6 @@ test('the export shows engagement metrics with their window, or says once that t
       number: 1,
       pullRequest: true,
       author: 10,
-      bot: false,
       maintainer: false,
       firstTime: true,
       open: true,
@@ -332,7 +331,7 @@ test('the export shows engagement metrics with their window, or says once that t
   )
   assert.match(
     section,
-    /- Time to first response: \*\*No replies yet\*\* · Last 90 days, since 3 Mar 2026 · None of 1 issue or pull request answered · 1 from contributors waiting for a reply\n {2}- Suggestion: 1 first-time contributor is waiting for feedback\. A first reply helps them stay\.\n/,
+    /- Time to first response: \*\*No replies yet\*\* · Last 90 days, since 3 Mar 2026 · 0 of 1 issue or pull request answered · 1 from contributors waiting for a reply · A response is a comment or review by someone other than the author or automation\n {2}- Suggestion: 1 first-time contributor is waiting for feedback\. A first reply helps them stay\.\n/,
   )
   assert.match(
     section,
@@ -368,6 +367,57 @@ test('the export shows engagement metrics with their window, or says once that t
     'More activity than the audit’s request budget reads',
   ])
   assert.equal(truncated?.value, null)
+})
+
+test('engagement copy at the edges says what the numbers mean', () => {
+  const view = (evidence: Parameters<typeof engagement>[0], id: string) =>
+    describeSignals(
+      buildReport(
+        checks,
+        emptySnapshot({ github: { auth: 'token', engagement: available(engagement(evidence)) } }),
+        { now: fixtureNow },
+      ).signals,
+    ).views.find((entry) => entry.id === id)
+  const pull = (number: number, createdAt: string, closedAt: string | null) => ({
+    number,
+    pullRequest: true,
+    author: 10,
+    maintainer: false,
+    firstTime: false,
+    open: closedAt === null,
+    createdAt,
+    closedAt,
+    mergedAt: null,
+  })
+  const more = view(
+    {
+      items: available([
+        pull(1, '2026-05-01T00:00:00Z', '2026-05-02T00:00:00Z'),
+        pull(2, '2026-01-01T00:00:00Z', '2026-04-02T00:00:00Z'),
+        pull(3, '2026-01-01T00:00:00Z', '2026-04-03T00:00:00Z'),
+      ]),
+    },
+    'change-request-closure',
+  )
+  assert.equal(more?.value, '3 closed for 1 opened')
+  const none = view({}, 'change-request-closure')
+  assert.deepEqual([none?.value, none?.details], ['None opened', ['Last 90 days, since 3 Mar 2026']])
+  const one = view(
+    {
+      items: available([pull(1, '2026-05-01T00:00:00Z', null)]),
+      reviews: available([{ issue: 1, author: 1, createdAt: '2026-05-01T03:00:00Z' }]),
+    },
+    'time-to-first-response',
+  )
+  assert.equal(one?.value, '3 hours')
+  assert.equal(one?.details[1], '1 of 1 issue or pull request answered')
+  const capped = view({ commits: unavailable('truncated') }, 'contributor-absence')
+  assert.deepEqual(capped?.details, [
+    'Last 12 months',
+    'GitHub lists at most 100 contributors over the whole history, so this can’t be worked out here',
+  ])
+  const computing = view({ commits: unavailable('error') }, 'contributor-absence')
+  assert.match(computing?.details[1] ?? '', /recomputes contributor statistics after each push/)
 })
 
 test('reports stored before the engagement metrics render without them or the access note', () => {

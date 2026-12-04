@@ -96,7 +96,6 @@ const item = (number: number, overrides: Partial<EngagementItem> = {}): Engageme
   number,
   pullRequest: false,
   author: 100 + number,
-  bot: false,
   maintainer: false,
   firstTime: false,
   open: false,

@@ -10,7 +10,6 @@ const item = (number: number, overrides: Partial<EngagementItem> = {}): Engageme
   number,
   pullRequest: false,
   author: 100 + number,
-  bot: false,
   maintainer: false,
   firstTime: false,
   open: false,
@@ -34,7 +33,6 @@ const evidence = engagement({
     item(4, { ...open, firstTime: true, author: 103, createdAt: '2026-05-29T09:00:00Z' }),
     item(5, { ...open, createdAt: '2026-05-30T09:00:00Z' }),
     item(6, { ...open, maintainer: true, createdAt: '2026-05-30T09:00:00Z' }),
-    item(7, { ...open, pullRequest: true, bot: true, createdAt: '2026-05-30T09:00:00Z' }),
     item(8, { pullRequest: true, createdAt: '2026-01-10T00:00:00Z', closedAt: '2026-03-10T00:00:00Z' }),
     item(9, { createdAt: '2026-02-01T00:00:00Z', closedAt: '2026-04-01T00:00:00Z' }),
   ]),
@@ -43,8 +41,12 @@ const evidence = engagement({
     { issue: 1, author: 1, createdAt: '2026-05-01T15:00:00Z' },
     { issue: 2, author: 1, createdAt: '2026-05-10T02:00:00Z' },
     { issue: 2, author: 7, createdAt: '2026-05-10T05:00:00Z' },
-    { issue: 7, author: 1, createdAt: '2026-05-30T10:00:00Z' },
     { issue: 9, author: 1, createdAt: '2026-03-20T00:00:00Z' },
+  ]),
+  reviews: available([
+    // The author's own review never counts; a maintainer's review of the first-time pull request does.
+    { issue: 2, author: 102, createdAt: '2026-05-10T01:00:00Z' },
+    { issue: 3, author: 1, createdAt: '2026-05-28T10:00:00Z' },
   ]),
   releases: available([
     '2026-04-12T12:00:00Z',
@@ -61,20 +63,45 @@ const signal = (built: AuditReport, id: string) => listSignals(built.signals).fi
 const window = { since: '2026-03-03', until: fixtureNow.toISOString() }
 const year = { since: '2025-06-01', until: fixtureNow.toISOString() }
 
-test('time to first response is the median over people’s items, answered by someone else', () => {
+test('time to first response is the median over people’s items, answered by a comment or review from someone else', () => {
   const built = report(available(evidence))
   assert.deepEqual(signalValue(built.signals, 'time-to-first-response'), {
     ...window,
     opened: 6,
-    responded: 2,
-    medianMinutes: 240,
-    waiting: 3,
+    responded: 3,
+    medianMinutes: 120,
+    waiting: 2,
     waitingFirstTime: 1,
   })
   assert.equal(
     signal(built, 'time-to-first-response')?.recommendation,
     '1 first-time contributor is waiting for feedback. A first reply helps them stay.',
   )
+  // Without the review, the reviewed first-time pull request would wrongly count as waiting.
+  const unreviewed = report(available({ ...evidence, reviews: available([]) }))
+  assert.equal(signalValue(unreviewed.signals, 'time-to-first-response')?.waiting, 3)
+})
+
+test('unreadable reviews leave time to first response unverified, and closure unaffected', () => {
+  const built = report(available({ ...evidence, reviews: unavailable('forbidden') }))
+  assert.deepEqual(signal(built, 'time-to-first-response'), {
+    id: 'time-to-first-response',
+    value: null,
+    reason: 'forbidden',
+  })
+  assert.equal(signalValue(built.signals, 'change-request-closure')?.opened, 2)
+})
+
+test('a deleted account’s comment on a deleted account’s item is not a response', () => {
+  const deleted = report(
+    available(
+      engagement({
+        items: available([item(1, { ...open, author: null })]),
+        comments: available([{ issue: 1, author: null, createdAt: '2026-05-02T09:00:00Z' }]),
+      }),
+    ),
+  )
+  assert.equal(signalValue(deleted.signals, 'time-to-first-response')?.responded, 0)
 })
 
 test('change request closure counts people’s pull requests closed against opened in the window', () => {

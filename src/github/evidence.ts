@@ -142,6 +142,7 @@ export async function collectGitHubEvidence(
   const engagement = await collectEngagement(client, route, {
     now,
     empty: defaultBranch.ok && defaultBranch.value === null,
+    visibility: repo.value.visibility,
   })
   return {
     github: {

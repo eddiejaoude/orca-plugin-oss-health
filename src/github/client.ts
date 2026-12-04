@@ -192,11 +192,15 @@ export function createClient({
       signal?.throwIfAborted()
       return { ...cached, cachedAt: when, answered: true }
     }
-    // GitHub answers 202 while it computes statistics in the background. Nothing is stored, so a
-    // later audit asks again.
+    // GitHub answers 202 while it computes statistics in the background, as it does after each push
+    // to the default branch. Nothing is stored, so a later audit asks again.
     if (code === 202)
       return (
-        cached ?? failure('error', 'GitHub is still preparing this data. Re-audit in a minute to see it.')
+        cached ??
+        failure(
+          'error',
+          'GitHub is still computing these statistics, as it does after each push. Re-audit in a few minutes.',
+        )
       )
     if (code >= 300 && code < 400)
       return failure('error', 'GitHub redirected the request. Check the repository name.')

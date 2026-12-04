@@ -1,8 +1,8 @@
 // Community engagement evidence (docs/architecture.md, "Unscored signals"). Read only with a
 // credential, after every other GitHub request, within its own budget of `engagementBudget` requests.
 // Every request is a GET to api.github.com through the client. Responses are narrowed to numbers,
-// flags and dates before they are cached: no title, body, login or name is kept. Bots are dropped
-// here: users of type `Bot` and logins ending in `[bot]`.
+// flags and dates before they are cached: no title, body, login or name is kept. Automation is dropped
+// here (`isAutomation`).
 import { recentDays, yearDays } from '../core/engagement.ts'
 import type {
   EngagementComment,
@@ -14,14 +14,56 @@ import type {
 import { type GitHubClient, number, object } from './client.ts'
 import { hasNextPage, text } from './decode.ts'
 
-/** Pages each list may read; together the engagement budget, separate from the evidence budget. */
-export const engagementPages = { commits: 1, releases: 2, items: 4, comments: 5 } as const
+/**
+ * Requests each source may make; together the engagement budget, separate from the evidence budget.
+ * `pulls` is one request that confirms a private repository's issue list includes pull requests;
+ * `reviews` is one request per pull request opened in the window.
+ */
+export const engagementPages = {
+  commits: 1,
+  releases: 2,
+  items: 4,
+  pulls: 1,
+  comments: 4,
+  reviews: 30,
+} as const
 export const engagementBudget = Object.values(engagementPages).reduce((sum, pages) => sum + pages, 0)
 
 const perPage = 100
-/** GitHub's contributor statistics list at most this many people. */
+/** GitHub's contributor statistics list at most this many people, over the repository's whole history. */
 const statisticsCap = 100
 const day = 86_400_000
+
+/**
+ * Automation that comments as an ordinary account (type `User`, no `[bot]` suffix), lower case:
+ * coverage, CLA and CI services and project merge bots. Each is a `User` account that GitHub search
+ * shows commenting on at least 40,000 issues and pull requests (checked 2026-12-04, docs/mvp-spec.md
+ * §5). A fixed list, never a guess from the name: automation missing from it counts as a person.
+ */
+export const automationLogins: Readonly<Record<string, true>> = {
+  bors: true,
+  claassistant: true,
+  'codecov-commenter': true,
+  'codecov-io': true,
+  coveralls: true,
+  elasticmachine: true,
+  'facebook-github-bot': true,
+  googlebot: true,
+  'istio-testing': true,
+  'k8s-ci-robot': true,
+  kibanamachine: true,
+  'knative-prow-robot': true,
+  msftclas: true,
+  'openshift-ci-robot': true,
+  'rust-highfive': true,
+  rustbot: true,
+  'ti-chi-bot': true,
+}
+
+/** A user of type `Bot`, a login ending in `[bot]`, or a login in `automationLogins`. */
+export function isAutomation(type: unknown, login: string): boolean {
+  return type === 'Bot' || login.endsWith('[bot]') || Object.hasOwn(automationLogins, login.toLowerCase())
+}
 
 function failure(reason: UnavailableReason, message: string): Fact<never> {
   return { ok: false, reason, message }
@@ -42,12 +84,14 @@ function isoDate(value: unknown): string {
   return new Date(parsed).toISOString()
 }
 
-/** The user's numeric id, or null for a deleted account; whether it is a bot. Never the login. */
+/** The user's numeric id, or null for a deleted account; whether it is automation. Never the login. */
 function person(value: unknown): { id: number | null; bot: boolean } {
   if (value === null) return { id: null, bot: false }
   const user = object(value)
-  const login = typeof user.login === 'string' ? user.login : ''
-  return { id: number(user.id), bot: user.type === 'Bot' || login.endsWith('[bot]') }
+  return {
+    id: number(user.id),
+    bot: isAutomation(user.type, typeof user.login === 'string' ? user.login : ''),
+  }
 }
 
 /** `YYYY-MM-DD` of the UTC day `days` before `now`. */
@@ -64,16 +108,24 @@ const associations: Readonly<Record<string, 'maintainer' | 'first-time'>> = {
   FIRST_TIMER: 'first-time',
 }
 
-/** One page of `GET /repos/{o}/{r}/issues`: people's items opened or closed on or after `since`. */
+/**
+ * One page of `GET /repos/{o}/{r}/issues`: people's items opened or closed on or after `since`, and
+ * whether the page held any pull request at all, from anyone.
+ */
 export function itemPage(since: number) {
-  return (value: unknown, headers: Headers): { items: EngagementItem[]; hasNext: boolean } => {
+  return (
+    value: unknown,
+    headers: Headers,
+  ): { items: EngagementItem[]; sawPull: boolean; hasNext: boolean } => {
     if (!Array.isArray(value)) throw new Error('Invalid GitHub issue list')
     const items: EngagementItem[] = []
+    let sawPull = false
     for (const entry of value) {
       const fields = object(entry)
+      const pull = fields.pull_request == null ? null : object(fields.pull_request)
+      if (pull) sawPull = true
       const author = person(fields.user)
       if (author.bot) continue
-      const pull = fields.pull_request == null ? null : object(fields.pull_request)
       const createdAt = isoDate(fields.created_at)
       const closedAt = fields.closed_at == null ? null : isoDate(fields.closed_at)
       if (Date.parse(createdAt) < since && (closedAt === null || Date.parse(closedAt) < since)) continue
@@ -86,7 +138,6 @@ export function itemPage(since: number) {
         number: number(fields.number),
         pullRequest: pull !== null,
         author: author.id,
-        bot: false,
         maintainer: role === 'maintainer',
         firstTime: role === 'first-time',
         open: fields.state === 'open',
@@ -95,7 +146,7 @@ export function itemPage(since: number) {
         mergedAt: pull?.merged_at == null ? null : isoDate(pull.merged_at),
       })
     }
-    return { items, hasNext: hasNextPage(headers) }
+    return { items, sawPull, hasNext: hasNextPage(headers) }
   }
 }
 
@@ -118,8 +169,35 @@ export function commentPage(since: number) {
 }
 
 /**
+ * The first page of `GET /repos/{o}/{r}/pulls/{n}/reviews`, oldest first: people's submitted reviews.
+ * A review comment always belongs to a review, so this covers review comments too.
+ */
+export function reviewPage(pull: number) {
+  return (value: unknown, headers: Headers): { reviews: EngagementComment[]; hasNext: boolean } => {
+    if (!Array.isArray(value)) throw new Error('Invalid GitHub review list')
+    const reviews: EngagementComment[] = []
+    for (const entry of value) {
+      const fields = object(entry)
+      // A pending review is visible only to its author and has no submission time.
+      if (fields.state === 'PENDING' || fields.submitted_at == null) continue
+      const author = person(fields.user)
+      if (!author.bot)
+        reviews.push({ issue: pull, author: author.id, createdAt: isoDate(fields.submitted_at) })
+    }
+    return { reviews, hasNext: hasNextPage(headers) }
+  }
+}
+
+/** `GET /repos/{o}/{r}/pulls?state=all&sort=updated&direction=desc&per_page=1`: when the newest-updated pull request was updated. */
+export function newestPull(value: unknown): string | null {
+  if (!Array.isArray(value)) throw new Error('Invalid GitHub pull request list')
+  return value.length ? isoDate(object(value[0]).updated_at) : null
+}
+
+/**
  * One page of `GET /repos/{o}/{r}/releases`, newest created first: the publication dates on or after
- * `since`, and whether the page reached a release created before it. Drafts have no date.
+ * `since`, and whether the page reached a release created before it. Drafts have no date; pre-releases
+ * are left out.
  */
 export function releasePage(since: number) {
   return (value: unknown, headers: Headers): { dates: string[]; reachedStart: boolean; hasNext: boolean } => {
@@ -129,7 +207,7 @@ export function releasePage(since: number) {
     for (const entry of value) {
       const fields = object(entry)
       if (Date.parse(isoDate(fields.created_at)) < since) reachedStart = true
-      if (fields.draft === true || fields.published_at == null) continue
+      if (fields.draft === true || fields.prerelease === true || fields.published_at == null) continue
       const published = isoDate(fields.published_at)
       if (Date.parse(published) >= since) dates.push(published)
     }
@@ -164,36 +242,36 @@ export function contributorCommits(since: number) {
  * Reads up to `pages` pages of a list. Each page is one request; the list is `truncated` when it
  * needs more, and no further request is made.
  */
-async function readPages<P extends { hasNext: boolean }, T>(
+async function readPages<P extends { hasNext: boolean }>(
   client: GitHubClient,
   list: string,
   pages: number,
   decode: (value: unknown, headers: Headers) => P,
   cacheVariant: string,
-  take: (page: P) => { values: readonly T[]; done: boolean },
+  take: (page: P) => boolean,
   what: string,
-): Promise<Fact<T[]>> {
-  const values: T[] = []
+): Promise<Fact<true>> {
   for (let page = 1; page <= pages; page += 1) {
     // Only the Link header says whether another page exists. The supplied URL is never requested.
     const fact = await client.get(page === 1 ? list : `${list}&page=${page}`, decode, { cacheVariant })
     if (!fact.ok) return fact
-    const next = take(fact.value)
-    values.push(...next.values)
-    if (next.done || !fact.value.hasNext) return { ok: true, value: values }
+    if (take(fact.value) || !fact.value.hasNext) return { ok: true, value: true }
   }
   return truncated(what)
 }
 
+const ok = <T>(value: T): Fact<T> => ({ ok: true, value })
+
 /**
  * The engagement evidence for one repository, or unavailable without a credential. `empty` skips the
- * contributor statistics for a repository with no commits. The windows start at UTC midnight, so the
- * request paths, and with them the cache keys, stay the same through the day.
+ * contributor statistics for a repository with no commits; `visibility` other than `public` makes one
+ * request that confirms the issue list includes pull requests. The windows start at UTC midnight, so
+ * the request paths, and with them the cache keys, stay the same through the day.
  */
 export async function collectEngagement(
   client: GitHubClient,
   route: string,
-  { now, empty }: { now: Date; empty: boolean },
+  { now, empty, visibility }: { now: Date; empty: boolean; visibility: 'public' | 'private' | 'internal' },
 ): Promise<Fact<EngagementEvidence>> {
   if (client.auth === 'anonymous') return unauthenticatedEngagement
   const remaining = client.rateLimit?.remaining
@@ -206,7 +284,7 @@ export async function collectEngagement(
   const recent = `since-${recentSince}`
   const year = `since-${yearSince}`
 
-  let commits: Fact<number[]> = { ok: true, value: [] }
+  let commits: Fact<number[]> = ok([])
   if (!empty) {
     const stats = await client.get(`${route}/stats/contributors`, contributorCommits(yearStart), {
       cacheVariant: year,
@@ -214,42 +292,110 @@ export async function collectEngagement(
     commits = !stats.ok
       ? stats
       : stats.value.capped
-        ? truncated('contributors')
-        : { ok: true, value: stats.value.counts }
+        ? failure(
+            'truncated',
+            `GitHub lists at most ${statisticsCap} contributors, so this was not verified.`,
+          )
+        : ok(stats.value.counts)
   }
-  const releases = await readPages(
+
+  const dates: string[] = []
+  const releasesRead = await readPages(
     client,
     `${route}/releases?per_page=${perPage}`,
     engagementPages.releases,
     releasePage(yearStart),
     year,
-    (page) => ({ values: page.dates, done: page.reachedStart }),
+    (page) => {
+      dates.push(...page.dates)
+      return page.reachedStart
+    },
     'releases',
   )
+  const releases = releasesRead.ok ? ok(dates) : releasesRead
+
+  // Oldest created first, so an item updated between two pages can only be served twice, never
+  // skipped; the map keeps one entry per number.
   const since = encodeURIComponent(`${recentSince}T00:00:00Z`)
-  const items = await readPages(
+  const byNumber = new Map<number, EngagementItem>()
+  let sawPull = false
+  const itemsRead = await readPages(
     client,
-    `${route}/issues?state=all&sort=updated&direction=desc&since=${since}&per_page=${perPage}`,
+    `${route}/issues?state=all&sort=created&direction=asc&since=${since}&per_page=${perPage}`,
     engagementPages.items,
     itemPage(recentStart),
     recent,
-    (page) => ({ values: page.items, done: false }),
+    (page) => {
+      for (const item of page.items) byNumber.set(item.number, item)
+      sawPull ||= page.sawPull
+      return false
+    },
     'issues and pull requests',
   )
-  // Without the items, the comments can't be matched to anything: no request is made for them.
-  const comments = items.ok
-    ? await readPages(
-        client,
-        `${route}/issues/comments?sort=created&direction=asc&since=${since}&per_page=${perPage}`,
-        engagementPages.comments,
-        commentPage(recentStart),
-        recent,
-        (page) => ({ values: page.comments, done: false }),
-        'comments',
-      )
-    : items
+  let items: Fact<EngagementItem[]> = itemsRead.ok ? ok([...byNumber.values()]) : itemsRead
+  // A fine-grained token may read a private repository's issues but not its pull requests, and GitHub's
+  // documentation doesn't say whether the issue list then leaves them out. One request settles it.
+  if (items.ok && visibility !== 'public' && !sawPull) {
+    const newest = await client.get(
+      `${route}/pulls?state=all&sort=updated&direction=desc&per_page=1`,
+      newestPull,
+    )
+    if (!newest.ok) items = newest
+    else if (newest.value !== null && Date.parse(newest.value) >= recentStart)
+      items = failure('forbidden', 'GitHub left pull requests out of the issue list for this credential.')
+  }
+
+  // With nothing opened in the window there is nothing to respond to: no comment or review is requested.
+  const opened = items.ok ? items.value.filter((item) => Date.parse(item.createdAt) >= recentStart) : []
+  let comments: Fact<EngagementComment[]> = items.ok ? ok([]) : items
+  let reviews: Fact<EngagementComment[]> = comments
+  if (opened.length) {
+    const found: EngagementComment[] = []
+    const commentsRead = await readPages(
+      client,
+      `${route}/issues/comments?sort=created&direction=asc&since=${since}&per_page=${perPage}`,
+      engagementPages.comments,
+      commentPage(recentStart),
+      recent,
+      (page) => {
+        found.push(...page.comments)
+        return false
+      },
+      'comments',
+    )
+    comments = commentsRead.ok ? ok(found) : commentsRead
+    reviews = comments.ok ? await readReviews(client, route, opened) : comments
+  }
   return {
     ok: true,
-    value: { until: now.toISOString(), recentSince, yearSince, items, comments, releases, commits },
+    value: { until: now.toISOString(), recentSince, yearSince, items, comments, reviews, releases, commits },
   }
+}
+
+/**
+ * The reviews of each pull request opened in the window, one request each, or `truncated` without any
+ * request when there are more than the budget's share. A first page with more after it and no review
+ * by someone other than the author can't settle the first response, so it is `truncated` too.
+ */
+async function readReviews(
+  client: GitHubClient,
+  route: string,
+  opened: readonly EngagementItem[],
+): Promise<Fact<EngagementComment[]>> {
+  const pulls = opened.filter((item) => item.pullRequest)
+  if (pulls.length > engagementPages.reviews) return truncated('pull requests')
+  const reviews: EngagementComment[] = []
+  for (const pull of pulls) {
+    const page = await client.get(
+      `${route}/pulls/${pull.number}/reviews?per_page=${perPage}`,
+      reviewPage(pull.number),
+    )
+    if (!page.ok) return page
+    const others = page.value.reviews.filter(
+      (review) => pull.author === null || review.author !== pull.author,
+    )
+    if (!others.length && page.value.hasNext) return truncated('reviews')
+    reviews.push(...others)
+  }
+  return ok(reviews)
 }

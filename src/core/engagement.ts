@@ -1,8 +1,8 @@
 // Community engagement signals, after the CHAOSS Starter Project Health model
 // (https://chaoss.community/kb/metrics-model-starter-project-health/). Pure functions over the
 // narrowed evidence in `EngagementEvidence`; unscored (docs/architecture.md, "Unscored signals").
-// Bots never count: the collector drops users of type `Bot` and logins ending in `[bot]`, and these
-// functions skip any item flagged `bot`. Recommendations are fixed templates filled with numbers only.
+// Automation never counts: the collector drops it (src/github/engagement.ts, `isAutomation`). A
+// response is a comment or a submitted review. Recommendations are fixed templates filled with numbers.
 import type { EngagementEvidence, Fact, Signal, SignalValues } from './types.ts'
 
 /** The 90-day window for responses and pull requests, and the 12-month window for releases and commits. */
@@ -58,17 +58,21 @@ export function timeToFirstResponse(
   return measure(
     'time-to-first-response',
     engagement,
-    ({ items, comments }) => [items, comments],
+    ({ items, comments, reviews }) => [items, comments, reviews],
     (evidence) => {
       const since = start(evidence.recentSince)
       const items = evidence.items.ok ? evidence.items.value : []
-      const comments = evidence.comments.ok ? evidence.comments.value : []
-      const opened = items.filter((item) => !item.bot && Date.parse(item.createdAt) >= since)
+      const responses = [
+        ...(evidence.comments.ok ? evidence.comments.value : []),
+        ...(evidence.reviews.ok ? evidence.reviews.value : []),
+      ]
+      const opened = items.filter((item) => Date.parse(item.createdAt) >= since)
       const authors = new Map(opened.map((item) => [item.number, item]))
       const first = new Map<number, number>()
-      for (const comment of comments) {
+      for (const comment of responses) {
         const item = authors.get(comment.issue)
-        if (!item || (item.author !== null && comment.author === item.author)) continue
+        // A deleted account's comment on a deleted account's item may be the author's own.
+        if (!item || comment.author === item.author) continue
         const at = Date.parse(comment.createdAt)
         if (at < Date.parse(item.createdAt)) continue
         const known = first.get(item.number)
@@ -113,9 +117,7 @@ export function changeRequestClosure(
     ({ items }) => [items],
     (evidence) => {
       const since = start(evidence.recentSince)
-      const pulls = (evidence.items.ok ? evidence.items.value : []).filter(
-        (item) => item.pullRequest && !item.bot,
-      )
+      const pulls = (evidence.items.ok ? evidence.items.value : []).filter((item) => item.pullRequest)
       const inWindow = (date: string | null) => date !== null && Date.parse(date) >= since
       const value = {
         since: evidence.recentSince,

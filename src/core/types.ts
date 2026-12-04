@@ -194,17 +194,15 @@ export interface GitHubEvidence {
 }
 
 /**
- * An issue or pull request from `GET /repos/{o}/{r}/issues`, narrowed to numbers, flags and dates.
- * The author is GitHub's numeric user id, kept only to tell the author's own comments apart; never a
- * login, and it never reaches a report.
+ * An issue or pull request by a person (never automation) from `GET /repos/{o}/{r}/issues`, narrowed
+ * to numbers, flags and dates. The author is GitHub's numeric user id, kept only to tell the author's
+ * own responses apart; never a login, and it never reaches a report.
  */
 export interface EngagementItem {
   number: number
   pullRequest: boolean
   /** Null for a deleted account. */
   author: number | null
-  /** A user of type `Bot`, or a login ending in `[bot]`. */
-  bot: boolean
   /** `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. */
   maintainer: boolean
   /** `author_association` is `FIRST_TIME_CONTRIBUTOR` or `FIRST_TIMER`. */
@@ -218,7 +216,10 @@ export interface EngagementItem {
   mergedAt: string | null
 }
 
-/** A comment by a person (never a bot) on an issue or pull request, narrowed like `EngagementItem`. */
+/**
+ * A comment, or a submitted pull request review, by a person (never automation), narrowed like
+ * `EngagementItem`.
+ */
 export interface EngagementComment {
   /** The issue or pull request number. */
   issue: number
@@ -241,8 +242,13 @@ export interface EngagementEvidence {
   yearSince: string
   /** Issues and pull requests by people, opened or closed since `recentSince`. */
   items: Fact<EngagementItem[]>
-  /** Comments by people made since `recentSince`, oldest first. */
+  /** Comments by people made since `recentSince`, oldest first; empty when nothing was opened. */
   comments: Fact<EngagementComment[]>
+  /**
+   * Reviews of the pull requests opened since `recentSince` by people other than each one's author;
+   * empty when nothing was opened.
+   */
+  reviews: Fact<EngagementComment[]>
   /** Publication dates (ISO 8601) of the releases published since `yearSince`. */
   releases: Fact<string[]>
   /**
@@ -714,7 +720,7 @@ export interface SignalWindow {
 /** CHAOSS time to first response, over issues and pull requests by people opened in the last 90 days. */
 export interface FirstResponseSignal extends SignalWindow {
   opened: number
-  /** Those with a comment by someone other than the author or a bot. */
+  /** Those with a comment or review by someone other than the author or automation. */
   responded: number
   /** Median minutes from opening to that first response; null when none was answered. */
   medianMinutes: number | null

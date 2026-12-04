@@ -200,27 +200,38 @@ the budget runs out. A repository-tree audit with admin rights can make up to 14
 its plan of 12. A 403 from any of them is unavailable too ([architecture](architecture.md#reported-beside-the-score)).
 
 **Community engagement budget.** With a credential (a saved token or the GitHub CLI login), and only then,
-the community engagement signals (section 5) make up to 12 more requests, after every request above. This
+the community engagement signals (section 5) make up to 42 more requests, after every request above. This
 budget is separate from the evidence budget and is counted exactly: every request below is one request,
 whether or not GitHub answers 304. Without a credential none is made. When `/rate_limit` reported fewer
-than 12 requests left, none is made and the signals are `rate_limited`. The windows start at UTC midnight,
-so the paths, and the cache keys with them, stay the same all day.
+than 42 requests left, none is made and the signals are `rate_limited`. The windows start at UTC midnight,
+so the paths, and the cache keys with them, stay the same all day. There are no automatic retries.
 
-| Request | Pages at most | Used for |
-| --- | --- | --- |
-| `GET /repos/{o}/{r}/stats/contributors` | 1 | commits per person by week, for the contributor absence factor; skipped for an empty repository |
-| `GET /repos/{o}/{r}/releases?per_page=100` | 2 | release frequency; stops at a release created before the 12-month window |
-| `GET /repos/{o}/{r}/issues?state=all&sort=updated&direction=desc&since={90 days}&per_page=100` | 4 | issues and pull requests opened or closed in the last 90 days |
-| `GET /repos/{o}/{r}/issues/comments?sort=created&direction=asc&since={90 days}&per_page=100` | 5 | first responses; not requested when the issue list was unavailable |
+| Request | At most | Used for | Fine-grained permission ([GitHub's table](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)) |
+| --- | --- | --- | --- |
+| `GET /repos/{o}/{r}/stats/contributors` | 1 | commits per person by week, for the contributor absence factor; skipped for an empty repository | Metadata |
+| `GET /repos/{o}/{r}/releases?per_page=100` | 2 pages | release frequency; stops at a release created before the 12-month window | Contents |
+| `GET /repos/{o}/{r}/issues?state=all&sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | issues and pull requests opened or closed in the last 90 days | Issues |
+| `GET /repos/{o}/{r}/pulls?state=all&sort=updated&direction=desc&per_page=1` | 1 | only for a private or internal repository whose issue list held no pull request: whether one was updated in the window | Pull requests |
+| `GET /repos/{o}/{r}/issues/comments?sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | first responses; only when something was opened in the window | Issues or Pull requests |
+| `GET /repos/{o}/{r}/pulls/{n}/reviews?per_page=100` | 30, one per pull request | first responses by review (a review comment always belongs to a review); only for pull requests opened in the window, and none when there are more than 30 | Pull requests |
 
-These endpoints need only the permissions section 7 recommends: Metadata for the statistics, Contents for
-releases and Issues for issues and comments. A list that needs more pages than its share is `truncated`:
-its signals are not verified, never computed from part of the list, and no further page is requested. So is
-the contributor list when GitHub returns its cap of 100 people. A 403, 404 or rate limit leaves only the
-signals that need that request unverified. GitHub answers 202 while it computes statistics; that answer is
-not stored, and the signal is unavailable until a later audit. Each page is narrowed before it is cached
-(section 2.7): numbers, dates, flags and GitHub's numeric user ids, which are used only to tell an author's
-own comments apart and never reach a report. No title, body, label or login is kept.
+On a public repository any credential can read all six. On a private or internal one, GitHub's table
+lists `GET /issues` under "Issues" only and doesn't say whether it includes pull requests for a token
+without "Pull requests" read; that is not verified. So when a private repository's issue list holds no
+pull request, the `pulls` request checks: refused, or a pull request updated in the window that the issue
+list left out, makes time to first response and change request closure `forbidden`, never a value
+without pull requests. Reviews need "Pull requests" read, so a private repository audited with a token
+that has only the permissions section 7 recommends shows time to first response as `forbidden` too. What
+is verified: the six requests and their answers on public repositories with the GitHub CLI credential.
+
+A list that needs more pages than its share is `truncated`: its signals are not verified, never computed
+from part of the list, and no further request is made. The issue list is read oldest first, so an item
+updated between two pages can be served twice but never skipped, and it is counted once. A 403, 404 or rate
+limit leaves only the signals that need that request unverified. GitHub answers 202 while it computes
+contributor statistics, which it does after each push to the default branch; that answer is not stored, and
+the panel says to re-audit in a few minutes. Each page is narrowed before it is cached (section 2.7):
+numbers, dates, flags and GitHub's numeric user ids, which are used only to tell an author's own responses
+apart and never reach a report. No title, body, label or login is kept.
 
 ### Freshness
 
@@ -315,19 +326,29 @@ The community engagement metrics follow the
 
 | Signal | Window | Value |
 | --- | --- | --- |
-| Time to first response | last 90 days | median time from opening an issue or pull request to the first comment by someone other than its author |
+| Time to first response | last 90 days | median time from opening an issue or pull request to the first comment or review by someone other than its author |
 | Change request closure | last 90 days | pull requests closed, merged or not, against pull requests opened |
-| Release frequency | last 12 months | releases published, and the median days between them |
+| Release frequency | last 12 months | releases published, not drafts or pre-releases, and the median days between them |
 | Contributor absence factor | last 12 months (GitHub's weekly statistics) | the fewest people who made at least half of the commits |
 
-- **Bots never count.** A user of type `Bot`, or a login ending in `[bot]`, is left out everywhere: their
-  issues, pull requests, comments and commits. Releases count whoever published them, because release
-  automation publishes as a bot.
+- **Automation never counts.** A user of type `Bot`, a login ending in `[bot]`, or a login in a fixed
+  list of automation that comments as an ordinary account (`automationLogins` in
+  `src/github/engagement.ts`: coverage, CLA and CI services such as `coveralls`, `codecov-commenter`,
+  `CLAassistant` and `k8s-ci-robot`) is left out everywhere: their issues, pull requests, comments, reviews
+  and commits. The list holds only `User` accounts that GitHub search showed commenting on at least 40,000
+  issues and pull requests (checked 2026-12-04); it is never guessed from a name, so automation missing
+  from it counts as a person. On preactjs/preact, `coveralls` alone moved the median first response from
+  about 5 hours to 2 minutes. Releases count whoever published them, because release automation publishes
+  as a bot.
 - **Authenticated only.** Without a credential the four signals are null with `unauthenticated`, and the panel
   and the export say once that they need GitHub access.
-- **First responses** are comments. Pull request reviews are not read: listing them needs the "Pull
-  requests" permission, which the plugin doesn't ask for. Unanswered items are left out of the median and
-  counted as waiting when they are open and their author is not an owner, member or collaborator.
+- **First responses** are comments and submitted reviews; the panel says so under the signal. Unanswered
+  items are left out of the median and counted as waiting when they are open and their author is not an
+  owner, member or collaborator. A response by a deleted account to a deleted account's item doesn't count.
+- **Contributor absence on established projects.** GitHub's contributor statistics list at most 100 people,
+  counted over the repository's whole history. At the cap the factor is not verified, and the panel says
+  so: any project with 100 or more contributors in its history (preactjs/preact, sindresorhus/ky) gets no
+  value, whatever the request budget.
 - **Recommendations** are fixed templates filled with numbers, such as "3 first-time contributors are
   waiting for feedback". They never contain titles, logins, bodies or other repository text, and signals
   never reach an agent prompt.
