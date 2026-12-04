@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { available, emptySnapshot, fixtureNow } from '../core/fixtures.ts'
+import { available, emptyRepo, emptySnapshot, fixtureNow } from '../core/fixtures.ts'
 import type { FileCheck, RepoRef } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
 import { buildPrompt, PromptError } from './prompt.ts'
@@ -149,6 +149,7 @@ test('Markdown reports repository settings beside the score, or that they need a
     emptySnapshot({
       github: {
         auth: 'token',
+        repo: { ...available(emptyRepo()), cachedAt: '2026-05-31T09:30:00.000Z' },
         admin: available({ settings, rulesets: null, classic: null, activity: null }),
       },
     }),
@@ -165,7 +166,15 @@ test('Markdown reports repository settings beside the score, or that they need a
   )
   assert.match(markdown, /- \*\*Passed\*\* · Dependabot security updates — /)
   assert.match(markdown, /- \*\*Not verified\*\* · Projects — GitHub’s REST API can’t show/)
-  assert.equal(markdown.indexOf('## Reported beside the score') > markdown.indexOf('## Check results'), true)
-  const local = toMarkdown({ ...admin, besideScore: [] }, { workspaceName: 'Widget' })
-  assert.doesNotMatch(local, /Reported beside the score/)
+  assert.match(markdown, /### Repository settings\n\n.*\n\nCached evidence from 2026-05-31 09:30 UTC\.\n/)
+  const order = ['## Check results', 'Passing file checks not verified', '## Reported beside the score']
+  const positions = order.map((text) => markdown.indexOf(text))
+  assert.deepEqual(
+    [...positions].sort((a, b) => a - b),
+    positions,
+  )
+  const local = toMarkdown(buildReport(checks, { ...emptySnapshot(), repo: null }, { now: fixtureNow }), {
+    workspaceName: 'Widget',
+  })
+  assert.doesNotMatch(local, /Reported beside the score|Repository settings/)
 })

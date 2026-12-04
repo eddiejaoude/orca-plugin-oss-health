@@ -68,9 +68,13 @@ The full set of check results is published after GitHub collection completes, no
 `AuditReport.besideScore` holds results that are shown next to the score but never feed it. Each
 `BesideScoreSection` names its source, says whether that source could be read (`source`, with a reason and
 one sentence when it couldn't) and lists `BesideScoreItem`s: a title, a status (`pass`, `warn`, `fail`,
-`not_applicable` or `not_verified`), generated evidence sentences, and optional advice and settings link.
-The panel shows each section under the recommendations, labelled "Not scored", and the Markdown export
-lists them under "Reported beside the score". Sections whose source is `not_github` are hidden.
+`not_applicable` or `not_verified`), generated evidence sentences, and optional advice and link (a label
+and a URL, such as a settings page or documentation). The section's `source.cachedAt` is the age of the
+oldest reused evidence; the panel shows it under the section's description and the export prints it. The
+panel shows each section under the recommendations, labelled "Not scored", and the Markdown export lists
+them under "Reported beside the score", after the check results. `buildReport` leaves out a section that
+doesn't apply, such as Repository settings when the repository is not on GitHub, so the renderers show
+every section they get.
 
 A section never changes the score, coverage, categories, recommendations or `rulesetVersion`, and no
 scored check reads its evidence. That keeps the score independent of the credential (docs/mvp-spec.md §5).
@@ -90,8 +94,11 @@ collector makes at most three more requests:
 | `GET /repos/{o}/{r}/branches/{default}/protection` | the rulesets don't require pull requests and status checks and block force pushes and deletion | classic branch protection |
 | `GET /repos/{o}/{r}/events?per_page=100` | the wiki or Discussions is on | a discussion started or a wiki page edited in the last 30 days, the window GitHub keeps |
 
-A typical worktree audit with admin rights stays within the planned budget of 8 requests. A 403 or 404
-from these requests leaves the affected item `not_verified`, never `fail`. GitHub's REST API can't show
+A typical worktree audit with admin rights stays within the planned budget of 8 requests; a repository-tree
+audit can make up to 14 against its plan of 12, and because the admin requests run last, only they go short. A 403 or 404
+from these requests leaves the affected item `not_verified`, never `fail`. GitHub answers 404 for classic
+protection when the branch has only rulesets, so the item then says that rules outside the rulesets were not
+verified. GitHub's REST API can't show
 whether a project is linked to a repository, so Projects that is on is `not_verified`. Without admin rights
 no extra request is made and the section says it needs them.
 

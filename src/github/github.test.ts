@@ -241,7 +241,7 @@ test('admin endpoints that refuse access leave settings not verified, never fail
   routes.set(rulesRoute, () =>
     Response.json([
       { type: 'pull_request' },
-      { type: 'required_status_checks' },
+      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check' }] } },
       { type: 'deletion' },
       { type: 'non_fast_forward' },
     ]),
@@ -253,6 +253,32 @@ test('admin endpoints that refuse access leave settings not verified, never fail
   )
   assert.ok(calls.slice(before).every(({ url }) => !url.pathname.endsWith('/protection')))
   assert.equal(adminItems(covered.github)['branch-protection'], 'pass')
+})
+
+test('the collected score is the same for an anonymous audit and an admin, whatever the admin endpoints answer', async () => {
+  const scored = async (token: string | undefined, meta: object, admin: number) => {
+    const { routes, request, cache, calls } = harness()
+    routes.set(route, () => Response.json(meta))
+    for (const path of [rulesRoute, protectionRoute, eventsRoute]) {
+      routes.set(path, () => (admin === 200 ? Response.json([]) : new Response(null, { status: admin })))
+    }
+    const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request, token }), repo)
+    const { score, categories, results, recommendations, rulesetVersion, signals } = buildReport(
+      checks,
+      emptySnapshot({ github }),
+      { now: new Date(now) },
+    )
+    return {
+      report: { score, categories, results, recommendations, rulesetVersion, signals },
+      calls: calls.length,
+    }
+  }
+  const anonymous = await scored(undefined, repoMeta, 404)
+  for (const status of [200, 403, 404, 500]) {
+    const admin = await scored('ghp_fixture_secret', adminRepoMeta, status)
+    assert.deepEqual(admin.report, anonymous.report, `admin endpoints answer ${status}`)
+    assert.ok(admin.calls > anonymous.calls, `admin endpoints answer ${status}`)
+  }
 })
 
 test('a branch 404 is not empty unless the root tree confirms it', async () => {

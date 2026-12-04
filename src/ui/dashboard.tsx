@@ -674,6 +674,12 @@ function AllChecks({ state, actions }: { state: RepoState; actions: DashboardAct
   )
 }
 
+/** "Cached 5 min ago", for evidence reused from storage. */
+function cachedLabel(cachedAt: string): string {
+  const age = Math.max(1, Math.round((Date.now() - Date.parse(cachedAt)) / 60_000))
+  return `Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago`
+}
+
 function BesideScore({ section, actions }: { section: BesideScoreSection; actions: DashboardActions }) {
   const { source, items } = section
   const headingId = `beside-${section.id}`
@@ -700,7 +706,10 @@ function BesideScore({ section, actions }: { section: BesideScoreSection; action
               : 'Unavailable'}
         </span>
       </div>
-      <p class="section-note">{section.description}</p>
+      <p class="section-note">
+        {section.description}
+        {source.cachedAt ? ` ${cachedLabel(source.cachedAt)}.` : ''}
+      </p>
       {source.available ? (
         <div class="checks">
           {items.map((item) => (
@@ -715,15 +724,15 @@ function BesideScore({ section, actions }: { section: BesideScoreSection; action
                   <p key={text}>{text}</p>
                 ))}
                 {item.advice ? <p>{item.advice}</p> : null}
-                {item.settingsUrl ? (
+                {item.link ? (
                   <button
                     class="button"
                     type="button"
                     onClick={() => {
-                      if (item.settingsUrl) actions.external(item.settingsUrl)
+                      if (item.link) actions.external(item.link.url)
                     }}
                   >
-                    Open settings <Icon name="arrow" size={13} />
+                    {item.link.label} <Icon name="arrow" size={13} />
                   </button>
                 ) : null}
               </div>
@@ -735,7 +744,7 @@ function BesideScore({ section, actions }: { section: BesideScoreSection; action
           <Icon name="info" />
           <div>
             <p>{source.message}</p>
-            {needsCredential ? (
+            {source.reason === 'unauthenticated' ? (
               <button class="button" type="button" onClick={actions.settings}>
                 GitHub settings
               </button>
@@ -850,9 +859,6 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
   const { report, auth, target } = state
   const source = report?.sources.github
   const pending = report ? pendingDefaultBranchCount(report) : 0
-  const age = source?.cachedAt
-    ? Math.max(1, Math.round((Date.now() - Date.parse(source.cachedAt)) / 60_000))
-    : null
   return (
     <footer class="footer">
       <span>
@@ -866,7 +872,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
             : 'GitHub connected'}
         {target.repo && auth.mode === 'anonymous' ? ' · 60/h' : ''}
         {source?.rateLimit ? ` · ${source.rateLimit.remaining} left` : ''}
-        {age ? ` · Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago` : ''}
+        {source?.cachedAt ? ` · ${cachedLabel(source.cachedAt)}` : ''}
       </span>
       {source?.rateLimit && source.rateLimit.remaining <= 8 ? (
         <span>
@@ -959,11 +965,9 @@ export function Dashboard({
               <>
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
-                {state.report.besideScore
-                  ?.filter(({ source }) => source.reason !== 'not_github')
-                  .map((section) => (
-                    <BesideScore key={section.id} section={section} actions={actions} />
-                  ))}
+                {state.report.besideScore?.map((section) => (
+                  <BesideScore key={section.id} section={section} actions={actions} />
+                ))}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

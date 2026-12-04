@@ -543,14 +543,15 @@ export interface BesideScoreItem {
   message?: string
   /** For `warn` and `fail`: what to do about it, in one sentence. */
   advice?: string
-  /** Where the user changes it. */
-  settingsUrl?: string
+  /** Where the user acts on it, such as the settings page or the check's documentation. */
+  link?: { label: string; url: string }
 }
 
 /**
  * A group of results from one source that is reported beside the score, such as repository
  * settings only an admin can read. Unavailable as a whole when its source can't be read; `message`
- * then says why, and `items` is empty.
+ * then says why, and `items` is empty. A section that doesn't apply (no GitHub repository) is left
+ * out of the report.
  */
 export interface BesideScoreSection {
   /** Stable, e.g. `repository-settings`. */
@@ -559,7 +560,7 @@ export interface BesideScoreSection {
   /** One sentence: where the results come from. */
   description: string
   source: SourceStatus & {
-    /** ISO 8601 of the oldest cached evidence used, if any. */
+    /** ISO 8601 of the oldest cached evidence used, if any. Shown as the section's age. */
     cachedAt?: string
   }
   items: BesideScoreItem[]

@@ -97,8 +97,8 @@ test('without admin rights the section says so and reads nothing', () => {
   assert.match(token?.source.message ?? '', /Needs admin rights/)
   const offline = report({ repo: unavailable('network'), admin: unavailable('network') }).besideScore?.[0]
   assert.equal(offline?.source.reason, 'network')
-  const local = buildReport(checks, { ...emptySnapshot(), repo: null }, { now }).besideScore?.[0]
-  assert.equal(local?.source.reason, 'not_github')
+  const local = buildReport(checks, { ...emptySnapshot(), repo: null }, { now })
+  assert.deepEqual(local.besideScore, [])
 })
 
 test('branch protection combines rulesets and classic protection; a 403 or 404 is never a failure', () => {
@@ -142,6 +142,29 @@ test('branch protection combines rulesets and classic protection; a 403 or 404 i
       /Status check requirement not verified/,
     ],
     [
+      'no approval count from a refused source',
+      {
+        admin: admin({
+          rulesets: available({ ...allRules, approvals: 0, statusChecks: false }),
+          classic: unavailable('forbidden'),
+        }),
+      },
+      'not_verified',
+      /Changes need a pull request\. Approving reviews not verified\./,
+    ],
+    [
+      'no approval count from an incomplete rule page',
+      { admin: admin({ rulesets: available({ ...allRules, approvals: 0, complete: false }) }) },
+      'pass',
+      /Approving reviews not verified\./,
+    ],
+    [
+      'no approving review, read whole',
+      { admin: admin({ rulesets: available({ ...allRules, approvals: 0 }) }) },
+      'pass',
+      /No approving review is required\./,
+    ],
+    [
       'no commits',
       { defaultBranch: available(null), admin: admin({ rulesets: null }) },
       'not_applicable',
@@ -153,11 +176,10 @@ test('branch protection combines rulesets and classic protection; a 403 or 404 i
     assert.equal(result.status, status, scenario)
     assert.match(result.evidence.join(' '), evidence, scenario)
   }
-  const forbidden = item(
-    report({ auth: 'token', admin: admin({ rulesets: partial, classic: unavailable('forbidden') }) }),
-    'branch-protection',
-  )
-  assert.match(forbidden.message ?? '', /Administration/)
+  const classicRefused = (classic: AdminEvidence['classic']) =>
+    item(report({ auth: 'token', admin: admin({ rulesets: partial, classic }) }), 'branch-protection')
+  assert.match(classicRefused(unavailable('forbidden')).message ?? '', /Administration/)
+  assert.match(classicRefused(unavailable('not_found')).message ?? '', /No classic branch protection/)
 })
 
 test('security and merge settings', () => {
@@ -165,6 +187,7 @@ test('security and merge settings', () => {
     [{ secretScanning: false }, 'secret-scanning', 'fail'],
     [{ secretScanningPushProtection: false }, 'secret-scanning', 'warn'],
     [{ secretScanning: null }, 'secret-scanning', 'not_verified'],
+    [{ secretScanningPushProtection: null }, 'secret-scanning', 'not_verified'],
     [{ dependabotSecurityUpdates: false }, 'dependabot-security-updates', 'fail'],
     [{ dependabotSecurityUpdates: null }, 'dependabot-security-updates', 'not_verified'],
     [{ deleteBranchOnMerge: false }, 'delete-branch-on-merge', 'warn'],
@@ -185,7 +208,7 @@ test('security and merge settings', () => {
     'merge-methods',
   )
   assert.deepEqual(merge.evidence, ['Allowed: merge commits and squash merging.'])
-  assert.equal(merge.settingsUrl, 'https://github.com/acme/widget/settings')
+  assert.deepEqual(merge.link, { label: 'Open settings', url: 'https://github.com/acme/widget/settings' })
 })
 
 test('features that are on but unused in the last 30 days', () => {

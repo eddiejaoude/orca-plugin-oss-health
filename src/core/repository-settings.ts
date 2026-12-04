@@ -21,8 +21,6 @@ const description =
 
 function unavailableMessage(reason: UnavailableReason): string {
   switch (reason) {
-    case 'not_github':
-      return 'Repository settings are only read for repositories on github.com.'
     case 'rate_limited':
       return 'GitHub is limiting requests, so repository settings were not read.'
     case 'network':
@@ -36,7 +34,7 @@ function itemMessage(reason: UnavailableReason): string {
   switch (reason) {
     case 'forbidden':
     case 'unauthenticated':
-      return 'GitHub did not grant access to this setting. A fine-grained token needs read-only Administration access.'
+      return 'GitHub did not grant access to this setting, so it was not verified.'
     case 'not_found':
       return 'GitHub answered 404 for this setting, so it was not verified.'
     case 'rate_limited':
@@ -96,11 +94,14 @@ function branchProtection(github: GitHubEvidence, admin: AdminEvidence): Outcome
     if (state === false) missing = true
     evidence.push(state === null ? `${ruleNames[rule]} not verified.` : state ? on : off)
     if (rule === 'pullRequest' && state) {
+      // A count read from any source is a lower bound; zero holds only when every source was read whole.
       const approvals = Math.max(0, ...sources.map((source) => (source.ok ? source.value.approvals : 0)))
       evidence.push(
-        approvals === 0
-          ? 'No approving review is required.'
-          : `${approvals} approving ${approvals === 1 ? 'review is' : 'reviews are'} required.`,
+        approvals > 0
+          ? `${approvals} approving ${approvals === 1 ? 'review is' : 'reviews are'} required.`
+          : sources.every((source) => source.ok && source.value.complete)
+            ? 'No approving review is required.'
+            : 'Approving reviews not verified.',
       )
     }
   }
@@ -113,6 +114,16 @@ function branchProtection(github: GitHubEvidence, admin: AdminEvidence): Outcome
     }
   }
   if (!unknown) return { status: 'pass', evidence }
+  const { classic } = admin
+  if (classic && !classic.ok && (classic.reason === 'not_found' || classic.reason === 'forbidden')) {
+    // GitHub answers 404 for classic protection when the branch has only rulesets.
+    return notVerified(
+      classic.reason === 'not_found'
+        ? 'No classic branch protection was found, so rules outside the rulesets were not verified.'
+        : 'GitHub did not grant access to classic branch protection. A fine-grained token needs read-only Administration access for it.',
+      evidence,
+    )
+  }
   const failed = sources.find((source) => !source.ok)
   return notVerified(
     failed && !failed.ok
@@ -128,7 +139,7 @@ function secretScanning({
 }: AdminEvidence['settings']): Outcome {
   if (secretScanning === null) {
     return notVerified(
-      'GitHub did not report secret scanning for this repository. Private repositories need GitHub Secret Protection.',
+      'GitHub did not report secret scanning for this repository. On a private repository it needs GitHub Secret Protection.',
     )
   }
   if (!secretScanning) {
@@ -138,17 +149,17 @@ function secretScanning({
       advice: 'Turn on secret scanning and push protection so leaked credentials are caught.',
     }
   }
+  if (secretScanningPushProtection === null) {
+    return notVerified('GitHub did not report push protection for this repository.', [
+      'Secret scanning is on.',
+    ])
+  }
   if (secretScanningPushProtection) {
     return { status: 'pass', evidence: ['Secret scanning is on.', 'Push protection is on.'] }
   }
   return {
     status: 'warn',
-    evidence: [
-      'Secret scanning is on.',
-      secretScanningPushProtection === false
-        ? 'Push protection is off.'
-        : 'Push protection was not reported.',
-    ],
+    evidence: ['Secret scanning is on.', 'Push protection is off.'],
     advice: 'Turn on push protection to block commits that contain credentials.',
   }
 }
@@ -243,10 +254,14 @@ function unavailable(
   return { source: { available: false, reason, message }, items: [] }
 }
 
-export function repositorySettingsSection(github: GitHubEvidence, repo: RepoRef | null): BesideScoreSection {
+/** Null when the repository is not on GitHub, where repository settings don't apply. */
+export function repositorySettingsSection(
+  github: GitHubEvidence,
+  repo: RepoRef | null,
+): BesideScoreSection | null {
+  if (!repo) return null
   const base = { id: 'repository-settings', title, description }
   const { admin } = github
-  if (!repo) return { ...base, ...unavailable('not_github', unavailableMessage('not_github')) }
   if (!admin.ok) return { ...base, ...unavailable(admin.reason, unavailableMessage(admin.reason)) }
   if (!github.repo.ok)
     return { ...base, ...unavailable(github.repo.reason, unavailableMessage(github.repo.reason)) }
@@ -311,11 +326,11 @@ export function repositorySettingsSection(github: GitHubEvidence, repo: RepoRef 
   return {
     ...base,
     source: { available: true, ...(cachedAt ? { cachedAt } : {}) },
-    items: items.map(([id, itemTitle, outcome, settingsUrl]) => ({
+    items: items.map(([id, itemTitle, outcome, url]) => ({
       id,
       title: itemTitle,
       ...outcome,
-      settingsUrl,
+      link: { label: 'Open settings', url },
     })),
   }
 }

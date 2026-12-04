@@ -92,13 +92,13 @@ excluded share of applicable check weight separately.
 Public GitHub repositories need no sign-in. Anonymous audits share GitHub's 60-requests-per-hour limit.
 To audit private metadata or raise the limit, open **GitHub settings**. Use a fine-grained token with
 read-only **Metadata**, **Contents** and **Issues** for the repositories you choose, or opt into your
-existing GitHub CLI login. Settings detects `gh` automatically without checking or reading its login.
+existing GitHub CLI login. Read-only **Administration** is optional: it is only needed to check classic
+branch protection under **Repository settings**. Settings detects `gh` automatically without checking or reading its login.
 The plugin sends only `GET` requests to `api.github.com`, even if the CLI token can write.
 
 If your credential has admin rights on the repository, the panel also shows **Repository settings**:
 branch protection, secret scanning, Dependabot security updates, merge settings and unused features. They
-are not part of the score, so the score is the same with any credential. A fine-grained token also needs
-read-only **Administration** access to read branch protection.
+are not part of the score, so the score is the same with any credential.
 
 GitHub tokens are never included in reports or prompts. Source files inspected in the worktree stay
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,

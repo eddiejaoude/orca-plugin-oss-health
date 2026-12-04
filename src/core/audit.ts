@@ -57,7 +57,7 @@ export function buildReport(
         ? Math.max(0, Math.floor((options.now.getTime() - Date.parse(branch.lastCommitAt)) / 86_400_000))
         : null,
     },
-    besideScore: [repositorySettingsSection(github, repo)],
+    besideScore: [repositorySettingsSection(github, repo)].filter((section) => section !== null),
     sources: {
       worktree: {
         ...sourceStatus(worktree),

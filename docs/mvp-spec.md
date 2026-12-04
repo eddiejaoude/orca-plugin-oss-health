@@ -184,6 +184,13 @@ that repository are skipped and inherit its reason. The owner `.github` lookup s
 | `GET /repos/{o}/{r}/releases/latest` | latest release | the value "no release" |
 | owner `.github` tree | public inherited files; cached under the audited repository, not shared between repositories | the value "this owner has no defaults" (an empty listing). Most owners have no public `.github` repository |
 | repository tree (remote workspace, fork parent, or to clarify a missing default branch) | file listing | 409 confirms no commits and an empty listing; 404 is unavailable (`not_found`) |
+| `GET /repos/{o}/{r}/rules/branches/{default}?per_page=100` (admin rights, protected branch) | active ruleset rules, reported beside the score | unavailable (`not_found`): the rules are not verified |
+| `GET /repos/{o}/{r}/branches/{default}/protection` (admin rights, rulesets missing a rule) | classic branch protection, reported beside the score | unavailable (`not_found`); GitHub also answers 404 when the branch has only rulesets, so rules outside the rulesets are not verified |
+| `GET /repos/{o}/{r}/events?per_page=100` (admin rights, wiki or Discussions on) | a discussion started or a wiki page edited in the last 30 days, reported beside the score | unavailable (`not_found`) |
+
+The last three requests run only with admin rights, after every other request, so only they go short when
+the budget runs out. A repository-tree audit with admin rights can make up to 14 evidence requests against
+its plan of 12. A 403 from any of them is unavailable too ([architecture](architecture.md#reported-beside-the-score)).
 
 ### Freshness
 
@@ -435,7 +442,8 @@ evidence follows section 3.
 - **Default: no credential.** Public repositories work fully.
 - **GitHub settings** offers two opt-in choices for private repositories or higher limits:
   - **Paste a token.** Recommended: a fine-grained token with read-only "Metadata", "Contents" and "Issues"
-    access to the repositories you choose. It is saved with `secrets.set` under `githubToken`. When
+    access to the repositories you choose. Read-only "Administration" is optional: it is only needed to check
+    classic branch protection under Repository settings. It is saved with `secrets.set` under `githubToken`. When
     `secrets.protection` is `unavailable`, this option is disabled, with the reason shown.
   - **Use my GitHub CLI login.** Opening settings runs `gh --version` on the Orca host to detect the CLI,
     without looking up or using a credential. The opt-in is stored in `auth` (global). The worker only runs
@@ -590,6 +598,12 @@ because installs update automatically.
 This repository adopts every check it ships. A pull request that adds a check makes this repository pass
 it in the same pull request, or adds an entry here: the check ID, why it does not apply or is not wanted,
 and the pull request that decided it. The same goes for an exception justified at release.
+
+The same rule covers results reported beside the score. With an admin credential, every item in
+Repository settings is expected to pass on this repository, except where its evidence can't be verified
+(Discussions use, on an active repository, and Projects; see [architecture](architecture.md#reported-beside-the-score)).
+Secret scanning, push protection and Dependabot security updates were turned on for this
+([#65](https://github.com/eddiejaoude/orca-plugin-oss-health/pull/65)).
 
 None recorded.
 

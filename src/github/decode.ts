@@ -142,8 +142,11 @@ export function rulesetRules(value: unknown, headers: Headers): BranchRules {
     if (rule.type === 'pull_request') {
       rules.pullRequest = true
       rules.approvals = Math.max(rules.approvals, number(parameters.required_approving_review_count ?? 0))
-    } else if (rule.type === 'required_status_checks') rules.statusChecks = true
-    else if (rule.type === 'non_fast_forward') rules.forcePushesBlocked = true
+    } else if (rule.type === 'required_status_checks') {
+      // As for classic protection: the rule counts only when it names at least one check.
+      const listed = parameters.required_status_checks
+      if (Array.isArray(listed) && listed.length > 0) rules.statusChecks = true
+    } else if (rule.type === 'non_fast_forward') rules.forcePushesBlocked = true
     else if (rule.type === 'deletion') rules.deletionsBlocked = true
   }
   return rules

@@ -141,7 +141,8 @@ export function Settings({
             />
             <p class="hint">
               Use a fine-grained token with read-only Metadata, Contents and Issues access for the
-              repositories you choose.
+              repositories you choose. Read-only Administration is optional: it is only needed to check
+              classic branch protection under Repository settings.
             </p>
             {!auth?.canSaveToken ? (
               <p class="hint">
