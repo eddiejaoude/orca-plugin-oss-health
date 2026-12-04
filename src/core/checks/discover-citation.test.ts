@@ -3,7 +3,15 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { buildReport } from '../audit.ts'
 import { createContext, NotVerifiedError } from '../context.ts'
-import { available, emptySnapshot, fixtureNow, listing, unavailable, worktree } from '../fixtures.ts'
+import {
+  available,
+  emptySnapshot,
+  fixtureNow,
+  linearTimeProblem,
+  listing,
+  unavailable,
+  worktree,
+} from '../fixtures.ts'
 import type { RepoSnapshot } from '../types.ts'
 import { citation } from './discover-citation.ts'
 import { checks } from './index.ts'
@@ -54,21 +62,16 @@ test('passes a valid CITATION.cff that quotes a BibTeX title in YAML comments', 
 })
 
 test('matches hostile README headings in linear time', () => {
-  const size = 256 * 1024
-  const headings = [
-    `# ${':1'.repeat(size / 2)}`,
-    `${':1'.repeat(size / 2)}\n---`,
-    `# :${'1'.repeat(size)}`,
-    `# Citing A${'_'.repeat(size)}!`,
-    `# Citing A${'.a'.repeat(size / 2)}!`,
-    `# ${'*'.repeat(size)}x`,
+  const headings: ((size: number) => string)[] = [
+    (size) => `# ${':1'.repeat(size / 2)}`,
+    (size) => `${':1'.repeat(size / 2)}\n---`,
+    (size) => `# :${'1'.repeat(size)}`,
+    (size) => `# Citing A${'_'.repeat(size)}!`,
+    (size) => `# Citing A${'.a'.repeat(size / 2)}!`,
+    (size) => `# ${'*'.repeat(size)}x`,
   ]
-  for (const heading of headings) {
-    const start = performance.now()
-    run(emptySnapshot({ files: { 'README.md': heading } }))
-    const elapsed = performance.now() - start
-    assert.ok(elapsed < 100, `${heading.slice(0, 12)}…: ${elapsed.toFixed(0)} ms`)
-  }
+  const readme = (text: string) => run(emptySnapshot({ files: { 'README.md': text } }))
+  for (const heading of headings) assert.equal(linearTimeProblem(heading, readme), undefined)
 })
 
 test('warns on a root citation file GitHub does not read, even without README content', () => {

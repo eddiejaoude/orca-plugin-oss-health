@@ -73,9 +73,12 @@ Rules:
   that couldn't be read: decide on existence and say "content not checked". Only checks 2 and 3 can't decide
   without the text; they use `requireContent`, which makes them `not_verified` instead.
 - **Repository text is untrusted, so scan it in linear time.** A crafted file must not stall the worker.
-  Prefer index scans or the shared helpers (`inspectMarkdown`, `codeRanges`, `isTemplate`); a regular
-  expression must not have nested or overlapping quantifiers, and needs a test that matches 256 KiB of
-  hostile input in under 100 ms.
+  Prefer index scans or the shared helpers (`inspectMarkdown`, `codeRanges`, `isTemplate`). A regular
+  expression must not let two quantifiers match the same text, and must not let one cross a line end the
+  pattern is retried at: `\s` crosses lines under the `m` flag, and `.` and `$` fail on a lone `\r` that a
+  line split kept. Test it with `linearTimeProblem` from `src/core/fixtures.ts`: the best of at least three
+  runs on 256 KiB of hostile input must take under 100 ms and no more than 3 times as long as eight runs on
+  32 KiB.
 - **Use `ctx.now` for dates**, never `Date.now()`.
 - **`impact` sets the weight** (critical 5, high 3, medium 2, low 1). Use `critical` only for checks whose
   failure means the project isn't usable as open source.

@@ -1,9 +1,13 @@
-// Markdown here is untrusted repository text, so every scan is linear: plain index loops, or patterns
-// without nested or overlapping quantifiers (docs/adding-a-check.md).
+// Markdown here is untrusted repository text, so every scan is linear: plain index loops, or patterns in
+// which no two quantifiers can match the same text and none crosses a line end (docs/adding-a-check.md).
 
 /** What `/./` and `/$/` treat as a line end; a line holding one never matched the line patterns. */
 const lineBreak = /[\r\u2028\u2029]/
 const underline = /^ {0,3}(?:=+|-+)[\t ]*$/
+const listItem = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[\t ]|$)/
+const tableRow = /^ {0,3}\|/
+/** Four columns of indentation, a tab counting to the next multiple of four. */
+const indented = /^(?: {4}| {0,3}\t)/
 
 const isBlank = (char: string | undefined) => char === ' ' || char === '\t'
 
@@ -96,52 +100,87 @@ export function inspectMarkdown(markdown: string, target: RegExp): { matches: bo
 }
 
 /**
- * Adds the code spans of the paragraph `markdown[from, to)` to `ranges`. A run of backticks opens a span
- * that the next run of the same length closes; a run with no such partner is literal. Finding each
- * partner from a table built backwards keeps this linear where a search per run would be quadratic.
+ * Adds the code spans of the block `markdown[from, to)` to `ranges`. A run of backticks opens a span that
+ * the next run of the same length closes; a run with no such partner is literal, and a backslash before a
+ * run makes its first backtick literal. Finding each partner from a table built backwards keeps this
+ * linear where a search per run would be quadratic.
  */
 function addCodeSpans(markdown: string, from: number, to: number, ranges: number[]): void {
+  const opens: number[] = []
   const starts: number[] = []
   const ends: number[] = []
   for (let index = from; index < to; index += 1) {
     if (markdown[index] !== '`') continue
+    let slashes = 0
+    while (index - slashes > from && markdown[index - slashes - 1] === '\\') slashes += 1
     starts.push(index)
+    opens.push(index + (slashes % 2))
     while (markdown[index + 1] === '`') index += 1
     ends.push(index + 1)
   }
   const partner: number[] = []
   const nextOfLength = new Map<number, number>()
   for (let run = starts.length - 1; run >= 0; run -= 1) {
-    const length = (ends[run] ?? 0) - (starts[run] ?? 0)
-    partner[run] = nextOfLength.get(length) ?? -1
-    nextOfLength.set(length, run)
+    const end = ends[run] ?? 0
+    const opening = end - (opens[run] ?? end)
+    partner[run] = opening > 0 ? (nextOfLength.get(opening) ?? -1) : -1
+    nextOfLength.set(end - (starts[run] ?? 0), run)
   }
   for (let run = 0; run < starts.length; run += 1) {
     const close = partner[run] ?? -1
     if (close < 0) continue
-    ranges.push(starts[run] ?? 0, ends[close] ?? 0)
+    ranges.push(opens[run] ?? 0, ends[close] ?? 0)
     run = close
   }
 }
 
 /**
- * Where `markdown` holds code, as ascending `[start, end)` offset pairs: the lines of fenced code blocks,
- * and code spans within a paragraph.
+ * Where `markdown` holds code, as ascending `[start, end)` offset pairs: fenced and indented code blocks,
+ * and code spans. A span stays within one paragraph, list item, heading or table row.
  */
 export function codeRanges(markdown: string): number[] {
   const ranges: number[] = []
   let paragraph = -1
   let paragraphEnd = 0
+  let list = false
+  let indentedCode = false
+  const close = () => {
+    if (paragraph >= 0) addCodeSpans(markdown, paragraph, paragraphEnd, ranges)
+    paragraph = -1
+  }
   eachLine(markdown, (line, start, code) => {
-    if (code || !line.trim()) {
-      if (paragraph >= 0) addCodeSpans(markdown, paragraph, paragraphEnd, ranges)
-      paragraph = -1
-      if (code) ranges.push(start, start + line.length)
-    } else {
-      if (paragraph < 0) paragraph = start
-      paragraphEnd = start + line.length
+    const end = start + line.length
+    if (code) {
+      close()
+      indentedCode = false
+      ranges.push(start, end)
+      return
     }
+    // A blank line ends a paragraph but not an indented code block.
+    if (!line.trim()) return close()
+    if (indented.test(line)) {
+      // Indented code cannot interrupt a paragraph, and in a list it is the item's own content.
+      if (indentedCode || (paragraph < 0 && !list)) {
+        indentedCode = true
+        ranges.push(start, end)
+        return
+      }
+    } else if (atxHeading(line) !== undefined || tableRow.test(line)) {
+      close()
+      indentedCode = false
+      addCodeSpans(markdown, start, end, ranges)
+      return
+    } else if (listItem.test(line)) {
+      close()
+      list = true
+    } else if (paragraph < 0) {
+      list = false
+    }
+    indentedCode = false
+    if (paragraph < 0) paragraph = start
+    paragraphEnd = end
+    if (underline.test(line)) close()
   })
-  if (paragraph >= 0) addCodeSpans(markdown, paragraph, paragraphEnd, ranges)
+  close()
   return ranges
 }

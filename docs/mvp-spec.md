@@ -290,8 +290,8 @@ projects don't take funding, so it is never a check.
 
 - **Placeholder patterns:**
   - `[INSERT ` (case-insensitive);
-  - `{{` … `}}`, opening outside code spans and fenced code blocks and not as `${{` (a GitHub Actions
-    expression);
+  - `{{` … `}}`, opening outside code (code spans within a paragraph, list item, heading or table row;
+    fenced and indented code blocks) and not as `${{` (a GitHub Actions expression);
   - `<your` / `<project` (case-insensitive);
   - `TODO:` on a line of its own;
   - a body that is only HTML comments and headings.

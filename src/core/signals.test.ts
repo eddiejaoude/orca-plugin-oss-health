@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from './audit.ts'
 import { checks } from './checks/index.ts'
-import { available, emptySnapshot, fixtureNow, listing, signalValue, unavailable } from './fixtures.ts'
+import {
+  available,
+  emptySnapshot,
+  fixtureNow,
+  linearTimeProblem,
+  listing,
+  signalValue,
+  unavailable,
+} from './fixtures.ts'
 import { listSignals, namedFundingPlatforms } from './signals.ts'
 import type { AuditReport, RepoSnapshot } from './types.ts'
 
@@ -51,16 +59,11 @@ test('GitHub’s untouched FUNDING.yml template names no platform', () => {
 })
 
 test('reads a hostile FUNDING.yml in linear time', () => {
-  const size = 256 * 1024
-  for (const text of [
-    `github:\n  x${' #'.repeat(size / 2)}\r`,
-    `github:\n  - x${'\t#'.repeat(size / 2)}\u2028`,
-  ]) {
-    const start = performance.now()
-    namedFundingPlatforms(text)
-    const elapsed = performance.now() - start
-    assert.ok(elapsed < 100, `${JSON.stringify(text.slice(0, 12))}…: ${elapsed.toFixed(0)} ms`)
-  }
+  const files: ((size: number) => string)[] = [
+    (size) => `github:\n  x${' #'.repeat(size / 2)}\r`,
+    (size) => `github:\n  - x${'\t#'.repeat(size / 2)}\u2028`,
+  ]
+  for (const file of files) assert.equal(linearTimeProblem(file, namedFundingPlatforms), undefined)
 })
 
 test('FUNDING.yml is found on GitHub and inherited from the owner, without reading its content', () => {
