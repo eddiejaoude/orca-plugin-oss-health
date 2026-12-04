@@ -21,6 +21,12 @@ export const supportQuery: FileQuery = {
   communityStems: ['SUPPORT'],
   exclude: ['support.yml', 'support.yaml'],
 }
+/** The root citation files the citation check recognises; GitHub reads only `CITATION.cff`. */
+export const citationQuery: FileQuery = {
+  locations: ['root'],
+  names: ['CITATION', 'CITATION.cff', 'CITATION.bib', 'CITATION.md', 'CITATION.txt', 'CITATION.rst'],
+  all: true,
+}
 export const licenceQuery: readonly FileQuery[] = [
   {
     locations: ['root'],
@@ -109,6 +115,12 @@ export function publishableManifest(ctx: CheckContext): FileEvidence | undefined
 
 const placeholders = /\[INSERT |\{\{[^}]*\}\}|<(?:your|project)|^\s*TODO:\s*$/im
 
+/** Empty once comments and headings are removed, or holding one of the placeholder patterns. */
+export function isTemplate(text: string): boolean {
+  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, '')
+  return placeholders.test(text) || !withoutComments.replace(/^\s{0,3}#{1,6}\s.*$/gm, '').trim()
+}
+
 /** A community document by its stem, or by a query when some files with that stem are not documents. */
 export function communityFile(
   ctx: CheckContext,
@@ -123,8 +135,7 @@ export function communityFile(
   if (!file) return outcome('fail', `No ${label} found.`, undefined, [path])
   const text = readContent(ctx, file)
   if (text === null) return outcome('pass', `${label} found; content not checked.`, files)
-  const withoutComments = text.replace(/<!--[\s\S]*?-->/g, '')
-  if (placeholders.test(text) || !withoutComments.replace(/^\s{0,3}#{1,6}\s.*$/gm, '').trim()) {
+  if (isTemplate(text)) {
     return outcome('warn', `${label} is empty or still contains template placeholders.`, files)
   }
   if (text.trim().length < minLength)

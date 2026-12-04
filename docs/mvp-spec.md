@@ -166,8 +166,8 @@ The community profile endpoint is not used at runtime. It returns `null` for YAM
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
 **File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
-SUPPORT, CHANGELOG and the root `package.json`, at most 256 KiB each. Inherited files and repository-tree
-files have no contents. Section 4 says what each check does without them.
+SUPPORT, CHANGELOG, the root `package.json` and the root `CITATION.cff`, at most 256 KiB each. Inherited
+files and repository-tree files have no contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
@@ -247,7 +247,7 @@ The **Result** column is the only source of each check's outcomes.
 | 13 | `discover.topics` | Discoverability | medium (2) | low | setting | `topics` | pass at 3 or more / warn at 1–2 / fail at 0 |
 | 14 | `discover.homepage` | Discoverability | low (1) | low | setting | `homepage` | pass / warn |
 | 15 | `discover.license-detected` | Discoverability | low (1) | low | manual | `license.spdx_id` set and not `NOASSERTION` | pass / warn; N/A when no licence file exists (same matcher as 4). The warn text says GitHub detects the licence once a standard licence text reaches the default branch |
-| 16 | `discover.citation` | Discoverability | low (1) | low | file | A root file named `CITATION` or `CITATION.*` (any case, never inherited); otherwise the README text, for the citation signals below | pass when `CITATION.cff` exists (exact name) / warn when another root citation file exists (`citation.cff`, `CITATION.bib`, `CITATION`: GitHub reads only `CITATION.cff`), or when the README has a citation signal; N/A when there is no README, it has no citation signal, or its content was not checked ("README content not checked") |
+| 16 | `discover.citation` | Discoverability | low (1) | low | file | A root citation file: `CITATION`, `CITATION.cff`, `CITATION.bib`, `CITATION.md`, `CITATION.txt` or `CITATION.rst`, in any case (never inherited); otherwise the README text, for the citation signals below | pass when `CITATION.cff` exists (exact name) / warn when it is readable and empty or containing a placeholder, when only another root citation file exists (GitHub reads only `CITATION.cff`), or when the README has a citation signal; N/A when there is no README, it has no citation signal, or its content was not checked ("README content not checked") |
 | 17 | `security.policy` | Security and maintenance | high (3) | low | file | SECURITY (inheritable) | pass / fail; warn when readable and containing a placeholder |
 | 18 | `security.private-reporting` | Security and maintenance | medium (2) | low | setting | private vulnerability reporting `enabled` | pass / fail; N/A while private |
 | 19 | `security.dependency-updates` | Security and maintenance | medium (2) | low | file | `.github/dependabot.{yml,yaml}` or a Renovate config (`renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json`, also under `.github/`) | pass / fail; N/A when there is no dependency manifest and no workflow |
@@ -300,12 +300,16 @@ the last commit.
     `@inbook{`, `@incollection{`, `@inproceedings{`, `@manual{`, `@mastersthesis{`, `@misc{`,
     `@online{`, `@phdthesis{`, `@proceedings{`, `@report{`, `@software{`, `@techreport{`, `@thesis{`
     or `@unpublished{`;
-  - a Markdown heading, outside code fences, that after any numbering or emoji is only `Citation` or
-    `Citations`, or `Citing`, `Cite` or `How to cite` followed by at most two words (`Citing JAX`);
-  - a request to cite: `please cite` or `how to cite` followed by `us`, `it`, `this`, `our`,
-    `the following`, `as follows` or a colon; `cite us`; `consider citing`; or `cite`/`citing` followed
-    by `this` or `our` and one of `article`, `library`, `package`, `paper`, `project`, `repository`,
-    `software`, `tool` or `work`. Words may be separated by any whitespace, including a line break.
+  - a Markdown heading, outside code fences, that after any numbering, emphasis or emoji is only
+    `Citation` or `Citations`, or `Citing`, `Cite` or `How to cite` alone or followed by `us`, by `this`
+    or `our` and one of the works below, or by one project name that is capitalised or in backticks
+    (`Citing JAX`, ``Citing `napari` ``, not `Citing sources`). The keyword is lower case, capitalised
+    or upper case;
+  - a request to cite: `please cite`, `how to cite` or `consider citing` followed by `us`,
+    `the following`, `as follows`, a colon, or `it` ending the sentence or followed by `as`; `cite us`;
+    or `cite`/`citing` followed by `this` or `our` and one of the works `article`, `library`, `package`,
+    `paper`, `project`, `repository`, `software`, `tool` or `work`. Words may be separated by any
+    whitespace, including a line break.
 
   These mark a project that publishes or asks for citations. A DOI, arXiv link or BibTeX entry counts
   even when it points to someone else's paper (a list of papers, an RFC DOI, the algorithm a library

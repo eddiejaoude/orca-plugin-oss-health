@@ -11,17 +11,40 @@ import { checks } from './index.ts'
 const run = (snapshot = emptySnapshot()) => citation.evaluate(createContext(snapshot, fixtureNow))
 
 test('passes with CITATION.cff at the root, locally or on GitHub', () => {
-  const local = run(emptySnapshot({ files: { 'README.md': '# Tool', 'CITATION.cff': 'cff-version: 1.2.0' } }))
+  const local = run(
+    emptySnapshot({ files: { 'README.md': '# Tool', 'CITATION.cff': 'cff-version: 1.2.0\ntitle: Tool' } }),
+  )
   assert.equal(local.status, 'pass')
   assert.equal(local.files?.[0]?.path, 'CITATION.cff')
-  assert.equal(run(emptySnapshot({ repoTree: ['README.md', 'CITATION.cff'] })).status, 'pass')
+  const remote = run(emptySnapshot({ repoTree: ['README.md', 'CITATION.cff'] }))
+  assert.equal(remote.status, 'pass')
+  assert.match(remote.evidence.join(' '), /content not checked/)
   const both = run(emptySnapshot({ repoTree: ['CITATION.CFF', 'CITATION.cff'] }))
   assert.equal(both.status, 'pass')
   assert.equal(both.files?.[0]?.path, 'CITATION.cff')
 })
 
+test('warns when a readable CITATION.cff is empty or still holds placeholders', () => {
+  for (const text of [
+    '',
+    '# Generated skeleton\n',
+    'cff-version: 1.2.0\nauthors:\n  - name: [INSERT AUTHOR]',
+  ]) {
+    const outcome = run(emptySnapshot({ files: { 'CITATION.cff': text } }))
+    assert.equal(outcome.status, 'warn', JSON.stringify(text))
+    assert.match(outcome.evidence.join(' '), /empty or still contains template placeholders/)
+  }
+})
+
 test('warns on a root citation file GitHub does not read, even without README content', () => {
-  for (const path of ['citation.cff', 'CITATION.bib', 'CITATION']) {
+  for (const path of [
+    'citation.cff',
+    'CITATION.bib',
+    'CITATION',
+    'Citation.md',
+    'CITATION.txt',
+    'CITATION.rst',
+  ]) {
     const outcome = run(emptySnapshot({ repoTree: ['README.md', path] }))
     assert.equal(outcome.status, 'warn', path)
     assert.match(
@@ -29,6 +52,17 @@ test('warns on a root citation file GitHub does not read, even without README co
       new RegExp(`Found ${path.replace('.', '\\.')}, but GitHub reads only`),
     )
     assert.deepEqual(outcome.suggestedPaths, ['CITATION.cff'])
+  }
+})
+
+test('does not count source files or web pages named citation', () => {
+  for (const path of ['citation.py', 'citation.js', 'citation.php', 'Citation.java', 'citation.html']) {
+    for (const snapshot of [
+      emptySnapshot({ repoTree: ['README.md', path] }),
+      emptySnapshot({ files: { 'README.md': '# Tool', [path]: '' } }),
+    ]) {
+      assert.equal(run(snapshot).status, 'not_applicable', path)
+    }
   }
 })
 
@@ -48,6 +82,12 @@ test('warns when the README asks to be cited and there is no citation file', () 
     '## 📖 Citation',
     '## 5. Citation',
     '## Citing JAX',
+    '## Citing `napari`',
+    '## **Citation**',
+    '## :books: Citation',
+    '## CITATION',
+    '## How to cite this software',
+    '## Cite us',
     'How to cite\n-----------\n',
     'If you use this in research, please cite it.',
     'If you use it, please cite:',
@@ -81,6 +121,12 @@ test('does not apply to a README without citation signals, or without a README',
     'This plugin teaches students how to cite sources in Markdown.',
     '## Citation styles',
     '## Citing sources in your notes',
+    '## Citing sources',
+    '## How to cite sources',
+    '## Cite your sources',
+    'When you report a regression, please cite this issue.',
+    'Please cite it in the pull request.',
+    'Contributors should consider citing sources for every claim.',
     '```\n## Citation\n```',
     'Version 10.1234/beta of the paper theme.',
   ]

@@ -1,10 +1,12 @@
 import { findFiles, readContent } from '../files.ts'
 import { fileRule } from './define.ts'
-import { outcome, readmeQuery } from './evidence.ts'
+import { citationQuery, isTemplate, outcome, readmeQuery } from './evidence.ts'
 import { inspectMarkdown } from './markdown.ts'
 
 /** GitHub shows "Cite this repository" only for this exact name at the root. */
 const citationPath = 'CITATION.cff'
+
+const citedWork = String.raw`(?:article|library|package|paper|project|repository|software|tool|work)`
 
 /**
  * Fixed README patterns that mark software its authors want cited. A README that matches none of them
@@ -23,17 +25,26 @@ const citationSignals: readonly { label: string; pattern: RegExp }[] = [
   },
   {
     label: 'a request to cite the project',
-    pattern:
-      /\b(?:please|how\s+to)\s+cite(?:\s+(?:us|it|this|our|the\s+following|as\s+follows)\b|\s*:)|\bcite\s+us\b|\bconsider\s+citing\b|\bcit(?:e|ing)\s+(?:this|our)\s+(?:article|library|package|paper|project|repository|software|tool|work)\b/i,
+    pattern: new RegExp(
+      String.raw`\b(?:please|how\s+to|consider)\s+cit(?:e|ing)(?:\s+(?:us\b|it(?=\s*(?:as\b|[.:]))|the\s+following\b|as\s+follows\b)|\s*:)|\bcite\s+us\b|\bcit(?:e|ing)\s+(?:this|our)\s+${citedWork}\b`,
+      'i',
+    ),
   },
 ]
 
 /**
- * A heading that is only the phrase: "Citation", "Citing" or "How to cite", after any numbering or
- * emoji. "Citing", "Cite" and "How to cite" may name what to cite in up to two words ("Citing JAX").
+ * A heading that is only the phrase, after any numbering, emphasis or emoji: "Citation", "Citations",
+ * or "Citing", "Cite" or "How to cite" alone, followed by "us", by "this" or "our" and a cited work,
+ * or by one project name that is capitalised or in backticks ("Citing JAX", "Citing `napari`").
+ * Keywords are lower case, capitalised or upper case; a lower-case word after them ("Citing sources")
+ * is not a project name.
  */
-const citationHeading =
-  /^[^\p{L}]*(?:citations?|(?:citing|cite|how\s+to\s+cite)(?:\s+[\p{L}\p{N}-]+){0,2})[\s:.]*$/iu
+const citationHeading = new RegExp(
+  String.raw`^[^\p{L}]*(?::[\w+-]+:[^\p{L}]*)?(?:[Cc]itations?|CITATIONS?|(?:[Cc]iting|CITING|[Cc]ite|CITE|[Hh]ow\s+[Tt]o\s+[Cc]ite|HOW\s+TO\s+CITE)(?:\s+(?:[Uu]s|(?:[Tt]his|[Oo]ur)\s+${citedWork}|` +
+    '`[^`]+`' +
+    String.raw`|\p{Lu}[\p{L}\p{N}._-]*))?)[\s:.*_]*$`,
+  'u',
+)
 
 export const citation = fileRule(
   {
@@ -57,9 +68,16 @@ export const citation = fileRule(
   [citationPath],
   'Create {paths} at the root of {repo} in the Citation File Format 1.2.0, so GitHub shows a “Cite this repository” button. Include every required key: cff-version set to 1.2.0, a message telling readers how to cite the software, title and authors. Ask the maintainer for the title, every author, the version, the release date and any DOI or paper to cite. Never invent any of these: where the maintainer has not confirmed a value, write a visible placeholder such as [INSERT AUTHOR] so the file is not mistaken for finished.',
   (ctx) => {
-    const files = findFiles(ctx, [{ locations: ['root'], names: ['CITATION', 'CITATION.*'], all: true }])
+    const files = findFiles(ctx, [citationQuery])
     const exact = files.find(({ path }) => path === citationPath)
-    if (exact) return outcome('pass', `${citationPath} found.`, [exact])
+    if (exact) {
+      const text = readContent(ctx, exact)
+      if (text === null) return outcome('pass', `${citationPath} found; content not checked.`, [exact])
+      if (isTemplate(text)) {
+        return outcome('warn', `${citationPath} is empty or still contains template placeholders.`, [exact])
+      }
+      return outcome('pass', `${citationPath} found.`, [exact])
+    }
     const [other] = files
     if (other) {
       return outcome(
