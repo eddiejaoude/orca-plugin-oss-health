@@ -34,7 +34,8 @@ under `src` lives in one of these folders, and test files are `*.test.ts`, the o
 - The panel frame has no network and no Node. All GitHub calls, git commands and file reads run in the worker.
   The panel reaches it only through `orca.plugin.request` with the names in `src/plugin/protocol.ts`.
 - UI colours, fonts and radii come from the design tokens in `src/ui/styles`, built on Orca's `--orca-*`
-  variables. Never hard-code a colour. Every view must work in light and dark themes.
+  variables. Never hard-code a colour, except the status palette that docs/mvp-spec.md (Colour) allows.
+  Every view must work in light and dark themes.
 - User-facing copy is British English (licence, organisation, prioritise), sentence case, no exclamation marks.
 - Tests sit next to the code (`foo.test.ts`) and use `node:test` and `node:assert/strict`. Test behaviour a
   user would notice, not wiring.

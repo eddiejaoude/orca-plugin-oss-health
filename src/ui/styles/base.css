@@ -10,11 +10,19 @@
   --focus: var(--orca-ring);
   --quiet: color-mix(in srgb, var(--surface) 92%, var(--ink));
   --tint: color-mix(in srgb, var(--surface) 94%, var(--accent));
-  --fail: color-mix(in srgb, var(--orca-destructive, var(--ink)) 65%, var(--ink));
-  --pass: color-mix(in srgb, var(--accent) 50%, var(--ink));
-  --warn: var(--ink);
+  /* Frames get no success or warning token, and Orca's default primary is neutral, so the status
+     palette is the one set of fixed colours (docs/mvp-spec.md, Colour). Each pair meets WCAG 2.2 AA. */
+  --fail: #b42330;
+  --pass: #20664a;
+  --warn: #875518;
   --radius: clamp(8px, var(--orca-radius, 10px), 12px);
   --mono: var(--orca-font-mono, ui-monospace, monospace);
+}
+
+:root.dark {
+  --pass: #81d7af;
+  --warn: #edbd76;
+  --fail: #ff8b91;
 }
 
 [data-tone="bad"] {
