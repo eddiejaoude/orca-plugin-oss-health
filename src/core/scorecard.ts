@@ -5,13 +5,29 @@
 import type {
   BesideScoreItem,
   BesideScoreSection,
+  Fact,
+  GitHubRepo,
   RepoSnapshot,
   ScorecardCheck,
   UnavailableReason,
 } from './types.ts'
 
-/** The section's id; the panel and export leave the section out while the setting is off. */
+/** The section's id; the worker leaves the section out of the panel and export while the setting is off. */
 export const scorecardSectionId = 'openssf-scorecard'
+
+/**
+ * GitHub answered during this audit that the repository is public: a fresh response, or a 304 that
+ * revalidated the cached one (its `cachedAt` is then the time of that answer). A cached answer reused
+ * without asking GitHub, which can be of any age when GitHub is limiting requests or unreachable,
+ * never counts: the repository may have gone private since.
+ */
+export function confirmedPublic(details: Fact<GitHubRepo>, collectedAt: string): boolean {
+  return (
+    details.ok &&
+    details.value.visibility === 'public' &&
+    (details.cachedAt === undefined || Date.parse(details.cachedAt) >= Date.parse(collectedAt))
+  )
+}
 
 const base = {
   id: scorecardSectionId,
@@ -56,21 +72,24 @@ function item({ name, score, reason }: ScorecardCheck): BesideScoreItem {
   }
 }
 
+function notSent(details: Fact<GitHubRepo>): string {
+  if (!details.ok)
+    return 'GitHub could not confirm this repository is public, so nothing was sent to OpenSSF Scorecard.'
+  if (details.value.visibility !== 'public')
+    return 'OpenSSF Scorecard covers public repositories only, so nothing was sent for this one.'
+  return 'GitHub’s answer that this repository is public came from the cache, not this audit, so nothing was sent to OpenSSF Scorecard.'
+}
+
 /** Null when the user has not opted in, or the repository is not on GitHub. */
-export function scorecardSection({ scorecard, github, repo }: RepoSnapshot): BesideScoreSection | null {
+export function scorecardSection({
+  scorecard,
+  github,
+  repo,
+  collectedAt,
+}: RepoSnapshot): BesideScoreSection | null {
   if (scorecard === undefined || !repo) return null
-  if (!github.repo.ok || github.repo.value.visibility !== 'public' || scorecard === null) {
-    return {
-      ...base,
-      source: {
-        available: false,
-        message:
-          github.repo.ok && github.repo.value.visibility !== 'public'
-            ? 'OpenSSF Scorecard covers public repositories only, so nothing was sent for this one.'
-            : 'GitHub could not confirm this repository is public, so nothing was sent to OpenSSF Scorecard.',
-      },
-      items: [],
-    }
+  if (scorecard === null || !confirmedPublic(github.repo, collectedAt)) {
+    return { ...base, source: { available: false, message: notSent(github.repo) }, items: [] }
   }
   if (!scorecard.ok) {
     return {

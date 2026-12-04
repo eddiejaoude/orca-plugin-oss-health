@@ -181,6 +181,13 @@ function applyExceptions(report: AuditReport, exceptions: CheckException[]): Aud
   return { ...report, ...scored, recommendations: prioritise(scored.results, checks, report.repo) }
 }
 
+/** A report made while Scorecard was on keeps its section in storage; the panel and export get it only while the setting is on. */
+function shownReport(report: AuditReport, scorecardOn: boolean): AuditReport {
+  return scorecardOn
+    ? report
+    : { ...report, besideScore: report.besideScore?.filter(({ id }) => id !== scorecardSectionId) }
+}
+
 export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions = {}): void {
   const now = options.now ?? Date.now
   const storage = new AuditStore(orca.storage)
@@ -294,11 +301,12 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     const report = record?.latest && sameRepo(record.latest.repo, target.repo) ? record.latest : null
     const active = jobs.get(key)
     const progress = active && sameRepo(active.selection.target.repo, target.repo) ? active.progress : null
+    const scorecardOn = (await orca.settings.get(scorecardSetting)) === true
     return {
       kind: 'repo',
       workspace: workspace.info,
       target,
-      report,
+      report: report && shownReport(report, scorecardOn),
       reportId: report && record ? reportId(record) : null,
       previous: report ? previousAudit(report, record?.history.at(-1), checks) : null,
       history: report && record ? auditHistory(report, record.history, checks) : null,
@@ -308,7 +316,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       error: failures.get(key) ?? null,
       saveError: unsaved.has(key) ? saveError : null,
       auth,
-      scorecard: (await orca.settings.get(scorecardSetting)) === true,
+      scorecard: scorecardOn,
     }
   }
 
@@ -415,11 +423,13 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
               ? details.message
               : null),
         }
-        // A second host: only after the user opted in, and only for a repository GitHub confirmed is public.
+        // A second host: only while the user has opted in, and only for a repository GitHub's answer
+        // during this audit confirmed is public (readScorecard checks that before any request).
         const scorecard =
           (await orca.settings.get(scorecardSetting)) === true
             ? await readScorecard(target.repo, details, {
                 cache: storage.scorecardCache(target.repo.fullName, () => unsaved.add(key)),
+                collectedAt: base.collectedAt,
                 fetch: options.fetch,
                 now,
                 signal,
@@ -661,11 +671,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       refuse('conflict', 'The report has changed. Choose Export Markdown again.')
     const { name } = sel.workspace.info
     const { latest } = record
-    // An audit made while Scorecard was on keeps its section; it is shown only while the setting is on.
-    const shown =
-      (await orca.settings.get(scorecardSetting)) === true
-        ? latest
-        : { ...latest, besideScore: latest.besideScore?.filter(({ id }) => id !== scorecardSectionId) }
+    const shown = shownReport(latest, (await orca.settings.get(scorecardSetting)) === true)
     return {
       markdown: toMarkdown(shown, {
         workspaceName: name,

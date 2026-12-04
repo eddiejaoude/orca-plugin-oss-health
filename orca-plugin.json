@@ -64,7 +64,7 @@
       {
         "key": "scorecard",
         "title": "Show OpenSSF Scorecard",
-        "description": "For public repositories, read OpenSSF Scorecard results from api.securityscorecards.dev and show them beside the score. Off: nothing is sent there.",
+        "description": "For public repositories, send the repository's owner and name to api.securityscorecards.dev to read its OpenSSF Scorecard results, and show them beside the score. No token is sent. Off: nothing is sent there.",
         "type": "boolean",
         "default": false
       }

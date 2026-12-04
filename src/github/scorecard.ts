@@ -1,7 +1,8 @@
 // The OpenSSF Scorecard client: the plugin's second network host (AGENTS.md security rules). It is
 // pinned to one origin and one path, sends only `GET`, never a token or any other credential, never
-// follows a redirect, and asks nothing about a repository GitHub has not confirmed is public. The
-// answer is untrusted: it is size-capped, validated and narrowed before it becomes a `Fact`.
+// follows a redirect, and asks nothing about a repository GitHub has not confirmed, during this audit,
+// is public. The answer is untrusted: it is size-capped, validated and narrowed before it becomes a `Fact`.
+import { confirmedPublic } from '../core/scorecard.ts'
 import type {
   Fact,
   GitHubRepo,
@@ -14,11 +15,13 @@ import type {
 export const scorecardOrigin = 'https://api.securityscorecards.dev'
 /** Caps on the untrusted answer: its bytes, its number of checks and each reason's length. */
 export const scorecardLimits = { bytes: 512 * 1024, checks: 50, reason: 300 } as const
-const timeoutMs = 8000
+const defaultTimeoutMs = 8000
 /** Scorecard rescans weekly, so a day-old answer is current enough; Re-audit reuses one for 10 minutes. */
 const reuseMs = 24 * 60 * 60 * 1000
 const forcedReuseMs = 10 * 60 * 1000
-const segment = /^[A-Za-z0-9._-]{1,100}$/
+// GitHub's own rules: an owner is letters, digits and hyphens; a name may add `.` and `_`, but is never `.` or `..`.
+const ownerPattern = /^[A-Za-z0-9-]{1,39}$/
+const namePattern = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/
 const checkName = /^[A-Za-z][A-Za-z0-9-]{0,63}$/
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes.
 const control = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g
@@ -37,11 +40,15 @@ export interface ScorecardCache {
 
 export interface ScorecardOptions {
   cache: ScorecardCache
+  /** ISO 8601 of when this audit began: only GitHub's answer since then confirms the repository is public. */
+  collectedAt: string
   fetch?: typeof fetch
   now?: () => number
   signal?: AbortSignal
   /** The user chose Re-audit: reuse a cached answer for 10 minutes instead of a day. */
   force?: boolean
+  /** How long the request may take; 8 seconds unless a test shortens it. */
+  timeoutMs?: number
 }
 
 function failure(reason: UnavailableReason, message: string): Fact<never> {
@@ -114,22 +121,28 @@ async function cappedText(response: Response): Promise<string | null> {
 }
 
 /**
- * Reads Scorecard's results for `repo`. Returns null, without any request, unless GitHub confirmed
- * the repository is public (`details`). A 404 is cached as `not_found`; a network failure or an
- * unreadable answer falls back to a cached answer of any age.
+ * Reads Scorecard's results for `repo`. Returns null, without any request, unless GitHub's answer
+ * during this audit (`details`, not a cached one reused) confirmed the repository is public. A 404 is
+ * cached as `not_found`; a network failure or an unreadable answer falls back to a cached answer of any age.
  */
 export async function readScorecard(
   repo: RepoRef,
   details: Fact<GitHubRepo>,
-  { cache, fetch: request = fetch, now = Date.now, signal, force = false }: ScorecardOptions,
+  {
+    cache,
+    collectedAt,
+    fetch: request = fetch,
+    now = Date.now,
+    signal,
+    force = false,
+    timeoutMs = defaultTimeoutMs,
+  }: ScorecardOptions,
 ): Promise<Fact<Scorecard> | null> {
-  if (!details.ok || details.value.visibility !== 'public') return null
-  if (!segment.test(repo.owner) || !segment.test(repo.name) || repo.name === '.' || repo.name === '..')
+  if (!confirmedPublic(details, collectedAt)) return null
+  const path = `/projects/github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
+  const url = new URL(path, scorecardOrigin)
+  if (!ownerPattern.test(repo.owner) || !namePattern.test(repo.name) || url.pathname !== path)
     return failure('error', 'This repository name cannot be sent to OpenSSF Scorecard.')
-  const url = new URL(
-    `/projects/github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`,
-    scorecardOrigin,
-  )
   const saved = await cache.get().catch(() => undefined)
   signal?.throwIfAborted()
   const cached = saved ? { ...saved.fact, cachedAt: saved.fetchedAt } : null
@@ -159,7 +172,7 @@ export async function readScorecard(
     await cache.set({ fact, fetchedAt: new Date(now()).toISOString() }).catch(() => {})
     return fact
   }
-  if (code !== 200 || (response.url && new URL(response.url).origin !== scorecardOrigin)) {
+  if (code !== 200 || (response.url && response.url !== url.href)) {
     await response.body?.cancel().catch(() => {})
     return code === 429
       ? fallback('rate_limited', 'OpenSSF Scorecard is limiting requests.')

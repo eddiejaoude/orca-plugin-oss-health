@@ -97,7 +97,7 @@ The panel is desktop-only and English-only.
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
    | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
-   | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time, only while the `scorecard` setting is on (section 7) | repository |
+   | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time. Written only after a request to Scorecard, so only while the `scorecard` setting is on; read only while it is on and the audit confirmed the repository is public. Turning the setting off doesn't delete it: it stays, unread, until a later answer overwrites it or eviction removes it (section 7) | repository |
    | `auth` | `{ ghCli: boolean }` | global |
    | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers (section 8) | workspace |
 
@@ -470,12 +470,18 @@ evidence follows section 3.
 - One GitHub client, pinned to `https://api.github.com`, sends only `GET` requests. It sends no token to any
   other host, and it never follows redirects off `api.github.com`.
 - The panel never renders repository text as HTML. Preact escapes text, and nothing uses `dangerouslySetInnerHTML`.
-- There is no telemetry or analytics. The plugin talks to two network hosts: `api.github.com`, and
-  `api.securityscorecards.dev` for opt-in OpenSSF Scorecard results.
-- **OpenSSF Scorecard** (setting `scorecard`, off by default). While it is off, nothing is sent to
-  `api.securityscorecards.dev`. While it is on, after the GitHub evidence, the worker sends one
-  `GET /projects/github.com/{owner}/{repo}` there, and only when GitHub confirmed the repository is public:
-  never for a private or internal repository, or when its visibility is unknown. A separate client is pinned
+- There is no telemetry or analytics. The only network hosts are `api.github.com` and
+  `api.securityscorecards.dev`; the plugin contacts no other host.
+- **OpenSSF Scorecard** (setting `scorecard`, off by default). `api.securityscorecards.dev` is allowed only
+  while the `scorecard` setting is on, only for a repository that GitHub's answer during this audit (not a
+  cached one) confirmed is public, only with `GET`, sending nothing but the repository's owner and name in the
+  path, and never with a token or any other credential. The worker reads the setting at every audit. After
+  the GitHub evidence it sends one `GET /projects/github.com/{owner}/{repo}`, and only when `GET /repos/{o}/{r}`
+  answered `public` during this audit: a fresh response, or a 304 that revalidated the stored one. A stored
+  answer reused without asking GitHub (within its 10-minute reuse, or of any age when GitHub is limiting
+  requests or unreachable) does not count, so the section then says nothing was sent; so does a private or
+  internal repository, or unknown visibility. The owner and name must match GitHub's rules (owner
+  `[A-Za-z0-9-]{1,39}`, name `[A-Za-z0-9._-]{1,100}` and not `.` or `..`). A separate client is pinned
   to that origin and path. It sends no `Authorization` header, cookie or other credential, follows no
   redirect (a 3xx is "not available"), and gives up after 8 seconds. The answer is untrusted API text: the
   body is capped at 512 KiB, the shape is validated (the repository must match; at most 50 checks; scores

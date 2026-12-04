@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { available, emptyRepo, unavailable } from '../core/fixtures.ts'
-import type { Fact, GitHubRepo } from '../core/types.ts'
-import { readScorecard, type ScorecardCacheEntry, scorecardLimits } from './scorecard.ts'
+import type { Fact, GitHubRepo, RepoRef } from '../core/types.ts'
+import {
+  readScorecard,
+  type ScorecardCacheEntry,
+  type ScorecardOptions,
+  scorecardLimits,
+} from './scorecard.ts'
 
 const repo = { owner: 'acme', name: 'widget', fullName: 'acme/widget' }
 const publicRepo = available(emptyRepo())
 const now = Date.parse('2026-06-01T12:00:00Z')
+/** When the audit began: GitHub's answer must be from then on. */
+const collectedAt = new Date(now - 1000).toISOString()
 const body = {
   date: '2026-05-25T01:39:13Z',
   repo: { name: 'github.com/acme/widget', commit: 'abc' },
@@ -24,7 +31,12 @@ interface Seen {
   init: RequestInit | undefined
 }
 
-function harness(answer: (url: URL) => Response | Promise<Response>, stored?: ScorecardCacheEntry) {
+type ReadOptions = Partial<Pick<ScorecardOptions, 'force' | 'signal' | 'timeoutMs'>> & { target?: RepoRef }
+
+function harness(
+  answer: (url: URL, init?: RequestInit) => Response | Promise<Response>,
+  stored?: ScorecardCacheEntry,
+) {
   const seen: Seen[] = []
   const cache = {
     entry: stored,
@@ -35,24 +47,84 @@ function harness(answer: (url: URL) => Response | Promise<Response>, stored?: Sc
   }
   const fetch: typeof globalThis.fetch = async (input, init) => {
     seen.push({ url: String(input), init })
-    return answer(new URL(String(input)))
+    return answer(new URL(String(input)), init)
   }
-  const read = (details: Fact<GitHubRepo> = publicRepo, force = false) =>
-    readScorecard(repo, details, { cache, fetch, now: () => now, force })
+  const read = (details: Fact<GitHubRepo> = publicRepo, { target = repo, ...options }: ReadOptions = {}) =>
+    readScorecard(target, details, { cache, collectedAt, fetch, now: () => now, ...options })
   return { seen, cache, read }
 }
 
-test('asks nothing about a repository GitHub has not confirmed is public', async () => {
+test('asks nothing about a repository GitHub has not confirmed, during this audit, is public', async () => {
   for (const details of [
     available(emptyRepo({ visibility: 'private' })),
     available(emptyRepo({ visibility: 'internal' })),
     unavailable<GitHubRepo>('network'),
     unavailable<GitHubRepo>('not_found'),
+    // A stored "public" reused because GitHub was limiting requests or unreachable: it may be private now.
+    { ...publicRepo, cachedAt: '2026-05-02T12:00:00.000Z' },
+    // Reused within the GitHub client's 10-minute window, without asking GitHub.
+    { ...publicRepo, cachedAt: new Date(now - 5 * 60 * 1000).toISOString() },
   ]) {
     const { seen, read } = harness(() => assert.fail('No request may be made'))
     assert.equal(await read(details), null)
     assert.equal(seen.length, 0)
   }
+})
+
+test('GitHub revalidating its stored "public" during this audit (a 304) counts as confirmation', async () => {
+  const { seen, read } = harness(() => Response.json(body))
+  assert.equal((await read({ ...publicRepo, cachedAt: new Date(now).toISOString() }))?.ok, true)
+  assert.equal(seen.length, 1)
+})
+
+test('refuses names outside GitHub’s rules, so the request never leaves the pinned path', async () => {
+  for (const [owner, name] of [
+    ['..', 'widget'],
+    ['.', 'widget'],
+    ['ac.me', 'widget'],
+    ['acme', '..'],
+    ['acme', '.'],
+    ['acme', 'wid/get'],
+    ['acme', 'wid?get'],
+    ['', 'widget'],
+    ['a'.repeat(40), 'widget'],
+  ] as const) {
+    const { seen, read } = harness(() => assert.fail('No request may be made'))
+    const fact = await read(publicRepo, { target: { owner, name, fullName: `${owner}/${name}` } })
+    assert.equal(fact?.ok === false && fact.reason, 'error', `${owner}/${name}`)
+    assert.equal(seen.length, 0, `${owner}/${name}`)
+  }
+  const dotted = harness(() => Response.json({ ...body, repo: { name: 'github.com/acme/.github' } }))
+  assert.equal(
+    (await dotted.read(publicRepo, { target: { owner: 'acme', name: '.github', fullName: 'acme/.github' } }))
+      ?.ok,
+    true,
+  )
+  assert.equal(dotted.seen[0]?.url, 'https://api.securityscorecards.dev/projects/github.com/acme/.github')
+})
+
+test('the timeout applies on the worker’s path, where the audit passes its own signal', {
+  timeout: 3000,
+}, async () => {
+  const audit = new AbortController()
+  // Settles only when the request's signal aborts. `Promise.withResolvers` is newer than the ES2023 lib.
+  const hang = (_: URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+    })
+  const fresh = harness(hang)
+  const fact = await fresh.read(publicRepo, { signal: audit.signal, timeoutMs: 20 })
+  assert.equal(fact?.ok === false && fact.reason, 'network')
+  assert.equal(audit.signal.aborted, false)
+
+  const fetchedAt = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const stored: ScorecardCacheEntry = {
+    fact: { ok: true, value: { date: '2026-05-25T01:39:13.000Z', score: 5, checks: [] } },
+    fetchedAt,
+  }
+  const fallback = harness(hang, stored)
+  const reused = await fallback.read(publicRepo, { signal: audit.signal, timeoutMs: 20 })
+  assert.equal(reused?.ok && reused.cachedAt, fetchedAt)
 })
 
 test('sends one credential-free GET to the pinned host and narrows the answer', async () => {
@@ -128,6 +200,22 @@ test('malformed, mismatched and oversized answers are unavailable, never results
     ['another repository', () => Response.json({ ...body, repo: { name: 'github.com/acme/other' } })],
     ['no date', () => Response.json({ ...body, date: 'yesterday' })],
     [
+      'a repeated check',
+      () =>
+        Response.json({
+          ...body,
+          checks: [
+            { name: 'Fuzzing', score: 10, reason: '' },
+            { name: 'Fuzzing', score: 0, reason: '' },
+          ],
+        }),
+    ],
+    [
+      'an answer from another URL',
+      () =>
+        Object.defineProperty(Response.json(body), 'url', { value: 'https://api.securityscorecards.dev/x' }),
+    ],
+    [
       'too many checks',
       () =>
         Response.json({
@@ -173,13 +261,13 @@ test('reuses an answer for a day, or 10 minutes on Re-audit, and falls back to i
   assert.equal((await reused.read())?.cachedAt, fetchedAt)
 
   const refreshed = harness(() => Response.json(body), stored)
-  const fresh = await refreshed.read(publicRepo, true)
+  const fresh = await refreshed.read(publicRepo, { force: true })
   assert.equal(refreshed.seen.length, 1)
   assert.equal(fresh?.ok && fresh.value.score, 7.1)
   assert.equal(fresh?.cachedAt, undefined)
 
   const offline = harness(() => Promise.reject(new TypeError('fetch failed')), stored)
-  const fallback = await offline.read(publicRepo, true)
+  const fallback = await offline.read(publicRepo, { force: true })
   assert.equal(fallback?.ok && fallback.cachedAt, fetchedAt)
 
   const nothing = harness(() => Promise.reject(new TypeError('fetch failed')))

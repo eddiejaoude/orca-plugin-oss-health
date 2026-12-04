@@ -994,11 +994,9 @@ export function Dashboard({
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
                 {state.history ? <History history={state.history} /> : null}
-                {state.report.besideScore
-                  ?.filter(({ id }) => state.scorecard || id !== scorecardSectionId)
-                  .map((section) => (
-                    <BesideScore key={section.id} section={section} actions={actions} />
-                  ))}
+                {state.report.besideScore?.map((section) => (
+                  <BesideScore key={section.id} section={section} actions={actions} />
+                ))}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

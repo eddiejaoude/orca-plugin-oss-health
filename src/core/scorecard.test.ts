@@ -68,7 +68,7 @@ test('shows Scorecard’s score, run date, checks and reasons, dated and apart f
   )
 })
 
-test('not scanned, unreachable, private and unconfirmed repositories say so in one sentence', () => {
+test('not scanned, unreachable, private, unconfirmed and stale-confirmed repositories say so in one sentence', () => {
   const cases: [RepoSnapshot, RegExp][] = [
     [{ ...emptySnapshot(), scorecard: unavailable('not_found') }, /has not scanned this repository/],
     [{ ...emptySnapshot(), scorecard: unavailable('network') }, /Can’t reach api\.securityscorecards\.dev/],
@@ -90,6 +90,15 @@ test('not scanned, unreachable, private and unconfirmed repositories say so in o
     [
       { ...emptySnapshot({ github: { repo: unavailable('network') } }), scorecard: null },
       /could not confirm/,
+    ],
+    [
+      {
+        ...emptySnapshot({
+          github: { repo: { ...available(emptyRepo()), cachedAt: '2026-05-02T12:00:00.000Z' } },
+        }),
+        scorecard: available(results),
+      },
+      /came from the cache, not this audit, so nothing was sent/,
     ],
   ]
   for (const [snapshot, message] of cases) {
