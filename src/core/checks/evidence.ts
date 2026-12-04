@@ -120,12 +120,12 @@ const fixedPlaceholders = /\[INSERT |<(?:your|project)/i
 const todoLine = /^[^\S\n\r\u2028\u2029]*TODO:[^\S\n\r\u2028\u2029]*$/im
 
 /**
- * `{{…}}` opening in prose: not in a code span or fenced block, and not a GitHub Actions expression
- * (`${{ … }}`). Every `{{` before the first `}` after it shares that `}`, so a failed opening skips past it.
+ * `{{…}}` not written as a GitHub Actions expression (`${{ … }}`) and, in Markdown, opening outside code.
+ * Every `{{` before the first `}` after it shares that `}`, so a failed opening skips past it.
  */
-function hasTemplateBraces(text: string): boolean {
+function hasTemplateBraces(text: string, markdown: boolean): boolean {
   if (!text.includes('{{')) return false
-  const code = codeRanges(text)
+  const code = markdown ? codeRanges(text) : []
   let range = 0
   for (let from = 0; ; ) {
     const open = text.indexOf('{{', from)
@@ -160,12 +160,15 @@ function withoutHtmlComments(text: string): string {
   }
 }
 
-/** Empty once comments and headings are removed, or holding one of the placeholder patterns. */
-export function isTemplate(text: string): boolean {
+/**
+ * Empty once comments and headings are removed, or holding one of the placeholder patterns. Set
+ * `markdown: false` for other formats, such as the YAML of CITATION.cff, whose indentation is not code.
+ */
+export function isTemplate(text: string, { markdown = true } = {}): boolean {
   return (
     fixedPlaceholders.test(text) ||
     todoLine.test(text) ||
-    hasTemplateBraces(text) ||
+    hasTemplateBraces(text, markdown) ||
     !withoutHtmlComments(text)
       .replace(/^\s{0,3}#{1,6}\s.*$/gm, '')
       .trim()

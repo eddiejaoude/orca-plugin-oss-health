@@ -65,6 +65,7 @@ test('reads hostile community files in linear time', () => {
     (size) => `Report.\n${' '.repeat(size)}TODO`,
     (size) => `Report.\n${'   # '.repeat(size / 5)}`,
     (size) => `Report ${'{{'.repeat(size / 2)}`,
+    (size) => `Report ${'{{'.repeat(size / 2)}} `,
     (size) => `Report ${'{{ }'.repeat(size / 4)}`,
     (size) => `Report ${'${{'.repeat(size / 3)}`,
     (size) => `Report {{ ${'` '.repeat(size / 2)}`,

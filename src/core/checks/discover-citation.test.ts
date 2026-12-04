@@ -38,6 +38,16 @@ test('warns when a readable CITATION.cff is empty or still holds placeholders', 
     '# Generated skeleton\n',
     '#comment without a space\n#another\n',
     'cff-version: 1.2.0\nauthors:\n  - name: [INSERT AUTHOR]',
+    [
+      'cff-version: 1.2.0',
+      'message: Cite it',
+      'title: Widget',
+      'authors:',
+      '    # Replace with the real authors',
+      '    - family-names: "{{ family_name }}"',
+      '      given-names: "{{ given_name }}"',
+    ].join('\n'),
+    'cff-version: 1.2.0\npreferred-citation:\n\n    title: "{{ title }}"\n    type: article',
   ]) {
     const outcome = run(emptySnapshot({ files: { 'CITATION.cff': text } }))
     assert.equal(outcome.status, 'warn', JSON.stringify(text))

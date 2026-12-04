@@ -146,7 +146,8 @@ export function signalValue<K extends SignalId>(
  * samples do the same work over the same amount of memory when the scan is linear; the best of each
  * counts. The 256 KiB scan must finish within 100 ms and, once above 5 ms, take at most 3 times as long
  * as the eight smaller ones: about as long when linear, 8 times as long when quadratic. After three rounds
- * it stops once that holds, and a busy machine gets up to ten rounds to find undisturbed samples.
+ * it stops once that holds, and a busy machine gets up to ten rounds to find undisturbed samples. A 256 KiB
+ * scan over 1 s, ten times the limit, fails at once: no busy machine slows a linear scan that much.
  */
 export function linearTimeProblem(
   input: (size: number) => string,
@@ -164,6 +165,7 @@ export function linearTimeProblem(
     start = performance.now()
     scan(large)
     largeTime = Math.min(largeTime, performance.now() - start)
+    if (largeTime > 1000) break
   }
   if (linear()) return undefined
   return `${JSON.stringify(large.slice(0, 12))}…: ${largeTime.toFixed(1)} ms once at 256 KiB, ${smallTime.toFixed(1)} ms for eight at 32 KiB`

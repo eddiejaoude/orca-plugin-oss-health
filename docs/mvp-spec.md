@@ -369,8 +369,9 @@ The community engagement metrics follow the
 
 - **Placeholder patterns:**
   - `[INSERT ` (case-insensitive);
-  - `{{` … `}}`, opening outside code (code spans within a paragraph, list item, heading or table row;
-    fenced and indented code blocks) and not as `${{` (a GitHub Actions expression);
+  - `{{` … `}}`, not as `${{` (a GitHub Actions expression) and, in Markdown, opening outside code (code
+    spans within a paragraph, list item, heading or table row; fenced and indented code blocks).
+    `CITATION.cff` is YAML, so it gets no code rules;
   - `<your` / `<project` (case-insensitive);
   - `TODO:` on a line of its own;
   - a body that is only HTML comments and headings.

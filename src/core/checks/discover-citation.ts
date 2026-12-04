@@ -77,8 +77,9 @@ export const citation = fileRule(
     if (exact) {
       const text = readContent(ctx, exact)
       if (text === null) return outcome('pass', `${citationPath} found; content not checked.`, [exact])
-      // YAML comments may quote BibTeX, whose `{{…}}` titles are not template placeholders.
-      if (isTemplate(text.replace(/^[ \t]*#.*$/gm, ''))) {
+      // YAML comments may quote BibTeX, whose `{{…}}` titles are not template placeholders, and YAML
+      // indentation is structure, not Markdown code.
+      if (isTemplate(text.replace(/^[ \t]*#.*$/gm, ''), { markdown: false })) {
         return outcome('warn', `${citationPath} is empty or still contains template placeholders.`, [exact])
       }
       return outcome('pass', `${citationPath} found.`, [exact])
