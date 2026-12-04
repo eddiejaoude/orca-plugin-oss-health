@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { type TestContext, test } from 'node:test'
 import { setTimeout as delay, setImmediate as nextTurn } from 'node:timers/promises'
-import { mockHost, mountWorker, type TestWorker } from 'orca/testing'
+import { hostError, mockHost, mountWorker, type TestWorker } from 'orca/testing'
 import { workspaceKey } from '../src/local/workspace.ts'
 import { registerAuditWorker } from '../src/plugin/audit-worker.ts'
 
@@ -34,6 +34,8 @@ async function setup(
     cliAvailable?: () => Promise<boolean>
     cliToken?: () => Promise<string | null>
     projectId?: string | null
+    kind?: 'worktree' | 'folder'
+    create?: () => unknown
   } = {},
 ) {
   const root = await realpath(await mkdtemp(`${tmpdir()}/oss-health-worker-`))
@@ -42,7 +44,7 @@ async function setup(
   const row = {
     id: 'fixture-ws',
     path: root,
-    kind: 'folder',
+    kind: options.kind ?? 'worktree',
     hostId,
     projectId: options.projectId === undefined ? 'fixture-project' : options.projectId,
     name: 'Widget',
@@ -60,7 +62,7 @@ async function setup(
       'secrets.protection': { status: options.protection === false ? 'unavailable' : 'os-keyring' },
       'agents.list': { agents: [] },
       'agent.launch': { terminalId: 'handed-off-terminal' },
-      'workspace.create': { workspaceId: 'fix-ws', terminalId: 'fix-terminal' },
+      'workspace.create': options.create ?? { workspaceId: 'fix-ws', terminalId: 'fix-terminal' },
     },
     settings: { autoAudit: options.autoAudit ?? false, agent: 'codex' },
     storage: options.cliEnabled ? { auth: { ghCli: true } } : {},
@@ -450,15 +452,15 @@ test('a single or grouped fix starts once in its own new worktree, even while a 
   })
   if (single.kind !== 'ready') assert.fail(single.reason)
   assert.equal(single.startDisabledReason, undefined)
+  assert.equal(single.baseBranch, 'main')
   assert.match(single.prompt, /^Branch: the current branch$/m)
   const outcomes = await Promise.allSettled([
     worker.request('agent.start', { workspaceKey, previewId: single.previewId }),
     worker.request('agent.start', { workspaceKey, previewId: single.previewId }),
   ])
-  assert.deepEqual(
-    outcomes.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])),
-    [{ place: 'worktree', terminalId: 'fix-terminal' }],
-  )
+  const started = outcomes.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+  assert.equal(started.length, 1)
+  assert.equal(started[0]?.terminalId, 'fix-terminal')
 
   const group = await worker.request('prompt.preview', {
     workspaceKey,
@@ -476,31 +478,45 @@ test('a single or grouped fix starts once in its own new worktree, even while a 
     [single.prompt, group.prompt].map((prompt) => ({
       projectId: 'fixture-project',
       hostId: 'local',
+      baseBranch: 'main',
       agent: 'codex',
       prompt,
     })),
   )
   assert.match(created[0]?.name ?? '', /^oss-health-docs-readme-[0-9a-f]{6}$/)
+  assert.equal(started[0]?.place === 'worktree' && started[0].worktreeName, created[0]?.name)
   assert.match(created[1]?.name ?? '', /^oss-health-2-fixes-[0-9a-f]{6}$/)
   assert.equal(host.callsOf('agent.launch').length, 1)
 })
 
-test('a worktree hand-off needs an Orca project, and a stale or empty selection is refused', async (t) => {
-  const { worker, host, workspaceKey } = await setup(t, { projectId: null })
+for (const [label, options] of [
+  ['a workspace with no project', { projectId: null }],
+  ['a folder in a folder project', { kind: 'folder', projectId: 'folder-project' }],
+] as const) {
+  test(`a worktree hand-off is disabled for ${label}`, async (t) => {
+    const { worker, host, workspaceKey } = await setup(t, options)
+    await worker.request('state.get', {})
+    await worker.request('audit.run', { workspaceKey })
+    await finished(worker)
+    const preview = await worker.request('prompt.preview', {
+      workspaceKey,
+      checkIds: ['docs.readme'],
+      place: 'worktree',
+    })
+    if (preview.kind !== 'ready') assert.fail(preview.reason)
+    assert.match(preview.startDisabledReason ?? '', /no Git project/)
+    await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: preview.previewId }), {
+      code: 'not_permitted',
+    })
+    assert.equal(host.callsOf('workspace.create').length, 0)
+  })
+}
+
+test('a stale or empty selection is refused', async (t) => {
+  const { worker, workspaceKey } = await setup(t)
   await worker.request('state.get', {})
   await worker.request('audit.run', { workspaceKey })
   await finished(worker)
-  const preview = await worker.request('prompt.preview', {
-    workspaceKey,
-    checkIds: ['docs.readme'],
-    place: 'worktree',
-  })
-  if (preview.kind !== 'ready') assert.fail(preview.reason)
-  assert.match(preview.startDisabledReason ?? '', /no Git project/)
-  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: preview.previewId }), {
-    code: 'not_permitted',
-  })
-  assert.equal(host.callsOf('workspace.create').length, 0)
   const stale = await worker.request('prompt.preview', {
     workspaceKey,
     checkIds: ['docs.readme', 'retired.check'],
@@ -510,6 +526,104 @@ test('a worktree hand-off needs an Orca project, and a stale or empty selection 
   await assert.rejects(worker.request('prompt.preview', { workspaceKey, checkIds: [], place: 'worktree' }), {
     code: 'invalid_params',
   })
+})
+
+async function audited(t: TestContext, options: Parameters<typeof setup>[1] = {}) {
+  const context = await setup(t, options)
+  await context.worker.request('state.get', {})
+  await context.worker.request('audit.run', { workspaceKey: context.workspaceKey })
+  await finished(context.worker)
+  const preview = async (checkId: string) => {
+    const result = await context.worker.request('prompt.preview', {
+      workspaceKey: context.workspaceKey,
+      checkIds: [checkId],
+      place: 'worktree',
+    })
+    if (result.kind !== 'ready') assert.fail(result.reason)
+    return result
+  }
+  return { ...context, preview }
+}
+
+test('while Orca is still creating a worktree, even after the panel gave up, no second one starts', async (t) => {
+  let called = false
+  const { worker, host, workspaceKey, preview } = await audited(t, {
+    // Orca waits for setup and the agent; this stands for a create that outlasts the panel's request.
+    create: async () => {
+      called = true
+      await delay(200)
+      return { workspaceId: 'fix-ws', terminalId: 'fix-terminal' }
+    },
+  })
+  const first = await preview('docs.readme')
+  const pending = worker.request('agent.start', { workspaceKey, previewId: first.previewId })
+  // Bounded wait for the worker to reach workspace.create; a new preview before then replaces the first.
+  for (let attempt = 0; attempt < 100 && !called; attempt += 1) await nextTurn()
+  assert.ok(called)
+  const second = await preview('docs.license-file')
+  assert.match(second.startDisabledReason ?? '', /still creating the worktree/)
+  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: second.previewId }), {
+    code: 'not_permitted',
+  })
+  await pending
+  assert.equal((await preview('docs.license-file')).startDisabledReason, undefined)
+  assert.equal(host.callsOf('workspace.create').length, 1)
+})
+
+test('a failed worktree start says what to do in Orca and needs a fresh preview', async (t) => {
+  const { worker, workspaceKey, preview } = await audited(t, {
+    create: () => {
+      throw hostError('action_failed', 'agent exited before it was ready; the workspace was created: ws-9')
+    },
+  })
+  const ready = await preview('docs.readme')
+  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: ready.previewId }), {
+    code: 'action_failed',
+    message: /Orca created the new worktree, but the agent did not start/,
+  })
+  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: ready.previewId }), {
+    code: 'conflict',
+  })
+  assert.equal((await preview('docs.readme')).startDisabledReason, undefined)
+})
+
+test('an override to another repository disables a worktree start as well', async (t) => {
+  const { worker, host, workspaceKey } = await setup(t, {
+    remoteUrl: 'git@github.com:acme/widget.git',
+    fetch: async (input) => {
+      const { pathname } = new URL(String(input))
+      if (pathname === '/repos/acme/other')
+        return Response.json({
+          visibility: 'public',
+          default_branch: 'main',
+          description: null,
+          homepage: null,
+          topics: [],
+          archived: false,
+          fork: false,
+          has_issues: true,
+          has_discussions: false,
+        })
+      if (pathname === '/repos/acme/other/git/trees/main')
+        return Response.json({ tree: [{ path: 'index.js', type: 'blob' }], truncated: false })
+      return new Response(null, { status: 404 })
+    },
+  })
+  await worker.request('state.get', {})
+  await worker.request('target.override', { workspaceKey, fullName: 'acme/other' })
+  await worker.request('audit.run', { workspaceKey })
+  await finished(worker)
+  const preview = await worker.request('prompt.preview', {
+    workspaceKey,
+    checkIds: ['docs.readme'],
+    place: 'worktree',
+  })
+  if (preview.kind !== 'ready') assert.fail(preview.reason)
+  assert.match(preview.startDisabledReason ?? '', /different repository/)
+  await assert.rejects(worker.request('agent.start', { workspaceKey, previewId: preview.previewId }), {
+    code: 'not_permitted',
+  })
+  assert.equal(host.callsOf('workspace.create').length, 0)
 })
 
 test('only one audit runs while GitHub is in flight', async (t) => {

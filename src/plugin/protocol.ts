@@ -124,12 +124,19 @@ export type PromptPreview =
       length: number
       /** Agent id from the `agent` setting. */
       agent: string
-      /** The focused workspace, which a new worktree branches from. */
+      /** The focused workspace, in whose Orca project a new worktree is created. */
       workspaceName: string
       /**
+       * For `worktree`: the focused workspace's branch, which the new branch starts from, when it
+       * passes the §8 branch pattern. Null: Orca's default base for the project. Uncommitted
+       * changes in the focused workspace are not in it.
+       */
+      baseBranch: string | null
+      /**
        * Set when **Start agent** is disabled, with the reason the sheet shows: the audit is of a
-       * fork's parent, an agent from an earlier hand-off still works in this workspace, or Orca
-       * cannot create a worktree for this workspace. **Copy prompt** stays available.
+       * fork's parent, an agent from an earlier hand-off still works in this workspace, Orca
+       * cannot create a worktree for this workspace, or it is still creating one for an earlier
+       * hand-off. **Copy prompt** stays available.
        */
       startDisabledReason?: string
     }
@@ -195,15 +202,19 @@ declare module 'orca' {
     /**
      * Starts exactly one agent with the previewed prompt, where the preview said. Rejects a
      * disabled preview with `not_permitted`, and a changed focus, an unknown, replaced or used
-     * preview, or an active hand-off in the workspace with `conflict`. Consume the preview (and
-     * for `workspace`, reserve the workspace) before awaiting `agent.launch` or
-     * `workspace.create`, so overlapping requests cannot launch twice. If launch rejects, release
-     * the reservation, show the error, and keep **Copy prompt** available. A retry needs a fresh
-     * preview. `terminalId` is the agent's terminal when Orca names it.
+     * preview, an active hand-off in the workspace, or a worktree still being created for it with
+     * `conflict`. Consume the preview and reserve the workspace before awaiting `agent.launch` or
+     * `workspace.create`, so overlapping requests cannot launch twice. A worktree reservation
+     * lasts until `workspace.create` settles, even when the panel's request has timed out, so a
+     * retry cannot create a second worktree. If launch rejects, release the reservation, show the
+     * error, and keep **Copy prompt** available. A retry needs a fresh preview. `terminalId` is the
+     * agent's terminal when Orca names it; `worktreeName` is the name given to a new worktree.
      */
     'agent.start': {
       input: WorkspaceRequest & { previewId: string }
-      output: { place: HandoffPlace; terminalId: string | null }
+      output:
+        | { place: 'workspace'; terminalId: string }
+        | { place: 'worktree'; terminalId: string | null; worktreeName: string }
     }
     'report.markdown': {
       input: WorkspaceRequest & { reportId: string }

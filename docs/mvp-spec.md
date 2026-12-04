@@ -22,7 +22,7 @@ The MVP is one panel that, for the repository in the focused Orca workspace:
 4. Lets the user exclude a check, with a reason, for one repository (section 5).
 5. Exports the audit as Markdown (section 8).
 6. Hands one file-change recommendation at a time to an Orca coding agent, after the user previews the prompt,
-   or copies the prompt.
+   or copies the prompt. Phase 2 adds grouped recommendations and a new worktree per hand-off (section 8).
 7. Re-audits on demand and shows the change from the previous audit of the same workspace.
 
 Private repositories are in scope (this repository is one), with explicit authentication (section 7).
@@ -450,6 +450,10 @@ evidence follows section 3.
   other host, and it never follows redirects off `api.github.com`.
 - The panel never renders repository text as HTML. Preact escapes text, and nothing uses `dangerouslySetInnerHTML`.
 - There is no telemetry or analytics. The only network host is `api.github.com`.
+- The plugin never writes to the audited repository or to GitHub itself. The one exception is a hand-off
+  to a new worktree: only after the user chooses **Start agent** with **New worktree** does the worker ask
+  Orca (`workspace.create`) to create a branch and worktree in the focused workspace's project, named from
+  constants. Every file change is the agent's, after the user starts it (section 8).
 
 ## 8. Agent hand-off and export
 
@@ -465,9 +469,20 @@ evidence follows section 3.
     refused while the first agent is still working.
   - **A new worktree:** `workspace.create` with `agent` and `prompt`, in the focused workspace's Orca project
     and host, so each fix lands on its own branch. A hand-off still working in the focused workspace doesn't
-    block it. The worktree is named `oss-health-<check id>-<6 hex>`, or `oss-health-<n>-fixes-<6 hex>` for a
-    group: constants and random characters, never repository text. **Start agent** is disabled with the
-    reason when Orca's host API is older than 1.8 or `workspace.list` names no project for the workspace.
+    block it. The new branch starts from the focused workspace's branch (`baseBranch`) when that branch
+    passes the branch pattern below, else from Orca's default base for the project; uncommitted changes in
+    the focused workspace are not in it, and the sheet says so. The worktree is named
+    `oss-health-<check id>-<6 hex>`, or `oss-health-<n>-fixes-<6 hex>` for a group: constants and random
+    characters, never repository text. **Start agent** is disabled with the reason when Orca's host API is
+    older than 1.8, when the focused workspace is not a `worktree` row with a `projectId` in
+    `workspace.list` (Orca refuses worktrees for folder workspaces and folder projects), or while an earlier
+    `workspace.create` for this workspace is still running.
+  - `workspace.create` waits for the project's setup script and the agent, so the panel gives `agent.start`
+    the longest request timeout (120 s) and says Orca is creating the worktree while it waits. If the
+    request still times out, the sheet closes with a notice instead of offering a retry, and the worker
+    keeps refusing another worktree for the workspace until Orca answers, so a retry cannot create a second
+    one. Orca's errors for a setup script that needs a decision, or an agent that failed after the worktree
+    was created, are shown as what to do in Orca.
 - **The prompt is a static template per check plus three typed parameters.** No other repository text and no
   API text goes into a prompt: no README excerpts, issue titles or descriptions.
   - **Repository:** owner `^[A-Za-z0-9-]{1,39}$` and name `^[A-Za-z0-9._-]{1,100}$`, joined by `/`. When there

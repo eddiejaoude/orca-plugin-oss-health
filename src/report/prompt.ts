@@ -37,6 +37,11 @@ function list(values: string[]): string {
   return values.length < 2 ? values.join('') : `${values.slice(0, -1).join(', ')} and ${values.at(-1)}`
 }
 
+/** The branch when it passes the §8 branch pattern, else null. */
+export function safeBranch(branch: string | null): string | null {
+  return branch && branchPattern.test(branch) && !branch.includes('..') ? branch : null
+}
+
 /**
  * Builds the agent prompt for one `file` recommendation, or one prompt for several
  * (docs/mvp-spec.md §8): each check's static template plus the validated repository and branch and
@@ -59,7 +64,7 @@ export function buildPrompt(
   }
   const shared = {
     repo: repo ? `${repo.owner}/${repo.name}` : 'this repository',
-    branch: branch && branchPattern.test(branch) && !branch.includes('..') ? branch : 'the current branch',
+    branch: safeBranch(branch) ?? 'the current branch',
   }
   const sections = selected.map((check) => {
     const values: Record<string, string> = { ...shared, paths: check.agentPaths.join(', ') }

@@ -374,20 +374,22 @@ export function Handoff({
       {fixes.length > 1 ? (
         <fieldset class="handoff-group">
           <legend>Fixes in this prompt</legend>
-          {fixes.map(({ checkId, title }) => {
-            const checked = selected.includes(checkId)
-            return (
-              <label class="checkbox-line" key={checkId}>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={starting || (checked && selected.length === 1)}
-                  onChange={() => toggle(checkId)}
-                />
-                {title}
-              </label>
-            )
-          })}
+          <div class="handoff-fixes">
+            {fixes.map(({ checkId, title }) => {
+              const checked = selected.includes(checkId)
+              return (
+                <label class="checkbox-line" key={checkId}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={starting || (checked && selected.length === 1)}
+                    onChange={() => toggle(checkId)}
+                  />
+                  {title}
+                </label>
+              )
+            })}
+          </div>
           <p class="hint">Group related fixes into one prompt of up to 4,096 characters.</p>
         </fieldset>
       ) : null}
@@ -433,11 +435,23 @@ export function Handoff({
         <p class="hint">{ready.startDisabledReason}</p>
       ) : ready?.place === 'worktree' ? (
         <p class="hint">
-          Orca creates a new branch and worktree, and the agent works there in the background. Audit that
-          workspace to see its changes.
+          Orca creates a new branch from{' '}
+          {ready.baseBranch
+            ? ready.baseBranch.replace(/^refs\/heads\//, '')
+            : 'the project’s default base branch'}{' '}
+          in a new worktree, and the agent works there in the background. Uncommitted changes here are not
+          included.{' '}
+          {remote
+            ? 'Changes appear in the next audit after they reach the default branch.'
+            : 'Audit that workspace to see its changes.'}
         </p>
       ) : remote && ready ? (
         <p class="hint">Changes appear in the next audit after they reach the default branch.</p>
+      ) : null}
+      {starting && ready?.place === 'worktree' ? (
+        <p class="hint" role="status">
+          Orca is creating the worktree and running the project’s setup. This can take a minute.
+        </p>
       ) : null}
       {error ? (
         <p class="inline-error" role="alert">

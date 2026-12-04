@@ -170,16 +170,29 @@ function App() {
     const workspaceKey = keyFor(live.current)
     if (!workspaceKey) return false
     try {
-      const result = await orca.plugin.request('agent.start', { workspaceKey, previewId })
+      // A new worktree waits for the project's setup script and the agent: allow the longest request.
+      const result = await orca.plugin.request(
+        'agent.start',
+        { workspaceKey, previewId },
+        { timeoutMs: 120_000 },
+      )
       if (result.place === 'workspace') {
         terminal.current = result.terminalId
         setNotice('Agent started. Review its changes before keeping them.')
       } else {
-        setNotice('Agent started in a new worktree. Review its branch before keeping the changes.')
+        setNotice(
+          `Agent started in the new worktree ${result.worktreeName}. Review its branch before keeping the changes.`,
+        )
       }
       closeModal()
       return true
     } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'timeout') {
+        // The worker is still waiting for Orca, and refuses another worktree until it answers.
+        setNotice('Orca is still creating the worktree and starting the agent. Look for it in Orca shortly.')
+        closeModal()
+        return false
+      }
       setHandoffError(problemText(error))
       return false
     }

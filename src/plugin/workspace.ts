@@ -8,7 +8,10 @@ import type { Preferences } from './storage.ts'
 
 export interface Workspace {
   id: string
-  /** Orca's project and host for the workspace, which `workspace.create` takes; null when Orca names none. */
+  /**
+   * Orca's Git project for the workspace, which `workspace.create` takes. Null for a folder
+   * workspace, even one in a folder project: Orca refuses worktrees for folder projects.
+   */
   projectId: string | null
   hostId: string | null
   info: WorkspaceInfo
@@ -33,7 +36,8 @@ export async function resolveWorkspace(orca: OrcaWorkerApi, git?: GitReader): Pr
     remote,
   }
   const emptyRemote = { kind: 'none', host: null } as const
-  const place = { id: row.id, projectId: row.projectId ?? null, hostId: row.hostId }
+  const projectId = row.kind === 'worktree' ? (row.projectId ?? null) : null
+  const place = { id: row.id, projectId, hostId: row.hostId }
   if (remote) return { ...place, info, root: null, detected: null, remote: emptyRemote }
   const fact = await findRepositoryRoot(row, git)
   const root = fact.ok ? fact.value : null

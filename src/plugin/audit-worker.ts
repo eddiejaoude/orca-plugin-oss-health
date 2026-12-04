@@ -21,7 +21,7 @@ import type { GitReader } from '../local/git.ts'
 import { parseRepoRef } from '../local/remotes.ts'
 import { collectWorktree } from '../local/worktree.ts'
 import { reportFilename, toMarkdown } from '../report/markdown.ts'
-import { buildPrompt, PromptError, type PromptFix } from '../report/prompt.ts'
+import { buildPrompt, PromptError, type PromptFix, safeBranch } from '../report/prompt.ts'
 import type {
   AuditProgress,
   AuditTarget,
@@ -99,6 +99,24 @@ function launchFailed(error: unknown): never {
   refuse(code, error instanceof Error ? redactSecrets(error.message) : 'The coding agent did not start.')
 }
 
+/** Orca words `workspace.create` errors for plugin authors; say what the user can do in Orca instead. */
+function worktreeFailed(error: unknown): never {
+  const message = error instanceof Error ? error.message : ''
+  if (/setup script needs a decision/i.test(message)) {
+    refuse(
+      'action_failed',
+      'Orca needs you to decide whether this project’s setup script runs. Create a workspace for the project in Orca once, then try again.',
+    )
+  }
+  if (/workspace was created/i.test(message)) {
+    refuse(
+      'action_failed',
+      'Orca created the new worktree, but the agent did not start. Open the new workspace in Orca and start the agent there.',
+    )
+  }
+  launchFailed(error)
+}
+
 function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): GitHubEvidence {
   return {
     auth,
@@ -163,6 +181,10 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
   const panelFocus = new Map<string, string | null>()
   const previews = new Map<string, Preview>()
   const starting = new Set<string>()
+  /** Workspaces whose `workspace.create` is still running, even after the panel's request timed out. */
+  const creating = new Set<string>()
+  /** The latest `prompt.preview` per workspace key; only the latest may store its preview. */
+  const previewTurns = new Map<string, number>()
   let focusedKey: string | null = null
   let authQueue = Promise.resolve()
   let auth: AuthStatus = {
@@ -493,6 +515,8 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       return 'This version of Orca cannot start an agent in a new worktree. Update Orca, or use this workspace.'
     if (!sel.workspace.projectId)
       return 'Orca has no Git project for this workspace, so it cannot create a worktree for it.'
+    if (creating.has(sel.workspace.info.key))
+      return 'Orca is still creating the worktree for your last hand-off. Wait for it to appear in Orca, then preview again.'
   }
 
   orca.panels.handle('state.get', async (_, { panel }): Promise<PanelState> => {
@@ -606,10 +630,13 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     ) {
       refuse('invalid_params', 'Choose the recommendations to hand to an agent.')
     }
+    // Take the turn before any await, so a slower, older request cannot replace a newer preview.
+    const turn = (previewTurns.get(input.workspaceKey) ?? 0) + 1
+    previewTurns.set(input.workspaceKey, turn)
+    previews.delete(input.workspaceKey)
     const sel = await guarded(input)
     const key = sel.workspace.info.key
     const record = await stored(key)
-    previews.delete(key)
     const current = record && sameRepo(record.latest.repo, sel.target.repo) ? record : null
     const fixes: PromptFix[] = []
     for (const id of checkIds) {
@@ -619,7 +646,11 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       fixes.push({ check, result })
     }
     if (!current || fixes.length !== checkIds.length) {
-      return { kind: 'refused', checkIds, reason: 'This recommendation is not in the current audit.' }
+      return {
+        kind: 'refused',
+        checkIds,
+        reason: 'A recommendation you chose is no longer in the current audit.',
+      }
     }
     let prompt: string
     try {
@@ -655,15 +686,18 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       length: prompt.length,
       agent,
       workspaceName: sel.workspace.info.name,
+      baseBranch: place === 'worktree' ? safeBranch(sel.workspace.info.branch) : null,
       ...(startDisabledReason ? { startDisabledReason } : {}),
     }
-    previews.set(key, {
-      panel: panel.id,
-      workspaceId: sel.workspace.id,
-      repo: sel.target.repo,
-      audit: current.latest,
-      ready,
-    })
+    if (previewTurns.get(key) === turn) {
+      previews.set(key, {
+        panel: panel.id,
+        workspaceId: sel.workspace.id,
+        repo: sel.target.repo,
+        audit: current.latest,
+        ready,
+      })
+    }
     return ready
   })
   orca.panels.handle('agent.start', async (input, { panel }) => {
@@ -683,7 +717,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
     ) {
       refuse('conflict', 'Preview this recommendation again before starting an agent.')
     }
-    const { place, agent, prompt, checkIds, startDisabledReason } = preview.ready
+    const { place, agent, prompt, checkIds, baseBranch, startDisabledReason } = preview.ready
     if (startDisabledReason) refuse('not_permitted', startDisabledReason)
     if (place === 'worktree') {
       // Each fix gets its own branch, so a hand-off in this workspace does not block it.
@@ -691,17 +725,22 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
       if (!projectId || worktreeUnavailable(sel))
         refuse('conflict', 'Preview this recommendation again before starting an agent.')
       previews.delete(key)
+      creating.add(key)
+      const name = worktreeName(checkIds)
       try {
         const created = await orca.host.call('workspace.create', {
           projectId,
           ...(hostId ? { hostId } : {}),
-          name: worktreeName(checkIds),
+          name,
+          ...(baseBranch ? { baseBranch } : {}),
           agent,
           prompt,
         })
-        return { place, terminalId: created.terminalId ?? null }
+        return { place, terminalId: created.terminalId ?? null, worktreeName: name }
       } catch (error) {
-        launchFailed(error)
+        worktreeFailed(error)
+      } finally {
+        creating.delete(key)
       }
     }
     if ((await agentBusy(sel, record)) || starting.has(key) || previews.get(key) !== preview) {
