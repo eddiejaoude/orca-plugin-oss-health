@@ -168,8 +168,9 @@ The community profile endpoint is not used at runtime. It returns `null` for YAM
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
 **File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
-SUPPORT, CHANGELOG, the root `package.json` and the root `CITATION.cff`, at most 256 KiB each. Inherited
-files and repository-tree files have no contents. Section 4 says what each check does without them.
+SUPPORT, CHANGELOG, FUNDING.yml (or `.yaml`), the root `package.json` and the root `CITATION.cff`, at most
+256 KiB each. Inherited files and repository-tree files have no contents. Section 4 says what each check
+does without them.
 
 ### GitHub requests
 
@@ -271,8 +272,19 @@ The calibrated weights total 54:
 | Release management | 5 |
 
 Community engagement and Repository configuration are not scored in the MVP. Community engagement shows
-two unscored signals that come from requests the audit already makes: open good first issues, and days since
-the last commit.
+unscored signals that come from evidence the audit already collects: open good first issues, days since the
+last commit, and the funding file. The funding file is `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub
+show a Sponsor button. It is found like any inheritable file (section 3): in `.github/`, the root or `docs/`
+of the worktree or the default branch's tree, else in the same places in the owner's `.github` repository.
+Within one folder `FUNDING.yaml` wins over `FUNDING.yml`, as on GitHub: of about 1,150 repositories with a
+`FUNDING.yaml`, 10 also have a `FUNDING.yml` in `.github/`, and in the only one where the two differ
+([krewire/krewire](https://github.com/krewire/krewire)) GitHub's Sponsor button follows `FUNDING.yaml`
+(checked 2026-12-04). The folder order comes first, so `.github/FUNDING.yml` still wins over a root
+`FUNDING.yaml`. GitHub's documentation names only `.github/FUNDING.yml`, but GitHub shows the button for
+the other places and for `.yaml` too. It is reported as present or absent, with its provenance and, when its
+content was read, the platforms it names. Only the platform keys GitHub recognises (its documented table,
+plus `lfx_crowdfunding`) are matched and recorded, never the usernames or URLs beside them. Many healthy
+projects don't take funding, so it is never a check.
 
 **Constants** (part of each check and of `rulesetVersion`):
 
@@ -609,7 +621,7 @@ report. A changed workspace, target or report requires a new export action. The 
 2. The score under the same gates as the panel: no number below the coverage gate, the "Partial audit"
    label in the middle band, and coverage and `ignoredShare` always.
 3. The change since the previous audit, if there was one.
-4. The category table.
+4. The category table, then the unscored community signals.
 5. The recommendations, in priority order.
 6. Every check's status with provenance, and ignored checks with their reason kind and note.
 7. The count of passing checks whose evidence isn't on the default branch yet.

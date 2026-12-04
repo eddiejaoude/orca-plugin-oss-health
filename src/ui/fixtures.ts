@@ -13,6 +13,7 @@ const files = {
   'SECURITY.md': 'Use private reporting to contact a maintainer.',
   'package.json': '{}',
   '.github/workflows/check.yml': 'name: Check',
+  '.github/FUNDING.yml': 'github: [northstar]\nopen_collective: toolkit\n',
 }
 const fixture = emptySnapshot({
   files,

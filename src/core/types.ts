@@ -123,9 +123,9 @@ export interface Worktree {
   dirty: boolean
   listing: FileListing
   /**
-   * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT and CHANGELOG files
-   * found in the listing, and the root `package.json` and `CITATION.cff`, keyed by path, each capped at
-   * 256 KiB. A file that could not be read is missing here.
+   * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT, CHANGELOG and
+   * FUNDING.yml (or `.yaml`) files found in the listing, and the root `package.json` and `CITATION.cff`,
+   * keyed by path, each capped at 256 KiB. A file that could not be read is missing here.
    */
   contents: Record<string, string>
 }
@@ -542,8 +542,12 @@ export interface AuditReport {
   categories: CategoryScore[]
   results: CheckResult[]
   recommendations: PrioritisedRecommendation[]
-  /** Unscored community signals from requests the audit already makes. */
-  signals: { goodFirstIssues: number | null; daysSinceLastCommit: number | null }
+  /**
+   * Unscored community signals, in display order: facts shown beside the score that change neither the
+   * score, coverage nor `rulesetVersion`. Reports saved before signals became a list hold
+   * `LegacySignals`; read either through `listSignals` in `signals.ts`.
+   */
+  signals: Signal[] | LegacySignals
   /**
    * Results reported beside the score, never in it: they change neither the score, coverage nor
    * `rulesetVersion` (docs/architecture.md). Absent in reports saved before this field existed.
@@ -602,4 +606,61 @@ export interface BesideScoreSection {
     ranAt?: string
   }
   items: BesideScoreItem[]
+}
+
+// ---------------------------------------------------------------------------------------------
+// Unscored signals
+
+/** The platform keys GitHub recognises in `FUNDING.yml`, the only ones a report records. */
+export type FundingPlatform =
+  | 'community_bridge'
+  | 'github'
+  | 'issuehunt'
+  | 'ko_fi'
+  | 'liberapay'
+  | 'open_collective'
+  | 'patreon'
+  | 'tidelift'
+  | 'polar'
+  | 'buy_me_a_coffee'
+  | 'thanks_dev'
+  | 'lfx_crowdfunding'
+  | 'custom'
+
+/** `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub show a Sponsor button. */
+export interface FundingSignal {
+  /** The file GitHub reads, here or inherited from the owner's `.github` repository; null when absent. */
+  file: FileEvidence | null
+  /**
+   * The recognised platforms the file names, in display order. Never the values beside them
+   * (usernames, URLs). Null when there is no file or its content wasn't read: inherited and
+   * repository-tree files never are, and a local file can be unreadable.
+   */
+  platforms: FundingPlatform[] | null
+}
+
+/** Each signal's value by id. A new signal adds an entry here, in `collectSignals` and in `describeSignal`. */
+export interface SignalValues {
+  /** Open issues labelled `good first issue`, counted up to 5. */
+  'good-first-issues': number
+  /** Whole days since the default branch's last commit. */
+  'days-since-last-commit': number
+  funding: FundingSignal
+}
+
+export type SignalId = keyof SignalValues
+
+/**
+ * One unscored signal: its value, or null when its evidence was unavailable. `reason` says why, when
+ * a fact was unavailable; it is absent on reports saved before it existed, and for a value that is
+ * null by itself (no commits yet).
+ */
+export type Signal = {
+  [K in SignalId]: { id: K; value: SignalValues[K] | null; reason?: UnavailableReason }
+}[SignalId]
+
+/** `AuditReport.signals` as reports saved before signals became a list hold it. */
+export interface LegacySignals {
+  goodFirstIssues: number | null
+  daysSinceLastCommit: number | null
 }

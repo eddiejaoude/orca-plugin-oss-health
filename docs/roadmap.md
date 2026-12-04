@@ -11,12 +11,12 @@ or telemetry. The [project brief](project-brief.md) has the reasoning behind eac
 - Markdown export, and implementation prompts you review before starting an Orca coding agent.
 - Private repositories with an explicit token or GitHub CLI opt-in.
 - Since v0.1.0, on `main` for the next release: the
-  [SUPPORT file check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/27) and the
-  [CITATION.cff check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/28).
+  [SUPPORT file check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/27), the
+  [CITATION.cff check](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/28), and an unscored
+  [funding information signal](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/29).
 
 ## Next: more checks and deeper Orca integration
 
-- New check: [funding information](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/29).
 - [Audit history and trends](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/14).
 - [A new worktree per fix, and grouped fixes](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/15).
 - [Admin-scoped repository configuration checks](https://github.com/eddiejaoude/orca-plugin-oss-health/issues/16).

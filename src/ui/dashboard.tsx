@@ -1,5 +1,6 @@
 import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
+import { listSignals } from '../core/signals.ts'
 import type {
   AuditReport,
   BesideScoreSection,
@@ -10,6 +11,7 @@ import type {
 } from '../core/types.ts'
 import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
+import { describeSignal } from '../report/signals.ts'
 import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { scorecardNote } from './scorecard-note.ts'
@@ -367,22 +369,34 @@ function CategorySummary({ report }: { report: AuditReport }) {
             )
           })}
       </div>
-      <div class="signals">
-        <div>
-          <span>Good first issues</span>
-          <strong>{report.signals.goodFirstIssues ?? '—'}</strong>
+      <section aria-labelledby="signals-heading">
+        <div class="signals-heading">
+          <h3 id="signals-heading">Community engagement</h3>
+          <span class="chip">Not scored</span>
         </div>
-        <div>
-          <span>Last commit</span>
-          <strong>
-            {report.signals.daysSinceLastCommit === null
-              ? '—'
-              : report.signals.daysSinceLastCommit === 0
-                ? 'Today'
-                : `${report.signals.daysSinceLastCommit}d`}
-          </strong>
+        <div class="signals">
+          {listSignals(report.signals)
+            .map(describeSignal)
+            .map(({ id, label, value, details }) => (
+              <div key={id} data-wide={details.length ? '' : undefined}>
+                <span class="signal-note">{label}</span>
+                <strong>
+                  {value ?? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span class="sr-only">Not verified</span>
+                    </>
+                  )}
+                </strong>
+                {details.map((text) => (
+                  <p class="signal-note" key={text}>
+                    {text}
+                  </p>
+                ))}
+              </div>
+            ))}
         </div>
-      </div>
+      </section>
     </section>
   )
 }

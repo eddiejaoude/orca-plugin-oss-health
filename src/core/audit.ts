@@ -4,6 +4,7 @@ import { rulesetVersion } from './ruleset.ts'
 import { type RunOptions, runChecks } from './runner.ts'
 import { scorecardSection } from './scorecard.ts'
 import { prioritise, scoreResults } from './scoring.ts'
+import { collectSignals } from './signals.ts'
 import type { AuditReport, CheckDefinition, Fact, RepoSnapshot, SourceStatus } from './types.ts'
 
 function sourceStatus(fact: Fact<unknown>): SourceStatus {
@@ -22,7 +23,7 @@ export function buildReport(
   const branch = github.defaultBranch.ok ? github.defaultBranch.value : null
   const empty = github.defaultBranch.ok && branch === null
   const { score, categories, results } = scoreResults(runChecks(checks, snapshot, options), { empty })
-  const { goodFirstIssues, auth, rateLimit } = github
+  const { auth, rateLimit } = github
   const githubFacts = [
     github.repo,
     github.defaultBranch,
@@ -52,12 +53,7 @@ export function buildReport(
     categories,
     results,
     recommendations: prioritise(results, checks, repo),
-    signals: {
-      goodFirstIssues: goodFirstIssues.ok ? goodFirstIssues.value : null,
-      daysSinceLastCommit: branch
-        ? Math.max(0, Math.floor((options.now.getTime() - Date.parse(branch.lastCommitAt)) / 86_400_000))
-        : null,
-    },
+    signals: collectSignals(snapshot, options.now),
     besideScore: [repositorySettingsSection(github, repo), scorecardSection(snapshot)].filter(
       (section) => section !== null,
     ),

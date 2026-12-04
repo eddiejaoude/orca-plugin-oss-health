@@ -4,18 +4,20 @@ import { isAbsolute, join } from 'node:path'
 import { supportQuery } from '../core/checks/evidence.ts'
 import { type FileQuery, selectFiles } from '../core/files.ts'
 import { isAuditDirectory, isAuditFile, maxListedFiles } from '../core/listing.ts'
+import { fundingQueries } from '../core/signals.ts'
 import type { Fact, FileListing, Worktree } from '../core/types.ts'
 import { type GitReader, readGit } from './git.ts'
 import { classifyWorkspace } from './workspace.ts'
 
 const maxContentBytes = 256 * 1024
-const contentQueries: readonly FileQuery[][] = [
+const contentQueries: readonly (readonly FileQuery[])[] = [
   [{ communityStems: ['README'] }],
   [{ communityStems: ['CONTRIBUTING'] }],
   [{ communityStems: ['CODE_OF_CONDUCT'] }],
   [{ communityStems: ['SECURITY'] }],
   [supportQuery],
   [{ names: ['CHANGELOG*', 'HISTORY*', 'RELEASES*', 'NEWS*'] }],
+  fundingQueries,
   [{ names: ['package.json'], locations: ['root'] }],
   [{ names: ['CITATION.cff'], locations: ['root'] }],
 ]

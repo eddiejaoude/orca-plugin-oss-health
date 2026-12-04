@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { emptySnapshot } from '../core/fixtures.ts'
+import { emptySnapshot, signalValue } from '../core/fixtures.ts'
 import type { GitHubEvidence } from '../core/types.ts'
 import { resolveAuth } from './auth.ts'
 import { type CacheEntry, createClient } from './client.ts'
@@ -118,7 +118,7 @@ for (const [scenario, count, status, reason] of [
     }
     const { github } = await collectGitHubEvidence(createClient({ cache, fetch: request }), repo)
     const report = buildReport(checks, emptySnapshot({ github }), { now: new Date(now) })
-    assert.equal(report.signals.goodFirstIssues, count)
+    assert.equal(signalValue(report.signals, 'good-first-issues'), count)
     assert.equal(report.results.find(({ id }) => id === 'contrib.good-first-issues')?.status, status)
     assert.equal(github.goodFirstIssues.ok ? null : github.goodFirstIssues.reason, reason)
     const pageRequests = calls.filter(({ url }) => url.pathname.endsWith('/issues'))

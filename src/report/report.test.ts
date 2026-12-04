@@ -3,9 +3,11 @@ import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { available, emptyRepo, emptySnapshot, fixtureNow, unavailable } from '../core/fixtures.ts'
-import type { FileCheck, RepoRef } from '../core/types.ts'
+import { listSignals } from '../core/signals.ts'
+import type { FileCheck, FundingPlatform, RepoRef, RepoSnapshot, Signal } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
 import { buildPrompt, PromptError } from './prompt.ts'
+import { describeSignal } from './signals.ts'
 
 const snapshot = emptySnapshot()
 const doc = checks.find((check): check is FileCheck => check.fix === 'file' && check.id === 'docs.readme')
@@ -232,6 +234,74 @@ test('Markdown reports repository settings beside the score, or that they need a
     workspaceName: 'Widget',
   })
   assert.doesNotMatch(local, /Reported beside the score|Repository settings/)
+})
+
+test('Markdown lists the unscored signals, with only documented funding platforms', () => {
+  const report = buildReport(
+    checks,
+    emptySnapshot({
+      files: {
+        '.github/FUNDING.yml': 'github: octocat\ncustom: ["https://www.paypal.me/octocat"]\nevil: x\n',
+      },
+      github: { goodFirstIssues: available(3) },
+    }),
+    { now: fixtureNow },
+  )
+  const markdown = toMarkdown(report, { workspaceName: 'Widget' })
+  const section = markdown.slice(
+    markdown.indexOf('## Community engagement (not scored)'),
+    markdown.indexOf('## Recommendations'),
+  )
+  assert.match(section, /These signals never change the score\./)
+  assert.match(section, /- Good first issues: \*\*3\*\*/)
+  assert.match(section, /- Last commit: \*\*2 days ago\*\*/)
+  assert.match(
+    section,
+    /- Funding file: \*\*Present\*\* · \.github\/FUNDING\.yml, committed on main · Platforms&#58; GitHub Sponsors, Custom link/,
+  )
+  assert.doesNotMatch(markdown, /octocat|paypal|evil/)
+  const legacy = toMarkdown(
+    { ...report, signals: { goodFirstIssues: null, daysSinceLastCommit: 0 } },
+    { workspaceName: 'Widget' },
+  )
+  assert.match(legacy, /- Good first issues: \*\*Not verified\*\*\n- Last commit: \*\*Today\*\*\n\n/)
+})
+
+test('funding platforms say why they were not checked, and unknown signals never break the export', () => {
+  const details = (snapshot: RepoSnapshot) =>
+    listSignals(buildReport(checks, snapshot, { now: fixtureNow }).signals)
+      .map(describeSignal)
+      .find(({ id }) => id === 'funding')?.details
+  // A local copy that could not be read: listed, but missing from the worktree's contents.
+  const local = emptySnapshot({ files: { 'README.md': '# Widget' } })
+  if (!local.worktree.ok) throw new Error('Worktree fixture is unavailable')
+  local.worktree.value.listing.files.push({ path: '.github/FUNDING.yml', committed: true })
+  assert.deepEqual(details(local), [
+    '.github/FUNDING.yml, committed on main',
+    'Platforms not checked: the file could not be read',
+  ])
+  assert.deepEqual(details(emptySnapshot({ ownerDefaults: ['FUNDING.yml'] })), [
+    'FUNDING.yml, inherited from acme/.github',
+    'Platforms not checked: only local files are read',
+  ])
+  const report = buildReport(checks, emptySnapshot(), { now: fixtureNow })
+  const signals = [...listSignals(report.signals), { id: 'time-to-first-response', value: 4 }] as Signal[]
+  const markdown = toMarkdown({ ...report, signals }, { workspaceName: 'Widget' })
+  assert.match(markdown, /- Funding file: \*\*Absent\*\*\n\n## Recommendations/)
+})
+
+test('funding platforms this version doesn’t know are left out of the rendered list', () => {
+  const file = {
+    path: '.github/FUNDING.yml',
+    source: 'worktree',
+    ref: 'main',
+    repository: null,
+    committed: true,
+  } as const
+  const view = (platforms: string[]) =>
+    describeSignal({ id: 'funding', value: { file, platforms: platforms as FundingPlatform[] } }).details[1]
+  assert.equal(view(['github', 'some_new_platform']), 'Platforms: GitHub Sponsors')
+  assert.equal(view(['some_new_platform']), 'Names no recognised platform')
 })
 
 test('Markdown lists OpenSSF Scorecard results with their run and read dates, as inert text', () => {

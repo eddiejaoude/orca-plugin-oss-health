@@ -132,6 +132,30 @@ gets a section that says nothing was sent. A report
 made with the setting on keeps the section in storage; while the setting is off the worker leaves it out of
 the report it sends the panel and of the export (`shownReport`).
 
+## Unscored signals
+
+`AuditReport.signals` lists community facts the panel shows under "Community engagement · Not scored" and
+the export under "Community engagement (not scored)", after the category table. Each `Signal` is an `id` and
+a typed value, or null with an optional `reason` (an `UnavailableReason`) when its evidence was unavailable;
+`SignalValues` in `src/core/types.ts` maps each id to its value type. `collectSignals` in
+`src/core/signals.ts` builds them from the snapshot, so they need no request of their own, and
+`describeSignal` in `src/report/signals.ts` phrases them for both renderers from structured values only. A
+new signal adds an entry to `SignalValues`, one line to `collectSignals` and one case to `describeSignal`.
+Why a signal is missing belongs in `reason`, on `Signal` itself, never inside a signal's value; anything
+more a signal needs, such as a recommendation, is another optional field on `Signal`.
+
+Signals change neither the score, coverage, categories nor `rulesetVersion`, and no check reads them.
+Reports saved before signals became a list hold `{ goodFirstIssues, daysSinceLastCommit }`; `listSignals`
+reads either shape, and leaves out ids this version doesn't know, so a report saved by a newer version
+(the plugin slot is shared between builds) still renders.
+
+The funding signal finds `FUNDING.yml` or `FUNDING.yaml` with the file matcher in `.github/`, the root, then
+`docs/`, inheritable from the same places in the owner's `.github` repository. Within one folder
+`FUNDING.yaml` wins, as GitHub does (docs/mvp-spec.md §4), so the lookup uses one query per folder and name
+instead of the matcher's shorter-name preference; other community files are unaffected. Only a local
+worktree's copy is read, and only its top-level keys are matched against the platforms GitHub recognises.
+The report keeps those keys, never the values beside them.
+
 ## Storage
 
 The keys, from [the MVP specification](mvp-spec.md) §2.7, which also sets the size limits and eviction. Raw

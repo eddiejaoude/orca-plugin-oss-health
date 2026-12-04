@@ -1,11 +1,15 @@
 // Snapshot builders for tests. `emptySnapshot()` is a public GitHub repository with nothing in it:
 // every fact is available and every check that looks for something fails. Tests add what they need.
+import { listSignals } from './signals.ts'
 import type {
+  AuditReport,
   Fact,
   FileListing,
   GitHubEvidence,
   GitHubRepo,
   RepoSnapshot,
+  SignalId,
+  SignalValues,
   UnavailableReason,
   Worktree,
 } from './types.ts'
@@ -108,4 +112,13 @@ export function emptySnapshot(
     worktree: unavailable('remote_workspace'),
     repoTree: available(listing('repo-tree', options.repoTree)),
   }
+}
+
+/** One signal's value: null when it was not verified, undefined when the report doesn't hold it. */
+export function signalValue<K extends SignalId>(
+  signals: AuditReport['signals'],
+  id: K,
+): SignalValues[K] | null | undefined {
+  // A generic id doesn't narrow the union, so the matched value is cast to its id's type.
+  return listSignals(signals).find((signal) => signal.id === id)?.value as SignalValues[K] | null | undefined
 }
