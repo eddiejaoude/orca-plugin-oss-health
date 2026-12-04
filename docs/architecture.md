@@ -209,5 +209,7 @@ The GitHub token is kept only in Orca's encrypted `secrets`, under `githubToken`
 
 The panel is an HTML page (`src/ui/index.html`) that loads `main.tsx`, which Orca transpiles. Orca compiles
 JSX to `orca/jsx-runtime`, so an import map points that at the vendored Preact runtime in
-`src/ui/vendor/preact`. Panel design tokens derive from Orca's `--orca-*` variables, so styles, including
-status colours, update with the live light or dark theme. Status text and icons do not rely on colour alone.
+`src/ui/vendor/preact`. Panel design tokens derive from Orca's `--orca-*` variables, so styles update with the
+live light or dark theme. The status palette (pass, warn, fail) is the exception: fixed colours with separate
+light and dark values, because frames get no success or warning token. Status text and icons do not rely on
+colour alone.

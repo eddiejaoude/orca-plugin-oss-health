@@ -742,10 +742,10 @@ The quality bar is "feels like Apple and Vercel". These are the checks that make
   all checks, and a footer with the source and auth state. Settings live in a sheet. It works from 320 to
   640 px wide.
 - **Scales.** A type scale of 11, 12, 13, 15, 20 and 32 px, and a 4 px spacing grid.
-- **Colour.** Panel design tokens come from Orca's `--orca-*` theme variables. Frames have no dedicated
-  success or warning token: pass blends the primary colour with the foreground, warning uses the
-  foreground, and fail blends destructive with foreground. Check status labels and icons identify the
-  outcome without relying on colour. The tokens follow Orca's live theme.
+- **Colour.** Colours come from the `--orca-*` tokens and one accent, with one exception: the status palette.
+  Frames get no success or warning token, and Orca's default primary is neutral, so pass, warn and fail use
+  fixed colours with separate light and dark values (`src/ui/styles/base.css`). Each status colour pairs
+  with an icon and text, never colour alone.
 - **Accessibility.** WCAG 2.2 AA contrast for text and status colours against `--orca-background` and
   `--orca-card` in Orca's default light and default dark themes. Every control is reachable by keyboard,
   with a visible focus ring. Respect `prefers-reduced-motion`. Landmarks and labels for screen readers.
