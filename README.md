@@ -69,6 +69,11 @@ audit from the last 10 minutes, switch workspace with the panel open or change t
 With automatic auditing off, choose **Re-audit** in the panel whenever you want to refresh. A manual
 re-audit refreshes local evidence where available and may still reuse cached GitHub evidence.
 
+Turn on **Show OpenSSF Scorecard** to see [OpenSSF Scorecard](https://scorecard.dev) results for a public
+repository beside the score: Scorecard's overall score, each check's score and reason, the date of
+Scorecard's run and when the plugin read it. They are never part of the score or the recommendations. It
+is off by default.
+
 ## How the score works
 
 The score measures verified project practices, not popularity, code quality or security certification.
@@ -97,7 +102,14 @@ read-only **Metadata**, **Contents** and **Issues** for the repositories you cho
 **Administration** is optional: it is only needed to check classic branch protection under **Repository
 settings**), or opt into your existing GitHub CLI login. Settings detects `gh` automatically without
 checking or reading its login.
-The plugin sends only `GET` requests to `api.github.com`, even if the CLI token can write.
+The plugin contacts only two hosts, `api.github.com` and `api.securityscorecards.dev`, and sends them only
+`GET` requests, even if the CLI token can write.
+
+`api.securityscorecards.dev` is contacted only while **Show OpenSSF Scorecard** is on, and only for a
+repository that GitHub's answer during this audit (not a cached one) confirmed is public. The plugin then
+sends one `GET` there with nothing but the repository's owner and name in the path, and no token, cookie or
+other credential. It keeps the answer for a day (10 minutes when you choose **Re-audit**). While the setting
+is off, or for a repository GitHub has not confirmed is public, nothing is sent there.
 
 If your credential has admin rights on the repository, the panel also shows **Repository settings**:
 branch protection, secret scanning, Dependabot security updates, merge settings and unused features. They

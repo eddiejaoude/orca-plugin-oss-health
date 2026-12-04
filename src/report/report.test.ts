@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { available, emptyRepo, emptySnapshot, fixtureNow } from '../core/fixtures.ts'
+import { available, emptyRepo, emptySnapshot, fixtureNow, unavailable } from '../core/fixtures.ts'
 import { listSignals } from '../core/signals.ts'
 import type { FileCheck, FundingPlatform, RepoRef, RepoSnapshot, Signal } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
@@ -302,4 +302,43 @@ test('funding platforms this version doesn’t know are left out of the rendered
     describeSignal({ id: 'funding', value: { file, platforms: platforms as FundingPlatform[] } }).details[1]
   assert.equal(view(['github', 'some_new_platform']), 'Platforms: GitHub Sponsors')
   assert.equal(view(['some_new_platform']), 'Names no recognised platform')
+})
+
+test('Markdown lists OpenSSF Scorecard results with their run and read dates, as inert text', () => {
+  const scorecard = {
+    date: '2026-05-25T01:39:13.000Z',
+    score: 6.4,
+    checks: [
+      { name: 'Code-Review', score: 10, reason: 'all changesets reviewed' },
+      { name: 'Fuzzing', score: 0, reason: '[click](https://evil.example) <b>now</b>' },
+    ],
+  }
+  const fresh = toMarkdown(
+    buildReport(checks, { ...snapshot, scorecard: available(scorecard) }, { now: fixtureNow }),
+    {
+      workspaceName: 'Widget',
+    },
+  )
+  assert.match(
+    fresh,
+    /### OpenSSF Scorecard\n\n.*\n\nScore 6\.4 of 10\.\n\nResults dated 2026-05-25, read 2026-06-01 12:00 UTC\.\n/,
+  )
+  assert.match(fresh, /- \*\*Passed\*\* · Code-Review — Scored 10 of 10\. all changesets reviewed/)
+  assert.match(fresh, /- \*\*Failed\*\* · Fuzzing — Scored 0 of 10\. \\\[click\\\]\\\(https&#58;/)
+  assert.doesNotMatch(fresh, /<b>|\]\(https:/)
+  const cached = toMarkdown(
+    buildReport(
+      checks,
+      { ...snapshot, scorecard: { ...available(scorecard), cachedAt: '2026-05-31T08:00:00.000Z' } },
+      { now: fixtureNow },
+    ),
+    { workspaceName: 'Widget' },
+  )
+  assert.match(cached, /Results dated 2026-05-25, read 2026-05-31 08:00 UTC from the cache\./)
+  const notScanned = toMarkdown(
+    buildReport(checks, { ...snapshot, scorecard: unavailable('not_found') }, { now: fixtureNow }),
+    { workspaceName: 'Widget' },
+  )
+  assert.match(notScanned, /### OpenSSF Scorecard\n\n.*\n\nOpenSSF Scorecard has not scanned this repository/)
+  assert.doesNotMatch(notScanned, /Score \d/)
 })

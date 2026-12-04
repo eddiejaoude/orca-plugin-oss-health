@@ -2,6 +2,7 @@ import type { JsonValue, StorageApi } from 'orca/host'
 import type { StoredOutcome } from '../core/ruleset.ts'
 import type { AuditReport, CategoryId, CheckException, CheckStatus } from '../core/types.ts'
 import type { GitHubCache } from '../github/client.ts'
+import type { ScorecardCache, ScorecardCacheEntry } from '../github/scorecard.ts'
 
 /** A check's stored status; `ignored` keeps what the check found underneath, as `ignored:pass`. */
 export type Outcome = CheckStatus | `ignored:${NonNullable<StoredOutcome['underlying']>}`
@@ -170,13 +171,13 @@ export class AuditStore {
     const bytes = sizeOf(key, value)
     const extra = bytes - (existing?.bytes ?? 0)
     if (entries.size + Number(!existing) > 900 || this.#bytes + extra > 4 * mib) {
+      const cached = (name: string) => name.startsWith('gh:') || name.startsWith('scorecard:')
       const victims = Array.from(entries).filter(
-        ([name]) => name !== key && (name.startsWith('gh:') || name.startsWith('audit:')),
+        ([name]) => name !== key && (cached(name) || name.startsWith('audit:')),
       )
       victims.sort(
         ([a, left], [b, right]) =>
-          Number(b.startsWith('gh:')) - Number(a.startsWith('gh:')) ||
-          left.updated.localeCompare(right.updated),
+          Number(cached(b)) - Number(cached(a)) || left.updated.localeCompare(right.updated),
       )
       for (const [name, entry] of victims) {
         if (entries.size + Number(!existing) < 800 && this.#bytes + extra < 3.5 * mib) break
@@ -197,6 +198,21 @@ export class AuditStore {
       set: async (key, entry) => {
         try {
           await this.save(`${prefix}${key}`, entry)
+        } catch {
+          onSaveError()
+        }
+      },
+    }
+  }
+
+  /** The narrowed OpenSSF Scorecard answer for one repository, evicted like `gh:` entries. */
+  scorecardCache(repository: string, onSaveError: () => void): ScorecardCache {
+    const key = `scorecard:${repository.toLowerCase()}`
+    return {
+      get: async () => (await this.read<ScorecardCacheEntry>(key)) ?? undefined,
+      set: async (entry) => {
+        try {
+          await this.save(key, entry)
         } catch {
           onSaveError()
         }

@@ -159,8 +159,13 @@ export function createClient({
     const key = `${credential ? scope : 'anonymous'}:${path}${options.cacheVariant ? `:${options.cacheVariant}` : ''}`
     const saved = await cache.get(key).catch(() => undefined)
     signal?.throwIfAborted()
-    // A cache key names exactly one narrowed response shape and credential scope.
-    const cached = saved ? ({ ...saved.fact, cachedAt: saved.fetchedAt } as Fact<T>) : null
+    // A cache key names exactly one narrowed response shape and credential scope. A stored fact
+    // never counts as answered in this call, even if a stored value claims it.
+    let cached: Fact<T> | null = null
+    if (saved) {
+      const { answered: _stored, ...fact } = saved.fact
+      cached = { ...fact, cachedAt: saved.fetchedAt } as Fact<T>
+    }
     if (!separateBudget && (cacheOnly || rate?.remaining === 0)) {
       return (
         cached ??
@@ -185,7 +190,7 @@ export function createClient({
     if (code === 304 && saved && cached) {
       await cache.set(key, { ...saved, etag: etag ?? saved.etag, fetchedAt: when }).catch(() => {})
       signal?.throwIfAborted()
-      return { ...cached, cachedAt: when }
+      return { ...cached, cachedAt: when, answered: true }
     }
     if (code >= 300 && code < 400)
       return failure('error', 'GitHub redirected the request. Check the repository name.')
@@ -240,7 +245,8 @@ export function createClient({
     }
     await cache.set(key, { fact, fetchedAt: when, etag }).catch(() => {})
     signal?.throwIfAborted()
-    return fact
+    // Marked after storing, so the stored fact never carries it.
+    return { ...fact, answered: true }
   }
 
   return {

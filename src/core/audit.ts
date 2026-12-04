@@ -2,6 +2,7 @@ import { redactSecrets } from './redaction.ts'
 import { repositorySettingsSection } from './repository-settings.ts'
 import { rulesetVersion } from './ruleset.ts'
 import { type RunOptions, runChecks } from './runner.ts'
+import { scorecardSection } from './scorecard.ts'
 import { prioritise, scoreResults } from './scoring.ts'
 import { collectSignals } from './signals.ts'
 import type { AuditReport, CheckDefinition, Fact, RepoSnapshot, SourceStatus } from './types.ts'
@@ -53,7 +54,9 @@ export function buildReport(
     results,
     recommendations: prioritise(results, checks, repo),
     signals: collectSignals(snapshot, options.now),
-    besideScore: [repositorySettingsSection(github, repo)].filter((section) => section !== null),
+    besideScore: [repositorySettingsSection(github, repo), scorecardSection(snapshot)].filter(
+      (section) => section !== null,
+    ),
     sources: {
       worktree: {
         ...sourceStatus(worktree),
