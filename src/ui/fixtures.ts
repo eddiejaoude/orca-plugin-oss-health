@@ -93,6 +93,50 @@ function unavailableReport(reason: UnavailableReason, message: string): AuditRep
 export const examples: { label: string; state: PanelState }[] = [
   { label: 'Public repository', state: publicState },
   {
+    label: 'Admin credential',
+    state: {
+      ...publicState,
+      auth: { ...publicState.auth, mode: 'token', tokenSaved: true },
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          github: {
+            ...snapshot.github,
+            auth: 'token',
+            repo: available(
+              emptyRepo({ topicCount: 2, hasDescription: true, license: 'MIT', hasDiscussions: true }),
+            ),
+            admin: available({
+              settings: {
+                secretScanning: true,
+                secretScanningPushProtection: false,
+                dependabotSecurityUpdates: false,
+                deleteBranchOnMerge: true,
+                allowMergeCommit: false,
+                allowSquashMerge: true,
+                allowRebaseMerge: false,
+                hasWiki: true,
+                hasProjects: false,
+              },
+              rulesets: available({
+                pullRequest: true,
+                approvals: 1,
+                statusChecks: true,
+                forcePushesBlocked: true,
+                deletionsBlocked: true,
+                complete: true,
+              }),
+              classic: null,
+              activity: available({ discussionStarted: true, wikiEdited: false, complete: true }),
+            }),
+          },
+        },
+        { now },
+      ),
+    },
+  },
+  {
     label: 'Scoring rules changed',
     state: {
       ...publicState,

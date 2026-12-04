@@ -1,6 +1,13 @@
 import { redactSecrets } from '../core/redaction.ts'
-import type { BranchInfo, GitHubRelease, GitHubRepo } from '../core/types.ts'
-import { object } from './client.ts'
+import type {
+  BranchInfo,
+  BranchRules,
+  GitHubRelease,
+  GitHubRepo,
+  RecentActivity,
+  RepoSettings,
+} from '../core/types.ts'
+import { number, object } from './client.ts'
 
 export function text(value: unknown): string {
   if (typeof value !== 'string') throw new Error('Invalid GitHub string')
@@ -17,7 +24,7 @@ function isoDate(value: unknown): string {
   return new Date(parsed).toISOString()
 }
 
-export function repoMetadata(value: unknown): GitHubRepo {
+function repoMetadata(value: unknown): GitHubRepo {
   const fields = object(value)
   const visibility = fields.visibility
   if (visibility !== 'public' && visibility !== 'private' && visibility !== 'internal') {
@@ -47,6 +54,117 @@ export function repoMetadata(value: unknown): GitHubRepo {
   }
 }
 
+/** A `{ status: 'enabled' | 'disabled' }` setting; null when GitHub did not report it. */
+function status(value: unknown): boolean | null {
+  if (!value || typeof value !== 'object') return null
+  const state = (value as Record<string, unknown>).status
+  return state === 'enabled' ? true : state === 'disabled' ? false : null
+}
+
+function flag(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null
+}
+
+export interface RepoDetails {
+  metadata: GitHubRepo
+  /** Null unless the credential has admin rights. */
+  settings: RepoSettings | null
+}
+
+export function repoDetails(value: unknown): RepoDetails {
+  const fields = object(value)
+  const metadata = repoMetadata(value)
+  const permissions = fields.permissions
+  if (
+    !permissions ||
+    typeof permissions !== 'object' ||
+    (permissions as Record<string, unknown>).admin !== true
+  ) {
+    return { metadata, settings: null }
+  }
+  const security =
+    fields.security_and_analysis && typeof fields.security_and_analysis === 'object'
+      ? (fields.security_and_analysis as Record<string, unknown>)
+      : {}
+  return {
+    metadata,
+    settings: {
+      secretScanning: status(security.secret_scanning),
+      secretScanningPushProtection: status(security.secret_scanning_push_protection),
+      dependabotSecurityUpdates: status(security.dependabot_security_updates),
+      deleteBranchOnMerge: flag(fields.delete_branch_on_merge),
+      allowMergeCommit: flag(fields.allow_merge_commit),
+      allowSquashMerge: flag(fields.allow_squash_merge),
+      allowRebaseMerge: flag(fields.allow_rebase_merge),
+      hasWiki: flag(fields.has_wiki),
+      hasProjects: flag(fields.has_projects),
+    },
+  }
+}
+
+function hasNextPage(headers: Headers): boolean {
+  return />\s*;\s*rel="next"/.test(headers.get('link') ?? '')
+}
+
+/** `GET /repos/{o}/{r}/branches/{branch}/protection`. */
+export function classicProtection(value: unknown): BranchRules {
+  const fields = object(value)
+  const reviews =
+    fields.required_pull_request_reviews == null ? null : object(fields.required_pull_request_reviews)
+  const checks = fields.required_status_checks == null ? null : object(fields.required_status_checks)
+  const listed = (list: unknown) => Array.isArray(list) && list.length > 0
+  // Classic protection blocks force pushes and deletion unless the rule allows them.
+  const allowed = (setting: unknown) => setting != null && object(setting).enabled === true
+  return {
+    pullRequest: reviews !== null,
+    approvals: reviews ? number(reviews.required_approving_review_count ?? 0) : 0,
+    statusChecks: checks !== null && (listed(checks.contexts) || listed(checks.checks)),
+    forcePushesBlocked: !allowed(fields.allow_force_pushes),
+    deletionsBlocked: !allowed(fields.allow_deletions),
+    complete: true,
+  }
+}
+
+/** `GET /repos/{o}/{r}/rules/branches/{branch}`: the active ruleset rules for one branch. */
+export function rulesetRules(value: unknown, headers: Headers): BranchRules {
+  if (!Array.isArray(value)) throw new Error('Invalid GitHub rule list')
+  const rules: BranchRules = {
+    pullRequest: false,
+    approvals: 0,
+    statusChecks: false,
+    forcePushesBlocked: false,
+    deletionsBlocked: false,
+    complete: !hasNextPage(headers),
+  }
+  for (const item of value) {
+    const rule = object(item)
+    const parameters = rule.parameters == null ? {} : object(rule.parameters)
+    if (rule.type === 'pull_request') {
+      rules.pullRequest = true
+      rules.approvals = Math.max(rules.approvals, number(parameters.required_approving_review_count ?? 0))
+    } else if (rule.type === 'required_status_checks') {
+      // As for classic protection: the rule counts only when it names at least one check.
+      const listed = parameters.required_status_checks
+      if (Array.isArray(listed) && listed.length > 0) rules.statusChecks = true
+    } else if (rule.type === 'non_fast_forward') rules.forcePushesBlocked = true
+    else if (rule.type === 'deletion') rules.deletionsBlocked = true
+  }
+  return rules
+}
+
+/** `GET /repos/{o}/{r}/events`: whether the page shows a discussion started or a wiki page edited. */
+export function recentActivity(value: unknown, headers: Headers): RecentActivity {
+  if (!Array.isArray(value)) throw new Error('Invalid GitHub event list')
+  let discussionStarted = false
+  let wikiEdited = false
+  for (const item of value) {
+    const type = object(item).type
+    if (type === 'DiscussionEvent') discussionStarted = true
+    else if (type === 'GollumEvent') wikiEdited = true
+  }
+  return { discussionStarted, wikiEdited, complete: !hasNextPage(headers) }
+}
+
 export function branchMetadata(value: unknown): BranchInfo {
   const fields = object(value)
   return {
@@ -69,7 +187,7 @@ export function firstIssuePage(value: unknown, headers: Headers): { count: numbe
   if (!Array.isArray(value)) throw new Error('Invalid GitHub issue list')
   let count = 0
   for (const item of value) if (!Object.hasOwn(object(item), 'pull_request')) count += 1
-  return { count, hasNext: />\s*;\s*rel="next"/.test(headers.get('link') ?? '') }
+  return { count, hasNext: hasNextPage(headers) }
 }
 
 export function reportingEnabled(value: unknown): boolean {

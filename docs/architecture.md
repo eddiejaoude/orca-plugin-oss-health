@@ -63,6 +63,45 @@ flowchart LR
 While the audit runs, `audit.progress` publishes available local results before GitHub collection starts.
 The full set of check results is published after GitHub collection completes, not request by request.
 
+## Reported beside the score
+
+`AuditReport.besideScore` holds results that are shown next to the score but never feed it. Each
+`BesideScoreSection` names its source, says whether that source could be read (`source`, with a reason and
+one sentence when it couldn't) and lists `BesideScoreItem`s: a title, a status (`pass`, `warn`, `fail`,
+`not_applicable` or `not_verified`), generated evidence sentences, and optional advice and link (a label
+and a URL, such as a settings page or documentation). The section's `source.cachedAt` is the age of the
+oldest reused evidence; the panel shows it under the section's description and the export prints it. The
+panel shows each section below the recommendations and the score history, labelled "Not scored", and the Markdown export lists
+them under "Reported beside the score", after the check results. `buildReport` leaves out a section that
+doesn't apply, such as Repository settings when the repository is not on GitHub, so the renderers show
+every section they get.
+
+A section never changes the score, coverage, categories, recommendations or `rulesetVersion`, and no
+scored check reads its evidence. That keeps the score independent of the credential (docs/mvp-spec.md §5).
+A new external source, such as OpenSSF Scorecard, adds its evidence to the snapshot and one more section
+builder in `src/core`, called from `buildReport`.
+
+**Repository settings** (`src/core/repository-settings.ts`) is the first section. It needs a credential
+with admin rights: `permissions.admin` on `GET /repos/{o}/{r}`, the request the audit already makes. That
+response also carries secret scanning, push protection, Dependabot security updates, delete-branch-on-merge,
+the merge methods and whether the wiki and Projects are on; the collector requests it with its own cache
+variant, since the narrowed shape includes them. With admin rights, after the public evidence, the
+collector makes at most three more requests:
+
+| Request | When | Used for |
+| --- | --- | --- |
+| `GET /repos/{o}/{r}/rules/branches/{default}?per_page=100` | the default branch is protected | active ruleset rules |
+| `GET /repos/{o}/{r}/branches/{default}/protection` | the rulesets don't require pull requests and status checks and block force pushes and deletion | classic branch protection |
+| `GET /repos/{o}/{r}/events?per_page=100` | the wiki or Discussions is on | a discussion started or a wiki page edited in the last 30 days, the window GitHub keeps |
+
+A typical worktree audit with admin rights stays within the planned budget of 8 requests; a repository-tree
+audit can make up to 14 against its plan of 12, and because the admin requests run last, only they go short. A 403 or 404
+from these requests leaves the affected item `not_verified`, never `fail`. GitHub answers 404 for classic
+protection when the branch has only rulesets, so the item then says that rules outside the rulesets were not
+verified. GitHub's REST API can't show
+whether a project is linked to a repository, so Projects that is on is `not_verified`. Without admin rights
+no extra request is made and the section says it needs them.
+
 ## Storage
 
 The keys, from [the MVP specification](mvp-spec.md) §2.7, which also sets the size limits and eviction. Raw

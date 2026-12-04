@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { emptySnapshot, fixtureNow } from '../core/fixtures.ts'
+import { available, emptyRepo, emptySnapshot, fixtureNow } from '../core/fixtures.ts'
 import type { FileCheck, RepoRef } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
 import { buildPrompt, PromptError } from './prompt.ts'
@@ -180,4 +180,56 @@ test('Markdown records excluded notes, worktree provenance and a ruleset change 
   assert.match(markdown, /in your working tree, not committed/)
   assert.match(markdown, /Passing file checks not verified on the default branch: 1/)
   assert.doesNotMatch(markdown, /Change since /)
+})
+
+test('Markdown reports repository settings beside the score, or that they need admin rights', () => {
+  const anonymous = toMarkdown(buildReport(checks, snapshot, { now: fixtureNow }), {
+    workspaceName: 'Widget',
+  })
+  assert.match(anonymous, /## Reported beside the score\n\n### Repository settings\n/)
+  assert.match(anonymous, /Needs a GitHub credential with admin rights on this repository/)
+  const settings = {
+    secretScanning: false,
+    secretScanningPushProtection: false,
+    dependabotSecurityUpdates: true,
+    deleteBranchOnMerge: true,
+    allowMergeCommit: false,
+    allowSquashMerge: true,
+    allowRebaseMerge: false,
+    hasWiki: false,
+    hasProjects: true,
+  }
+  const admin = buildReport(
+    checks,
+    emptySnapshot({
+      github: {
+        auth: 'token',
+        repo: { ...available(emptyRepo()), cachedAt: '2026-05-31T09:30:00.000Z' },
+        admin: available({ settings, rulesets: null, classic: null, activity: null }),
+      },
+    }),
+    { now: fixtureNow },
+  )
+  const markdown = toMarkdown(admin, { workspaceName: 'Widget' })
+  assert.match(
+    markdown,
+    /- \*\*Failed\*\* · Default branch protection — The default branch has no branch protection/,
+  )
+  assert.match(
+    markdown,
+    /- \*\*Failed\*\* · Secret scanning — Secret scanning is off\. Turn on secret scanning/,
+  )
+  assert.match(markdown, /- \*\*Passed\*\* · Dependabot security updates — /)
+  assert.match(markdown, /- \*\*Not verified\*\* · Projects — GitHub’s REST API can’t show/)
+  assert.match(markdown, /### Repository settings\n\n.*\n\nCached evidence from 2026-05-31 09:30 UTC\.\n/)
+  const order = ['## Check results', 'Passing file checks not verified', '## Reported beside the score']
+  const positions = order.map((text) => markdown.indexOf(text))
+  assert.deepEqual(
+    [...positions].sort((a, b) => a - b),
+    positions,
+  )
+  const local = toMarkdown(buildReport(checks, { ...emptySnapshot(), repo: null }, { now: fixtureNow }), {
+    workspaceName: 'Widget',
+  })
+  assert.doesNotMatch(local, /Reported beside the score|Repository settings/)
 })

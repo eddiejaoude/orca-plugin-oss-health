@@ -168,6 +168,58 @@ export interface GitHubEvidence {
   /** Null when the repository has no release. */
   latestRelease: Fact<GitHubRelease | null>
   rateLimit: RateLimit | null
+  /**
+   * Settings only a credential with admin rights can read. Null when the credential has no admin
+   * rights (`permissions.admin` on `GET /repos/{o}/{r}`), including anonymous audits. Reported beside
+   * the score, never read by a scored check: the score must not depend on the credential.
+   */
+  admin: Fact<AdminEvidence | null>
+}
+
+/** Repository settings from `GET /repos/{o}/{r}`; null where GitHub did not report the field. */
+export interface RepoSettings {
+  secretScanning: boolean | null
+  secretScanningPushProtection: boolean | null
+  dependabotSecurityUpdates: boolean | null
+  deleteBranchOnMerge: boolean | null
+  allowMergeCommit: boolean | null
+  allowSquashMerge: boolean | null
+  allowRebaseMerge: boolean | null
+  hasWiki: boolean | null
+  hasProjects: boolean | null
+}
+
+/** The protections that apply to the default branch, from one source. */
+export interface BranchRules {
+  pullRequest: boolean
+  /** Approving reviews a pull request needs; 0 without a pull request rule. */
+  approvals: number
+  statusChecks: boolean
+  forcePushesBlocked: boolean
+  deletionsBlocked: boolean
+  /** False when GitHub had more rules than one page: a rule not found here is unknown, not absent. */
+  complete: boolean
+}
+
+/** Recent repository events, narrowed to the feature use they show. */
+export interface RecentActivity {
+  discussionStarted: boolean
+  wikiEdited: boolean
+  /** The page held every event GitHub keeps (the last 30 days): nothing older was left out. */
+  complete: boolean
+}
+
+export interface AdminEvidence {
+  settings: RepoSettings
+  /**
+   * Active ruleset rules for the default branch. Null when not requested: the branch is not
+   * protected, has no commits, or its details are unavailable.
+   */
+  rulesets: Fact<BranchRules> | null
+  /** Classic branch protection. Null when not requested, including when rulesets cover every rule. */
+  classic: Fact<BranchRules> | null
+  /** Null when neither the wiki nor Discussions is on, so no use needs checking. */
+  activity: Fact<RecentActivity> | null
 }
 
 export interface GitHubRepo {
@@ -461,6 +513,11 @@ export interface AuditReport {
   recommendations: PrioritisedRecommendation[]
   /** Unscored community signals from requests the audit already makes. */
   signals: { goodFirstIssues: number | null; daysSinceLastCommit: number | null }
+  /**
+   * Results reported beside the score, never in it: they change neither the score, coverage nor
+   * `rulesetVersion` (docs/architecture.md). Absent in reports saved before this field existed.
+   */
+  besideScore?: BesideScoreSection[]
   sources: {
     worktree: SourceStatus & { branch?: string | null; dirty?: boolean }
     github: SourceStatus & {
@@ -470,4 +527,41 @@ export interface AuditReport {
       rateLimit: RateLimit | null
     }
   }
+}
+
+/** A status reported beside the score. */
+export type BesideScoreStatus = Exclude<CheckStatus, 'ignored' | 'error'>
+
+export interface BesideScoreItem {
+  /** Stable within its section, e.g. `secret-scanning`. */
+  id: string
+  title: string
+  status: BesideScoreStatus
+  /** Short sentences generated from structured values, as `CheckOutcome.evidence`. */
+  evidence: string[]
+  /** For `not_verified`: why, in one user-facing sentence. */
+  message?: string
+  /** For `warn` and `fail`: what to do about it, in one sentence. */
+  advice?: string
+  /** Where the user acts on it, such as the settings page or the check's documentation. */
+  link?: { label: string; url: string }
+}
+
+/**
+ * A group of results from one source that is reported beside the score, such as repository
+ * settings only an admin can read. Unavailable as a whole when its source can't be read; `message`
+ * then says why, and `items` is empty. A section that doesn't apply (no GitHub repository) is left
+ * out of the report.
+ */
+export interface BesideScoreSection {
+  /** Stable, e.g. `repository-settings`. */
+  id: string
+  title: string
+  /** One sentence: where the results come from. */
+  description: string
+  source: SourceStatus & {
+    /** ISO 8601 of the oldest cached evidence used, if any. Shown as the section's age. */
+    cachedAt?: string
+  }
+  items: BesideScoreItem[]
 }

@@ -658,6 +658,37 @@ details[open] > summary > .disclosure {
   font-size: 12px;
   background: var(--surface);
 }
+.section-note {
+  margin: -4px 0 8px;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.checks > .check-detail:first-child {
+  border-top: 0;
+}
+.checks > .check-detail > summary {
+  padding-inline-start: 10px;
+}
+.checks > .check-detail > .check-evidence {
+  padding-inline-start: 10px;
+}
+.checks > .check-detail .button {
+  margin-top: 6px;
+}
+.beside-unavailable {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.beside-unavailable > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.beside-unavailable > div {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
 .first-note {
   margin-top: 16px;
   display: flex;

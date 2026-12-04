@@ -2,6 +2,7 @@ import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
 import type {
   AuditReport,
+  BesideScoreSection,
   CategoryId,
   CheckStatus,
   FileEvidence,
@@ -676,6 +677,88 @@ function AllChecks({ state, actions }: { state: RepoState; actions: DashboardAct
   )
 }
 
+/** "Cached 5 min ago", for evidence reused from storage. */
+function cachedLabel(cachedAt: string): string {
+  const age = Math.max(1, Math.round((Date.now() - Date.parse(cachedAt)) / 60_000))
+  return `Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago`
+}
+
+function BesideScore({ section, actions }: { section: BesideScoreSection; actions: DashboardActions }) {
+  const { source, items } = section
+  const headingId = `beside-${section.id}`
+  let passed = 0
+  let tone: Tone | undefined
+  for (const { status } of items) {
+    if (status === 'pass') passed += 1
+    if (status === 'fail') tone = 'bad'
+    else if (tone !== 'bad' && (status === 'warn' || status === 'not_verified')) tone = 'warning'
+  }
+  const needsCredential = source.reason === 'unauthenticated' || source.reason === 'forbidden'
+  return (
+    <section class="section" aria-labelledby={headingId}>
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Not scored</div>
+          <h2 id={headingId}>{section.title}</h2>
+        </div>
+        <span class="chip" data-tone={source.available ? (tone ?? 'good') : undefined}>
+          {source.available
+            ? `${passed}/${items.length} passed`
+            : needsCredential
+              ? 'Needs access'
+              : 'Unavailable'}
+        </span>
+      </div>
+      <p class="section-note">
+        {section.description}
+        {source.cachedAt ? ` ${cachedLabel(source.cachedAt)}.` : ''}
+      </p>
+      {source.available ? (
+        <div class="checks">
+          {items.map((item) => (
+            <details class="check-detail" key={item.id}>
+              <summary>
+                <span>{item.title}</span>
+                <Status status={item.status} />
+              </summary>
+              <div class="check-evidence">
+                {item.message ? <p>{item.message}</p> : null}
+                {item.evidence.map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+                {item.advice ? <p>{item.advice}</p> : null}
+                {item.link ? (
+                  <button
+                    class="button"
+                    type="button"
+                    onClick={() => {
+                      if (item.link) actions.external(item.link.url)
+                    }}
+                  >
+                    {item.link.label} <Icon name="arrow" size={13} />
+                  </button>
+                ) : null}
+              </div>
+            </details>
+          ))}
+        </div>
+      ) : (
+        <div class="empty-list beside-unavailable">
+          <Icon name="info" />
+          <div>
+            <p>{source.message}</p>
+            {source.reason === 'unauthenticated' ? (
+              <button class="button" type="button" onClick={actions.settings}>
+                GitHub settings
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function SourceBanner({ state, actions }: { state: RepoState; actions: DashboardActions }) {
   const { report, target, auth } = state
   const source = report?.sources.github
@@ -779,9 +862,6 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
   const { report, auth, target } = state
   const source = report?.sources.github
   const pending = report ? pendingDefaultBranchCount(report) : 0
-  const age = source?.cachedAt
-    ? Math.max(1, Math.round((Date.now() - Date.parse(source.cachedAt)) / 60_000))
-    : null
   return (
     <footer class="footer">
       <span>
@@ -795,7 +875,7 @@ function Footer({ state, actions }: { state: RepoState; actions: DashboardAction
             : 'GitHub connected'}
         {target.repo && auth.mode === 'anonymous' ? ' · 60/h' : ''}
         {source?.rateLimit ? ` · ${source.rateLimit.remaining} left` : ''}
-        {age ? ` · Cached ${age < 60 ? `${age} min` : `${Math.round(age / 60)} h`} ago` : ''}
+        {source?.cachedAt ? ` · ${cachedLabel(source.cachedAt)}` : ''}
       </span>
       {source?.rateLimit && source.rateLimit.remaining <= 8 ? (
         <span>
@@ -889,6 +969,9 @@ export function Dashboard({
                 <CategorySummary report={state.report} />
                 <Recommendations report={state.report} actions={actions} />
                 {state.history ? <History history={state.history} /> : null}
+                {state.report.besideScore?.map((section) => (
+                  <BesideScore key={section.id} section={section} actions={actions} />
+                ))}
               </>
             ) : state.running ? (
               <div class="skeleton-layout" aria-busy="true">

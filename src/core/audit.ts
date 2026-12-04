@@ -1,4 +1,5 @@
 import { redactSecrets } from './redaction.ts'
+import { repositorySettingsSection } from './repository-settings.ts'
 import { rulesetVersion } from './ruleset.ts'
 import { type RunOptions, runChecks } from './runner.ts'
 import { prioritise, scoreResults } from './scoring.ts'
@@ -56,6 +57,7 @@ export function buildReport(
         ? Math.max(0, Math.floor((options.now.getTime() - Date.parse(branch.lastCommitAt)) / 86_400_000))
         : null,
     },
+    besideScore: [repositorySettingsSection(github, repo)].filter((section) => section !== null),
     sources: {
       worktree: {
         ...sourceStatus(worktree),

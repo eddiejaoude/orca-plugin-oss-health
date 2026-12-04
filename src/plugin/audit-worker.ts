@@ -145,6 +145,7 @@ function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): 
     privateVulnerabilityReporting: fact,
     goodFirstIssues: fact,
     rateLimit: null,
+    admin: fact,
   }
 }
 
