@@ -1,7 +1,7 @@
 // How the panel and the export phrase unscored signals: from structured values only, never from text
 // found in the repository.
 import { provenance } from '../core/files.ts'
-import { fundingPlatforms } from '../core/signals.ts'
+import { fundingPlatforms, isFundingPlatform } from '../core/signals.ts'
 import type { Signal, SignalId } from '../core/types.ts'
 
 export interface SignalView {
@@ -40,11 +40,13 @@ export function describeSignal(signal: Signal): SignalView {
       const { file, platforms } = signal.value
       if (!file) return { ...view, value: 'Absent' }
       view.value = 'Present'
+      // A report saved by a newer version may name platforms this one doesn't know.
+      const labels = platforms?.filter(isFundingPlatform).map((key) => fundingPlatforms[key])
       view.details.push(
         `${file.path}, ${provenance(file)}`,
-        platforms !== null
-          ? platforms.length
-            ? `Platforms: ${platforms.map((key) => fundingPlatforms[key]).join(', ')}`
+        labels
+          ? labels.length
+            ? `Platforms: ${labels.join(', ')}`
             : 'Names no recognised platform'
           : file.source === 'worktree'
             ? 'Platforms not checked: the file could not be read'

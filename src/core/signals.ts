@@ -6,10 +6,11 @@ import { type FileQuery, findFiles, readContent } from './files.ts'
 import type { AuditReport, CheckContext, FundingPlatform, RepoSnapshot, Signal, SignalId } from './types.ts'
 
 /**
- * GitHub shows a Sponsor button for `FUNDING.yml` in the default branch's `.github/` folder, root or
- * `docs/`, else in the owner's `.github` repository: the order of every community file.
+ * GitHub shows a Sponsor button for `FUNDING.yml` or `FUNDING.yaml` in the default branch's `.github/`
+ * folder, root or `docs/`, else in the owner's `.github` repository: the order of every community file.
+ * Within one folder the shorter name wins, so `FUNDING.yml` is chosen when both exist.
  */
-export const fundingQuery: FileQuery = { names: ['FUNDING.yml'], inheritable: true }
+export const fundingQuery: FileQuery = { names: ['FUNDING.yml', 'FUNDING.yaml'], inheritable: true }
 
 /**
  * The platforms GitHub recognises in `FUNDING.yml`, by key: its documentation's table, plus
@@ -31,7 +32,7 @@ export const fundingPlatforms: Readonly<Record<FundingPlatform, string>> = {
   custom: 'Custom link',
 }
 
-function isFundingPlatform(key: string): key is FundingPlatform {
+export function isFundingPlatform(key: string): key is FundingPlatform {
   return Object.hasOwn(fundingPlatforms, key)
 }
 

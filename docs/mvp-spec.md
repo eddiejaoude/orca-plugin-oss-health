@@ -166,8 +166,8 @@ The community profile endpoint is not used at runtime. It returns `null` for YAM
 forks, and has no SECURITY field. It is a test oracle for the matcher only.
 
 **File contents** are read only from a local worktree: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
-SUPPORT, CHANGELOG, FUNDING.yml and the root `package.json`, at most 256 KiB each. Inherited files and
-repository-tree files have no contents. Section 4 says what each check does without them.
+SUPPORT, CHANGELOG, FUNDING.yml (or `.yaml`) and the root `package.json`, at most 256 KiB each. Inherited
+files and repository-tree files have no contents. Section 4 says what each check does without them.
 
 ### GitHub requests
 
@@ -269,13 +269,15 @@ The calibrated weights total 53:
 
 Community engagement and Repository configuration are not scored in the MVP. Community engagement shows
 unscored signals that come from evidence the audit already collects: open good first issues, days since the
-last commit, and the funding file. The funding file is `FUNDING.yml`, which makes GitHub show a Sponsor
-button. It is found like any inheritable file (section 3): in `.github/`, the root or `docs/` of the worktree
-or the default branch's tree, else in the same places in the owner's `.github` repository. GitHub's
-documentation names only `.github/`, but GitHub shows the button for the other places too. It is reported
-as present or absent, with its provenance and, when its content was read, the platforms it names. Only the
-platform keys GitHub recognises (its documented table, plus `lfx_crowdfunding`) are matched and recorded,
-never the usernames or URLs beside them. Many healthy projects don't take funding, so it is never a check.
+last commit, and the funding file. The funding file is `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub
+show a Sponsor button. It is found like any inheritable file (section 3): in `.github/`, the root or `docs/`
+of the worktree or the default branch's tree, else in the same places in the owner's `.github` repository.
+Within one folder `FUNDING.yml` wins over `FUNDING.yaml`; the folder order comes first. GitHub's
+documentation names only `.github/FUNDING.yml`, but GitHub shows the button for the other places and for
+`.yaml` too. It is reported as present or absent, with its provenance and, when its content was read, the
+platforms it names. Only the platform keys GitHub recognises (its documented table, plus
+`lfx_crowdfunding`) are matched and recorded, never the usernames or URLs beside them. Many healthy
+projects don't take funding, so it is never a check.
 
 **Constants** (part of each check and of `rulesetVersion`):
 

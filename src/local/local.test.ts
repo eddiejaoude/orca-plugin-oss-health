@@ -132,7 +132,7 @@ test('falls back without git, refuses oversized or linked document contents', as
   await writeFile(join(root, 'SUPPORT.md'), 'Ask in Discussions.')
   await mkdir(join(root, '.github'))
   await writeFile(join(root, '.github/support.yml'), 'supportLabel: question')
-  await writeFile(join(root, '.github/FUNDING.yml'), 'github: octocat')
+  await writeFile(join(root, '.github/FUNDING.yaml'), 'github: octocat')
 
   assert.deepEqual(await findRepositoryRoot({ path: root, hostId: null }, noGit), { ok: true, value: root })
   const evidence = await collectWorktree(root, { git: noGit })
@@ -143,5 +143,5 @@ test('falls back without git, refuses oversized or linked document contents', as
   assert.equal(evidence.value.contents['CONTRIBUTING.md'], undefined)
   assert.equal(evidence.value.contents['SUPPORT.md'], 'Ask in Discussions.')
   assert.equal(evidence.value.contents['.github/support.yml'], undefined)
-  assert.equal(evidence.value.contents['.github/FUNDING.yml'], 'github: octocat')
+  assert.equal(evidence.value.contents['.github/FUNDING.yaml'], 'github: octocat')
 })

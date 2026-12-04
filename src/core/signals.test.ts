@@ -112,9 +112,30 @@ test('FUNDING.yml is found in .github/, the root or docs/, here and in the owner
   )
   // A file elsewhere, or under another name, is not GitHub's funding file.
   assert.equal(
-    found(emptySnapshot({ files: { 'src/FUNDING.yml': 'github: octocat', 'FUNDING.yaml': 'github: x' } })),
+    found(emptySnapshot({ files: { 'src/FUNDING.yml': 'github: octocat', 'FUNDING.json': '{}' } })),
     null,
   )
+})
+
+test('FUNDING.yaml counts too, and FUNDING.yml wins in the same folder', () => {
+  const found = (snapshot: RepoSnapshot) => {
+    const file = funding(build(snapshot))?.file
+    return file && `${file.source}:${file.path}`
+  }
+  assert.equal(found(emptySnapshot({ repoTree: ['FUNDING.yaml'] })), 'repo-tree:FUNDING.yaml')
+  assert.equal(found(emptySnapshot({ repoTree: ['.github/FUNDING.yaml'] })), 'repo-tree:.github/FUNDING.yaml')
+  assert.equal(found(emptySnapshot({ repoTree: ['docs/funding.yaml'] })), 'repo-tree:docs/funding.yaml')
+  assert.equal(found(emptySnapshot({ ownerDefaults: ['FUNDING.yaml'] })), 'owner-defaults:FUNDING.yaml')
+  assert.equal(found(emptySnapshot({ repoTree: ['FUNDING.yaml', 'FUNDING.yml'] })), 'repo-tree:FUNDING.yml')
+  // The folder order still comes first: `.github/` before the root, whatever the extension.
+  assert.equal(
+    found(emptySnapshot({ repoTree: ['FUNDING.yml', '.github/FUNDING.yaml'] })),
+    'repo-tree:.github/FUNDING.yaml',
+  )
+  const local = funding(
+    build(emptySnapshot({ files: { 'FUNDING.yaml': 'ko_fi: octocat\ngithub: [octocat]' } })),
+  )
+  assert.deepEqual(local?.platforms, ['github', 'ko_fi'])
 })
 
 test('funding is not verified, with the reason, when a listing it depends on is unavailable or incomplete', () => {

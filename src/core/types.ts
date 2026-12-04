@@ -117,8 +117,8 @@ export interface Worktree {
   listing: FileListing
   /**
    * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT, CHANGELOG and
-   * FUNDING.yml files found in the listing, and the root `package.json`, keyed by path, each capped at
-   * 256 KiB. A file that could not be read is missing here.
+   * FUNDING.yml (or `.yaml`) files found in the listing, and the root `package.json`, keyed by path, each
+   * capped at 256 KiB. A file that could not be read is missing here.
    */
   contents: Record<string, string>
 }
@@ -589,7 +589,7 @@ export type FundingPlatform =
   | 'lfx_crowdfunding'
   | 'custom'
 
-/** `FUNDING.yml`, which makes GitHub show a Sponsor button. */
+/** `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub show a Sponsor button. */
 export interface FundingSignal {
   /** The file GitHub reads, here or inherited from the owner's `.github` repository; null when absent. */
   file: FileEvidence | null

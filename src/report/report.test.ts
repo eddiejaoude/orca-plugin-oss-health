@@ -4,7 +4,7 @@ import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
 import { available, emptyRepo, emptySnapshot, fixtureNow } from '../core/fixtures.ts'
 import { listSignals } from '../core/signals.ts'
-import type { FileCheck, RepoRef, RepoSnapshot, Signal } from '../core/types.ts'
+import type { FileCheck, FundingPlatform, RepoRef, RepoSnapshot, Signal } from '../core/types.ts'
 import { reportFilename, toMarkdown } from './markdown.ts'
 import { buildPrompt, PromptError } from './prompt.ts'
 import { describeSignal } from './signals.ts'
@@ -288,4 +288,18 @@ test('funding platforms say why they were not checked, and unknown signals never
   const signals = [...listSignals(report.signals), { id: 'time-to-first-response', value: 4 }] as Signal[]
   const markdown = toMarkdown({ ...report, signals }, { workspaceName: 'Widget' })
   assert.match(markdown, /- Funding file: \*\*Absent\*\*\n\n## Recommendations/)
+})
+
+test('funding platforms this version doesn’t know are left out of the rendered list', () => {
+  const file = {
+    path: '.github/FUNDING.yml',
+    source: 'worktree',
+    ref: 'main',
+    repository: null,
+    committed: true,
+  } as const
+  const view = (platforms: string[]) =>
+    describeSignal({ id: 'funding', value: { file, platforms: platforms as FundingPlatform[] } }).details[1]
+  assert.equal(view(['github', 'some_new_platform']), 'Platforms: GitHub Sponsors')
+  assert.equal(view(['some_new_platform']), 'Names no recognised platform')
 })
