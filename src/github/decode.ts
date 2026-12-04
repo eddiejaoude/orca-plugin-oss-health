@@ -102,7 +102,7 @@ export function repoDetails(value: unknown): RepoDetails {
   }
 }
 
-function hasNextPage(headers: Headers): boolean {
+export function hasNextPage(headers: Headers): boolean {
   return />\s*;\s*rel="next"/.test(headers.get('link') ?? '')
 }
 

@@ -135,6 +135,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -269,6 +274,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -694,6 +704,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -899,6 +914,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1029,6 +1049,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1138,6 +1163,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1261,6 +1291,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1599,6 +1634,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1686,6 +1726,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1781,6 +1826,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1882,6 +1932,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -1964,6 +2019,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2052,6 +2112,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2238,6 +2303,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2335,6 +2405,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2437,6 +2512,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2562,6 +2642,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2755,6 +2840,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2844,6 +2934,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {
@@ -2952,6 +3047,11 @@
       "auth": "token",
       "rateLimit": null,
       "admin": { "ok": true, "value": null },
+      "engagement": {
+        "ok": false,
+        "reason": "error",
+        "message": "Recorded before community engagement metrics existed."
+      },
       "repo": {
         "ok": true,
         "value": {

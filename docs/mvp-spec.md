@@ -96,7 +96,7 @@ The panel is desktop-only and English-only.
    | `audit:<workspace key>` | `{ savedAt, latest, history, reportId?, handoff? }`: save time, the latest report, a summary of each earlier audit, an export revision ID and agent hand-off state. A summary keeps the score, the scored categories' scores and each check's outcome, without evidence. `history` holds only audits of the same repository, oldest first, at most 30 summaries and 48 KiB. An audit with the same rules, scores and outcomes as the newest summary is not added, so unchanged re-audits never push out an earlier change; beyond the bound the oldest are dropped first. A value stored before history (`previous`, a full report) is read as a history of that one audit. The repository is part of the report; no workspace path is stored here | workspace |
    | `target:<workspace key>` | the `owner/name` override | workspace |
    | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
-   | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
+   | `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time. Community engagement pages are keyed with their window's first day (section 3) | repository |
    | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time. Written only after a request to Scorecard, so only while the `scorecard` setting is on; read only while it is on and GitHub's latest answer (this audit's or a stored one) says the repository is public. Turning the setting off doesn't delete it: it stays, unread, until a later answer overwrites it or eviction removes it (section 7) | repository |
    | `auth` | `{ ghCli: boolean }` | global |
    | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers (section 8) | workspace |
@@ -199,6 +199,47 @@ The last three requests run only with admin rights, after every other request, s
 the budget runs out. A repository-tree audit with admin rights can make up to 14 evidence requests against
 its plan of 12. A 403 from any of them is unavailable too ([architecture](architecture.md#reported-beside-the-score)).
 
+**Community engagement budget.** With a credential (a saved token or the GitHub CLI login), and only then,
+the community engagement signals (section 5) make up to 22 more requests, after every request above and
+after the report is saved: the score and checks show first, and the panel says "Reading community
+engagement" until the signals arrive. This budget is separate from the evidence budget and is counted
+exactly: every request below is one request, whether or not GitHub answers 304. Without a credential none
+is made. When `/rate_limit` reported fewer than 22 requests left, none is made and the signals are
+`rate_limited`. The windows start at UTC midnight, so the paths of the day-windowed lists, and their cache
+keys, stay the same all day. There are no automatic retries. The pull request check and the reviews never
+happen in the same audit (the check runs only when the issue list held no pull request, so there is none to
+review), so the most one audit sends is 1 + 2 + 4 + 5 + 10 = 22. If the audit ends before the signals are
+read (the worker stopped, the job was replaced), the report keeps the score and checks, and the panel and
+the export say community engagement was not read and to re-audit.
+
+| Request | At most | Used for | Fine-grained permission ([GitHub's table](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)) |
+| --- | --- | --- | --- |
+| `GET /repos/{o}/{r}/stats/contributors` | 1 | commits per person by week, for the contributor absence factor; skipped for an empty repository | Metadata |
+| `GET /repos/{o}/{r}/releases?per_page=100` | 2 pages | release frequency; stops at a release created before the 12-month window | Contents |
+| `GET /repos/{o}/{r}/issues?state=all&sort=created&direction=asc&since={90 days}&per_page=100` | 4 pages | issues and pull requests opened or closed in the last 90 days | Issues |
+| `GET /repos/{o}/{r}/pulls?state=all&sort=updated&direction=desc&per_page=1` | 1 | only for a private or internal repository whose issue list held no pull request: whether one was updated in the window | Pull requests |
+| `GET /repos/{o}/{r}/issues/comments?sort=created&direction=asc&since={90 days}&per_page=100` | 5 pages | first responses; only when something was opened in the window | Issues or Pull requests |
+| `GET /repos/{o}/{r}/pulls/{n}/reviews?per_page=100` | 10, one per pull request, 4 at a time | first responses by review (a review comment always belongs to a review), for the 10 most recently opened pull requests in the window | Pull requests |
+
+On a public repository any credential can read all six. On a private or internal one, GitHub's table
+lists `GET /issues` under "Issues" only and doesn't say whether it includes pull requests for a token
+without "Pull requests" read; that is not verified. So when a private repository's issue list holds no
+pull request, the `pulls` request checks: refused, or a pull request updated in the window that the issue
+list left out, makes time to first response and change request closure `forbidden`, never a value
+without pull requests. A 404 there means pull requests are turned off, so there are none; the issues still
+count. Reviews need "Pull requests" read, so a private repository audited with a token without it shows
+time to first response as `forbidden`, and the panel names the permission (section 7). What is verified:
+the six requests and their answers on public repositories with the GitHub CLI credential.
+
+A list that needs more pages than its share is `truncated`: its signals are not verified, never computed
+from part of the list, and no further request is made. The issue list is read oldest first, so an item
+updated between two pages can be served twice but never skipped, and it is counted once. A 403, 404 or rate
+limit leaves only the signals that need that request unverified. GitHub answers 202 while it computes
+contributor statistics, which it does after each push to the default branch; that answer is not stored, and
+the panel says to re-audit in a few minutes. Each page is narrowed before it is cached (section 2.7):
+numbers, dates, flags and GitHub's numeric user ids, which are used only to tell an author's own responses
+apart and never reach a report. No title, body, label or login is kept.
+
 ### Freshness
 
 - **Anonymous requests** (60 requests an hour) normally reuse each cached fact for 10 minutes. A 304
@@ -272,8 +313,9 @@ The calibrated weights total 54:
 | Release management | 5 |
 
 Community engagement and Repository configuration are not scored in the MVP. Community engagement shows
-unscored signals that come from evidence the audit already collects: open good first issues, days since the
-last commit, and the funding file. The funding file is `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub
+unscored signals: open good first issues, days since the last commit and the funding file, from evidence the
+audit already collects, and four community engagement metrics with their own request budget (section 3).
+The funding file is `FUNDING.yml` or `FUNDING.yaml`, which makes GitHub
 show a Sponsor button. It is found like any inheritable file (section 3): in `.github/`, the root or `docs/`
 of the worktree or the default branch's tree, else in the same places in the owner's `.github` repository.
 Within one folder `FUNDING.yaml` wins over `FUNDING.yml`, as on GitHub: of about 1,150 repositories with a
@@ -285,6 +327,43 @@ the other places and for `.yaml` too. It is reported as present or absent, with 
 content was read, the platforms it names. Only the platform keys GitHub recognises (its documented table,
 plus `lfx_crowdfunding`) are matched and recorded, never the usernames or URLs beside them. Many healthy
 projects don't take funding, so it is never a check.
+
+The community engagement metrics follow the
+[CHAOSS Starter Project Health model](https://chaoss.community/kb/metrics-model-starter-project-health/):
+
+| Signal | Window | Value |
+| --- | --- | --- |
+| Time to first response | last 90 days | median time from opening an issue or pull request to the first comment or review by someone other than its author |
+| Change request closure | last 90 days | pull requests closed, merged or not, against pull requests opened |
+| Release frequency | last 12 months | releases published, not drafts or pre-releases, and the median days between them |
+| Contributor absence factor | last 12 months (GitHub's weekly statistics) | the fewest people who made at least half of the commits |
+
+- **Automation never counts.** A user of type `Bot`, a login ending in `[bot]`, or a login in a fixed
+  list of automation that comments as an ordinary account (`automationLogins` in
+  `src/github/engagement.ts`: coverage, CLA and CI services such as `coveralls`, `codecov-commenter`,
+  `CLAassistant` and `k8s-ci-robot`) is left out everywhere: their issues, pull requests, comments, reviews
+  and commits. The list holds only `User` accounts that GitHub search showed commenting on at least 40,000
+  issues and pull requests (checked 2026-12-04); it is never guessed from a name, so automation missing
+  from it counts as a person. On preactjs/preact, `coveralls` alone moved the median first response from
+  about 5 hours to 2 minutes. Releases count whoever published them, because release automation publishes
+  as a bot.
+- **Authenticated only.** Without a credential the four signals are null with `unauthenticated`, and the panel
+  and the export say once that they need GitHub access.
+- **First responses** are comments and submitted reviews; the panel says so under the signal. The median
+  covers every issue opened in the window and the 10 most recently opened pull requests, whose reviews are
+  read; when more than 10 pull requests were opened, the panel and the export say so and how many were
+  opened. Unanswered items are left out of the median and counted as waiting when they are open, not a
+  draft, and their author is not an owner, member or collaborator. A response by a deleted account to a
+  deleted account's item doesn't count.
+- **Contributor absence on established projects.** GitHub's contributor statistics list at most 100 people,
+  counted over the repository's whole history. At the cap the factor is not verified, and the panel says
+  so: any project with 100 or more contributors in its history (preactjs/preact, sindresorhus/ky) gets no
+  value, whatever the request budget.
+- **Recommendations** are fixed templates filled with numbers, such as "3 first-time contributors are
+  waiting for feedback". They never contain titles, logins, bodies or other repository text, and signals
+  never reach an agent prompt.
+- The panel and the export show only counts, durations, ratios and dates, each with its window and its
+  first day. They change neither the score, coverage, categories, recommendations nor `rulesetVersion`.
 
 **Constants** (part of each check and of `rulesetVersion`):
 
@@ -493,7 +572,9 @@ evidence follows section 3.
 - **GitHub settings** offers two opt-in choices for private repositories or higher limits:
   - **Paste a token.** Recommended: a fine-grained token with read-only "Metadata", "Contents" and "Issues"
     access to the repositories you choose. Read-only "Administration" is optional: it is only needed to check
-    classic branch protection under Repository settings. It is saved with `secrets.set` under `githubToken`. When
+    classic branch protection under Repository settings. Read-only "Pull requests" is optional too: it is only
+    needed on a private repository, for time to first response and change request closure, which without it
+    show as not verified, naming the permission (section 3). It is saved with `secrets.set` under `githubToken`. When
     `secrets.protection` is `unavailable`, this option is disabled, with the reason shown.
   - **Use my GitHub CLI login.** Opening settings runs `gh --version` on the Orca host to detect the CLI,
     without looking up or using a credential. The opt-in is stored in `auth` (global). The worker only runs

@@ -1,6 +1,5 @@
 import { categories, gates, levels } from '../core/categories.ts'
 import { provenance } from '../core/files.ts'
-import { listSignals } from '../core/signals.ts'
 import type {
   AuditReport,
   BesideScoreSection,
@@ -11,7 +10,7 @@ import type {
 } from '../core/types.ts'
 import type { PanelState, PreviousAudit } from '../plugin/protocol.ts'
 import { pendingDefaultBranchCount, statusLabels } from '../report/markdown.ts'
-import { describeSignal } from '../report/signals.ts'
+import { describeSignals, engagementNotRead, engagementNotReadNote } from '../report/signals.ts'
 import { History } from './history.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { scorecardNote } from './scorecard-note.ts'
@@ -320,7 +319,16 @@ function Hero({ state, actions }: { state: RepoState; actions: DashboardActions 
   )
 }
 
-function CategorySummary({ report }: { report: AuditReport }) {
+function CategorySummary({
+  report,
+  actions,
+  running,
+}: {
+  report: AuditReport
+  actions: DashboardActions
+  running: boolean
+}) {
+  const { views, accessNote, engagement } = describeSignals(report.signals)
   return (
     <section class="section" aria-labelledby="category-heading">
       <div class="section-heading">
@@ -375,27 +383,44 @@ function CategorySummary({ report }: { report: AuditReport }) {
           <span class="chip">Not scored</span>
         </div>
         <div class="signals">
-          {listSignals(report.signals)
-            .map(describeSignal)
-            .map(({ id, label, value, details }) => (
-              <div key={id} data-wide={details.length ? '' : undefined}>
-                <span class="signal-note">{label}</span>
-                <strong>
-                  {value ?? (
-                    <>
-                      <span aria-hidden="true">—</span>
-                      <span class="sr-only">Not verified</span>
-                    </>
-                  )}
-                </strong>
-                {details.map((text) => (
-                  <p class="signal-note" key={text}>
-                    {text}
-                  </p>
-                ))}
-              </div>
-            ))}
+          {views.map(({ id, label, value, details, recommendation }) => (
+            <div key={id} data-wide={details.length ? '' : undefined}>
+              <span class="signal-note">{label}</span>
+              <strong>
+                {value ?? (
+                  <>
+                    <span aria-hidden="true">—</span>
+                    <span class="sr-only">Not verified</span>
+                  </>
+                )}
+              </strong>
+              {details.map((text) => (
+                <p class="signal-note" key={text}>
+                  {text}
+                </p>
+              ))}
+              {recommendation ? <p class="signal-advice">{recommendation}</p> : null}
+            </div>
+          ))}
         </div>
+        {running && !engagement ? (
+          <p class="signal-note signals-reading" role="status">
+            Reading response times, pull request closure, releases and contributors…
+          </p>
+        ) : !running && engagementNotRead(report, engagement) ? (
+          <p class="signal-note signals-reading">{engagementNotReadNote}</p>
+        ) : null}
+        {accessNote ? (
+          <div class="empty-list beside-unavailable signals-access">
+            <Icon name="info" />
+            <div>
+              <p>{accessNote}</p>
+              <button class="button" type="button" onClick={actions.settings}>
+                GitHub settings
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
     </section>
   )
@@ -999,7 +1024,7 @@ export function Dashboard({
             ) : null}
             {state.report ? (
               <>
-                <CategorySummary report={state.report} />
+                <CategorySummary report={state.report} actions={actions} running={state.running} />
                 <Recommendations report={state.report} actions={actions} />
                 {state.history ? <History history={state.history} /> : null}
                 {state.report.besideScore?.map((section) => (

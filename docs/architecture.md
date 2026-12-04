@@ -53,7 +53,10 @@ flowchart LR
 3. `src/github` calls `/rate_limit` separately, then collects repository evidence with a planned budget of
    8 requests for a worktree audit or 12 for a repository-tree audit. These are budgeting estimates, not
    request counts: cache hits can avoid calls, and tree lookups or up to four pages of labelled issues
-   can add calls. Public owner defaults are requested anonymously with their own rate limit.
+   can add calls. Public owner defaults are requested anonymously with their own rate limit. With a
+   credential, `collectGitHubEvidence` also returns `readEngagement`, which the worker calls after it has
+   saved the report: the community engagement evidence follows within its own budget of 22 requests
+   (below), and the report is saved again with those signals.
 4. With the `scorecard` setting on, and only when GitHub confirmed the repository is public,
    `src/github/scorecard.ts` reads the repository's OpenSSF Scorecard results (below).
 5. Together these form a `RepoSnapshot`: every piece of evidence is a `Fact`, either a value or a typed
@@ -138,11 +141,12 @@ the report it sends the panel and of the export (`shownReport`).
 the export under "Community engagement (not scored)", after the category table. Each `Signal` is an `id` and
 a typed value, or null with an optional `reason` (an `UnavailableReason`) when its evidence was unavailable;
 `SignalValues` in `src/core/types.ts` maps each id to its value type. `collectSignals` in
-`src/core/signals.ts` builds them from the snapshot, so they need no request of their own, and
-`describeSignal` in `src/report/signals.ts` phrases them for both renderers from structured values only. A
-new signal adds an entry to `SignalValues`, one line to `collectSignals` and one case to `describeSignal`.
-Why a signal is missing belongs in `reason`, on `Signal` itself, never inside a signal's value; anything
-more a signal needs, such as a recommendation, is another optional field on `Signal`.
+`src/core/signals.ts` builds them from the snapshot, and `describeSignal` in `src/report/signals.ts` phrases
+them for both renderers from structured values only; `describeSignals` lists them for the panel and the
+export. A new signal adds an entry to `SignalValues`, one line to `collectSignals` and one case to
+`describeSignal`. Why a signal is missing belongs in `reason`, on `Signal` itself, never inside a signal's
+value. `recommendation`, also on `Signal`, is one sentence built from a fixed template and numbers only;
+the panel shows it under the signal and the export as a "Suggestion" line. Signals never reach a prompt.
 
 Signals change neither the score, coverage, categories nor `rulesetVersion`, and no check reads them.
 Reports saved before signals became a list hold `{ goodFirstIssues, daysSinceLastCommit }`; `listSignals`
@@ -156,6 +160,34 @@ instead of the matcher's shorter-name preference; other community files are unaf
 worktree's copy is read, and only its top-level keys are matched against the platforms GitHub recognises.
 The report keeps those keys, never the values beside them.
 
+**Community engagement metrics** (`src/core/engagement.ts`) follow the CHAOSS Starter Project Health model:
+time to first response and change request closure over the last 90 days, release frequency and the
+contributor absence factor over the last 12 months (docs/mvp-spec.md §5). They are the only signals with
+requests of their own. `collectEngagement` in `src/github/engagement.ts` runs after every other GitHub
+request, and only with a credential; without one, `GitHubEvidence.engagement` is `unauthenticated`, and
+`describeSignals` replaces the four signals with one note, which the panel shows with a **GitHub settings**
+button. With one, the worker saves and shows the report first, with `engagement` absent (the four
+signals left out, and the panel says it is reading them while the audit runs), then calls
+`readEngagement` and patches only the signals and the footer's rate limit into the stored report, read
+and written with no await between, so an exception set or cleared meanwhile is kept and the score can't
+change. A job replaced in the meantime writes nothing. A report with a credential that holds none of the
+four signals says they were not read (`engagementNotRead`). Its
+budget, `engagementBudget`, is 22 requests, beside the evidence budget of 8 or 12 and counted separately
+(`engagementPages`): one request for contributor statistics, up to 2 pages of releases, 4 of issues and
+pull requests, 5 of comments, and one review request for each of the 10 most recently opened pull
+requests in the window (`sampledPulls` in `src/core/engagement.ts`, which the core uses to pick the same
+ones), 4 at a time; or, instead of the reviews, one request that checks a private repository's issue list
+includes pull requests when it held none.
+Time to first response covers every issue opened in the window and those pull requests, and says so when
+more were opened. It makes no request when `/rate_limit` reported fewer left. A list that needs more than
+its share is `truncated`, and its signals are null with that reason, never a value from part of the list;
+contributor statistics at GitHub's cap of 100 people are `truncated` too, with their own phrase, and
+GitHub's 202 while it computes them is `not_ready`. Automation (users of type `Bot`, logins ending in
+`[bot]`, and the fixed `automationLogins` list) is dropped while each page is narrowed, so neither the
+cache nor the snapshot holds it. A narrowed page keeps numbers, dates, flags and numeric user ids, never a
+title, body or login. The ids only tell an author's own responses apart: they stay in the cache and the
+snapshot and never reach a report.
+
 ## Storage
 
 The keys, from [the MVP specification](mvp-spec.md) §2.7, which also sets the size limits and eviction. Raw
@@ -166,7 +198,7 @@ API responses are never stored; storage is an unencrypted file.
 | `audit:<workspace key>` | `{ savedAt, latest, history, reportId?, handoff? }`: save time, the latest report, a summary of each earlier audit, an export revision ID and agent hand-off state. A summary keeps the score, the scored categories' scores and each check's outcome, without evidence. `history` holds only audits of the same repository, oldest first, at most 30 summaries and 48 KiB. An audit with the same rules, scores and outcomes as the newest summary is not added, so unchanged re-audits never push out an earlier change; beyond the bound the oldest are dropped first. A value stored before history (`previous`, a full report) is read as a history of that one audit. The repository is part of the report; no workspace path is stored here | workspace |
 | `target:<workspace key>` | the `owner/name` override | workspace |
 | `prefs:<owner>/<repo>` | exceptions, the fork choice. Falls back to `prefs:<workspace key>` when there is no GitHub repository | repository |
-| `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time | repository |
+| `gh:<owner>/<repo>:<request>` | the narrowed `Fact` for one planned request, its ETag and fetch time. The community engagement lists and contributor statistics are keyed with their window's first day, so a day's audits share them; a page of 100 narrowed items is about 20 KiB and a page of comments about 7 KiB, so a busy repository writes up to about 110 KiB a day. Review pages (one key per sampled pull request, a few hundred bytes) and the pull request check are not day-keyed: their narrowing doesn't depend on the window, so they are revalidated across days. Keys no longer read stay, with the numeric user ids they hold, until eviction removes them like any `gh:` entry | repository |
 | `scorecard:<owner>/<repo>` | the narrowed OpenSSF Scorecard `Fact` and its fetch time; written only after a request to Scorecard and read only while the setting is on, reused for a day, or 10 minutes on Re-audit. Turning the setting off doesn't delete it; it stays unread until overwritten or evicted like `gh:` entries | repository |
 | `auth` | `{ ghCli: boolean }` | global |
 | `worktree:<workspace key>` | `{ startedAt }` while Orca creates a worktree for a hand-off; null once it answers | workspace |

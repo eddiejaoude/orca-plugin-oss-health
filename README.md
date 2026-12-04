@@ -100,7 +100,9 @@ Public GitHub repositories need no sign-in. Anonymous audits share GitHub's 60-r
 To audit private metadata or raise the limit, open **GitHub settings**. Use a fine-grained token with
 read-only **Metadata**, **Contents** and **Issues** for the repositories you choose (read-only
 **Administration** is optional: it is only needed to check classic branch protection under **Repository
-settings**), or opt into your existing GitHub CLI login. Settings detects `gh` automatically without
+settings**; read-only **Pull requests** is optional too: on a private repository, response times and pull
+request closure under **Community engagement** need it, and show as not verified without it), or opt into
+your existing GitHub CLI login. Settings detects `gh` automatically without
 checking or reading its login.
 The plugin contacts only two hosts, `api.github.com` and `api.securityscorecards.dev`, and sends them only
 `GET` requests, even if the CLI token can write.
@@ -114,6 +116,17 @@ is off, or for a repository GitHub has not confirmed is public, nothing is sent 
 If your credential has admin rights on the repository, the panel also shows **Repository settings**:
 branch protection, secret scanning, Dependabot security updates, merge settings and unused features. They
 are not part of the score, so the score is the same with any credential.
+
+With a credential, **Community engagement** also shows four
+[CHAOSS Starter Project Health](https://chaoss.community/kb/metrics-model-starter-project-health/) metrics:
+time to first response and pull request closure over the last 90 days, and release frequency and the
+contributor absence factor (how few people made half of the commits) over the last 12 months. A response is
+a comment or review; reviews are read for the 10 most recently opened pull requests, and the panel says so
+when more were opened. Draft pull requests never count as waiting. Bots and well-known automation accounts
+(coverage, CLA and CI services) are left out, from a fixed list, so automation that isn't on it counts as a
+person. Only counts, durations and ratios are shown, never names or titles. They use at most 22 more
+requests per audit, are read after the score is shown and are never part of the score. Without a
+credential the panel says they need GitHub access.
 
 GitHub tokens are never included in reports or prompts. Source files inspected in the worktree stay
 local. There is no hosted backend, analytics or telemetry. If you choose to launch a coding agent,

@@ -3,6 +3,7 @@
 import { listSignals } from './signals.ts'
 import type {
   AuditReport,
+  EngagementEvidence,
   Fact,
   FileListing,
   GitHubEvidence,
@@ -71,6 +72,21 @@ export function worktree(contents: Record<string, string> = {}, overrides: Parti
   }
 }
 
+/** Engagement evidence collected at `fixtureNow`, with empty lists unless given. */
+export function engagement(overrides: Partial<EngagementEvidence> = {}): EngagementEvidence {
+  return {
+    until: fixtureNow.toISOString(),
+    recentSince: '2026-03-03',
+    yearSince: '2025-06-01',
+    items: available([]),
+    comments: available([]),
+    reviews: available([]),
+    releases: available([]),
+    commits: available([]),
+    ...overrides,
+  }
+}
+
 export function emptyGitHub(overrides: Partial<GitHubEvidence> = {}): GitHubEvidence {
   return {
     auth: 'anonymous',
@@ -81,6 +97,7 @@ export function emptyGitHub(overrides: Partial<GitHubEvidence> = {}): GitHubEvid
     latestRelease: available(null),
     rateLimit: null,
     admin: available(null),
+    engagement: unavailable('unauthenticated'),
     ...overrides,
   }
 }

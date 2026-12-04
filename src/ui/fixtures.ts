@@ -1,7 +1,7 @@
 import { buildReport } from '../core/audit.ts'
 import { checks } from '../core/checks/index.ts'
-import { available, emptyRepo, emptySnapshot, unavailable } from '../core/fixtures.ts'
-import type { AuditReport, RepoSnapshot, UnavailableReason } from '../core/types.ts'
+import { available, emptyRepo, emptySnapshot, engagement, unavailable } from '../core/fixtures.ts'
+import type { AuditReport, EngagementItem, RepoSnapshot, UnavailableReason } from '../core/types.ts'
 import type { AuditHistory, PanelState } from '../plugin/protocol.ts'
 
 const now = new Date('2026-06-01T12:00:00Z')
@@ -92,6 +92,42 @@ function unavailableReport(reason: UnavailableReason, message: string): AuditRep
   return buildReport(checks, partial, { now })
 }
 
+const item = (number: number, overrides: Partial<EngagementItem> = {}): EngagementItem => ({
+  number,
+  pullRequest: false,
+  author: 100 + number,
+  maintainer: false,
+  firstTime: false,
+  open: false,
+  draft: false,
+  createdAt: '2026-05-01T09:00:00Z',
+  closedAt: '2026-05-03T09:00:00Z',
+  mergedAt: null,
+  ...overrides,
+})
+const engaged = engagement({
+  items: available([
+    item(1),
+    item(2, { pullRequest: true, mergedAt: '2026-05-03T09:00:00Z' }),
+    item(3, {
+      pullRequest: true,
+      open: true,
+      closedAt: null,
+      firstTime: true,
+      createdAt: '2026-05-28T09:00:00Z',
+    }),
+    item(4, { open: true, closedAt: null, firstTime: true, createdAt: '2026-05-30T09:00:00Z' }),
+    item(5, { pullRequest: true, maintainer: true, author: 1, mergedAt: '2026-05-03T09:00:00Z' }),
+  ]),
+  comments: available([
+    { issue: 1, author: 1, createdAt: '2026-05-01T15:00:00Z' },
+    { issue: 2, author: 1, createdAt: '2026-05-02T09:00:00Z' },
+    { issue: 5, author: 7, createdAt: '2026-05-01T13:00:00Z' },
+  ]),
+  releases: available(['2025-09-01T12:00:00Z', '2026-01-10T12:00:00Z', '2026-04-12T12:00:00Z']),
+  commits: available([64, 22, 9, 3]),
+})
+
 export const examples: { label: string; state: PanelState }[] = [
   { label: 'Public repository', state: publicState },
   {
@@ -132,8 +168,52 @@ export const examples: { label: string; state: PanelState }[] = [
               classic: null,
               activity: available({ discussionStarted: true, wikiEdited: false, complete: true }),
             }),
+            engagement: available(engaged),
           },
         },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'Engagement over budget',
+    state: {
+      ...publicState,
+      auth: { ...publicState.auth, mode: 'gh-cli', ghCliEnabled: true },
+      report: buildReport(
+        checks,
+        {
+          ...snapshot,
+          github: {
+            ...snapshot.github,
+            auth: 'gh-cli',
+            engagement: available({
+              ...engaged,
+              items: unavailable('truncated', 'More issues and pull requests than the budget reads.'),
+              comments: unavailable('truncated', 'More issues and pull requests than the budget reads.'),
+            }),
+          },
+        },
+        { now },
+      ),
+    },
+  },
+  {
+    label: 'Reading engagement',
+    state: {
+      ...publicState,
+      auth: { ...publicState.auth, mode: 'gh-cli', ghCliEnabled: true },
+      running: true,
+      progress: {
+        workspaceKey: 'northstar',
+        step: 'Reading community engagement',
+        done: report.results.length,
+        total: checks.length,
+        results: [],
+      },
+      report: buildReport(
+        checks,
+        { ...snapshot, github: { ...snapshot.github, auth: 'gh-cli', engagement: undefined } },
         { now },
       ),
     },

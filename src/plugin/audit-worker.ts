@@ -6,6 +6,7 @@ import { redactSecrets } from '../core/redaction.ts'
 import { type EvaluatedCheck, runChecks } from '../core/runner.ts'
 import { scorecardSectionId } from '../core/scorecard.ts'
 import { prioritise, scoreResults } from '../core/scoring.ts'
+import { collectSignals } from '../core/signals.ts'
 import type {
   AuditReport,
   CheckException,
@@ -150,6 +151,7 @@ function noEvidence(fact: Fact<never>, auth: AuthStatus['mode'] = 'anonymous'): 
     goodFirstIssues: fact,
     rateLimit: null,
     admin: fact,
+    engagement: fact,
   }
 }
 
@@ -387,6 +389,7 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           )
       update(job, target.repo ? 'Checking GitHub' : 'Scoring local evidence', first)
       let snapshot: RepoSnapshot = provisional
+      let readEngagement: (() => Promise<Pick<GitHubEvidence, 'engagement' | 'rateLimit'>>) | undefined
       if (target.repo) {
         const token = await orca.secrets.get(githubToken).catch(() => null)
         signal.throwIfAborted()
@@ -401,8 +404,14 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
           signal,
           cache: storage.githubCache(target.repo.fullName, () => unsaved.add(key)),
         })
-        const collected = await collectGitHubEvidence(client, target.repo, { needRepoTree: treeOnly, force })
+        const collected = await collectGitHubEvidence(client, target.repo, {
+          needRepoTree: treeOnly,
+          force,
+          now: collectedAt,
+        })
         if (jobs.get(key) !== job) return
+        const read = collected.readEngagement
+        if (read) readEngagement = async () => ({ engagement: await read(), rateLimit: client.rateLimit })
         const details = collected.github.repo
         if (sameRepo(sel.base, target.repo) && details.ok) {
           const parent = details.value.fork ? (details.value.parent ?? undefined) : undefined
@@ -469,6 +478,33 @@ export function registerAuditWorker(orca: OrcaWorkerApi, options: WorkerOptions 
         ...(current?.handoff ? { handoff: current.handoff } : {}),
       })
       failures.delete(key)
+      if (readEngagement && jobs.get(key) === job) {
+        // The score is saved and shown; the engagement signals follow with their own request budget.
+        update(
+          job,
+          'Reading community engagement',
+          latest.results.map(({ gain: _, ...result }) => result),
+        )
+        // A fresh selection, so the exceptions sent beside the report are current.
+        await postState(await selection(workspace), job)
+        const github = { ...snapshot.github, ...(await readEngagement()) }
+        const signals = collectSignals({ ...snapshot, github }, collectedAt)
+        // Read, patch and write the stored report with no await between, so an exception set or
+        // cleared while the evidence was read is kept: only the signals and the rate limit change.
+        const saved = memory.get(key)
+        if (jobs.get(key) !== job || !saved || saved.latest.generatedAt !== latest.generatedAt) return
+        const sources = saved.latest.sources
+        await saveAudit(key, {
+          ...saved,
+          reportId: randomUUID(),
+          latest: {
+            ...saved.latest,
+            signals,
+            sources: { ...sources, github: { ...sources.github, rateLimit: github.rateLimit } },
+          },
+          savedAt: new Date(now()).toISOString(),
+        })
+      }
     } catch {
       if (jobs.get(key) === job) {
         failures.set(key, 'The audit could not finish. Try Re-audit to collect the evidence again.')
