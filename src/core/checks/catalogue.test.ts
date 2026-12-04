@@ -32,6 +32,7 @@ const project = withFiles({
   'CHANGELOG-1.x.md': 'Notable changes',
   '.gitlab-ci.yml': 'CI runs tests',
   '.renovaterc': '{}',
+  'CITATION.cff': 'cff-version: 1.2.0',
 })
 const release = { tagName: 'v1.0.0', publishedAt: '2026-01-01T12:00:00Z', bodyLength: 30 }
 const healthy: RepoSnapshot = {
@@ -54,11 +55,11 @@ function expectStatus(snapshot: RepoSnapshot, id: string, status: CheckStatus) {
   return result
 }
 
-test('all 24 rules pass when their evidence is present', () => {
-  assert.equal(new Set(checks.map(({ id }) => id)).size, 24)
+test('all 25 rules pass when their evidence is present', () => {
+  assert.equal(new Set(checks.map(({ id }) => id)).size, 25)
   assert.equal(
     checks.reduce((total, check) => total + impactWeight[check.impact], 0),
-    53,
+    54,
   )
   for (const check of checks) expectStatus(healthy, check.id, 'pass')
 })
@@ -79,6 +80,7 @@ test('missing practices have predictable outcomes; inapplicable checks do not fa
     ['discover.topics', 'fail'],
     ['discover.homepage', 'warn'],
     ['discover.license-detected', 'not_applicable'],
+    ['discover.citation', 'not_applicable'],
     ['security.policy', 'fail'],
     ['security.private-reporting', 'fail'],
     ['security.dependency-updates', 'not_applicable'],
@@ -127,6 +129,7 @@ test('Markdown headings in fences do not count, and non-Markdown and remote READ
   expectStatus(remote, 'docs.readme', 'pass')
   expectStatus(remote, 'docs.readme-install', 'not_verified')
   expectStatus(remote, 'docs.readme-usage', 'not_verified')
+  expectStatus(remote, 'discover.citation', 'not_verified')
 })
 
 test('community warnings require readable content and inheritable alternatives work offline', () => {

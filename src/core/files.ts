@@ -140,7 +140,7 @@ export function readContent(ctx: CheckContext, file: FileEvidence): string | nul
 }
 
 /**
- * The text of a found file, for checks 2 and 3 only, which can't decide without it: throws
+ * The text of a found file, for checks 2, 3 and 16 only, which can't decide without it: throws
  * `NotVerifiedError` when the content wasn't read (docs/mvp-spec.md §4).
  */
 export function requireContent(ctx: CheckContext, file: FileEvidence): string {

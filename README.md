@@ -6,7 +6,7 @@
 [![Good first issues](https://img.shields.io/github/issues/eddiejaoude/orca-plugin-oss-health/good%20first%20issue)](https://github.com/eddiejaoude/orca-plugin-oss-health/labels/good%20first%20issue)
 
 Open Source Health is a free [Orca](https://orca.dev) plugin for maintainers who want to make their GitHub
-repositories easier to discover, use and contribute to. It runs 24 checks and tells you what to fix first,
+repositories easier to discover, use and contribute to. It runs 25 checks and tells you what to fix first,
 what the evidence was, and how much the change could help. If you maintain a project on GitHub and want
 more people to find it, use it and contribute to it, it is for you.
 
