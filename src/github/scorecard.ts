@@ -145,10 +145,12 @@ export async function readScorecard(
   const saved = await cache.get().catch(() => undefined)
   signal?.throwIfAborted()
   const cached = saved ? { ...saved.fact, cachedAt: saved.fetchedAt } : null
+  // A stored answer dated in the future (the clock was set back) is never "from the last day".
   const age = now() - Date.parse(saved?.fetchedAt ?? '')
+  const within = (limit: number) => cached !== null && age >= 0 && age < limit
   // Reading storage contacts no host; only a request needs this audit's confirmation.
-  if (!confirmedPublic(details)) return cached && age < reuseMs ? cached : null
-  if (cached && age < (force ? forcedReuseMs : reuseMs)) return cached
+  if (!confirmedPublic(details)) return within(reuseMs) ? cached : null
+  if (within(force ? forcedReuseMs : reuseMs)) return cached
   const fallback = (reason: UnavailableReason, message: string) => cached ?? failure(reason, message)
   let response: Response
   try {

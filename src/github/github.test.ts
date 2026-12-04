@@ -453,6 +453,22 @@ test('only a fact GitHub answered in this call is marked answered, whatever the 
   routes.set(path, offline)
   timestamp += 60 * 60 * 1000
   assert.equal((await client.get(path, text)).answered, undefined, 'a stored value cannot claim it')
+  // GitHub's budget is spent: the stored fact is reused without a request.
+  routes.set('/rate_limit', () => rate(0))
+  routes.set(path, () => assert.fail('No request may be made with the budget spent'))
+  await client.plan(1, false)
+  timestamp += 60 * 60 * 1000
+  const spent = await client.get(path, text)
+  assert.equal(spent.ok, true, 'the stored fact is reused')
+  assert.equal(spent.answered, undefined, 'reused with the budget spent')
+  // GitHub answers 429: the stored fact stands in for the answer it refused.
+  routes.set('/rate_limit', () => rate(60))
+  routes.set(path, () => new Response(null, { status: 429, headers: { 'retry-after': '60' } }))
+  await client.plan(1, true)
+  timestamp += 60 * 60 * 1000
+  const limited = await client.get(path, text)
+  assert.equal(limited.ok, true, 'the stored fact is reused')
+  assert.equal(limited.answered, undefined, 'reused after a 429')
 })
 
 test('GitHub failure reasons preserve privacy and rejections are not redirects or failures of a check', async () => {

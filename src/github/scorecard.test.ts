@@ -92,6 +92,14 @@ test('with GitHub’s "public" reused from storage, stored results from the last
   assert.equal(await old.read(storedPublic('2026-06-01T11:55:00.000Z')), null)
   const privateNow = harness(() => assert.fail('No request may be made'), stored(3))
   assert.equal(await privateNow.read(available(emptyRepo({ visibility: 'private' }))), null)
+  // Stored while the clock was ahead: dated in the future, so not "from the last day".
+  const ahead = harness(() => assert.fail('No request may be made'), stored(-3))
+  assert.equal(await ahead.read(storedPublic('2026-06-01T11:55:00.000Z')), null)
+  // With this audit's confirmation, a future-dated answer is not reused: Scorecard is asked again.
+  const refreshed = harness(() => Response.json(body), stored(-3))
+  const fresh = await refreshed.read()
+  assert.equal(refreshed.seen.length, 1)
+  assert.equal(fresh?.ok && fresh.cachedAt, undefined)
 })
 
 test('refuses names outside GitHub’s rules, so the request never leaves the pinned path', async () => {
