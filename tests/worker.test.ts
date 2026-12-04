@@ -33,6 +33,8 @@ async function setup(
     protection?: boolean
     cliAvailable?: () => Promise<boolean>
     cliToken?: () => Promise<string | null>
+    /** An audit already stored for the workspace, in any format. */
+    stored?: object
   } = {},
 ) {
   const root = await realpath(await mkdtemp(`${tmpdir()}/oss-health-worker-`))
@@ -53,7 +55,10 @@ async function setup(
       'agent.launch': { terminalId: 'handed-off-terminal' },
     },
     settings: { autoAudit: options.autoAudit ?? false, agent: 'codex' },
-    storage: options.cliEnabled ? { auth: { ghCli: true } } : {},
+    storage: {
+      ...(options.cliEnabled ? { auth: { ghCli: true } } : {}),
+      ...(options.stored ? { [`audit:${key}`]: JSON.parse(JSON.stringify(options.stored)) } : {}),
+    },
     secrets: options.token ? { githubToken: options.token } : {},
   })
   const worker = await mountWorker(
@@ -432,4 +437,48 @@ test('only one audit runs while GitHub is in flight', async (t) => {
   assert.equal(requests.filter(({ started }) => started).length, 1)
   release.abort()
   await finished(worker)
+})
+
+test('an audit stored before history keeps its comparison and starts the history', async (t) => {
+  const first = await setup(t)
+  await first.worker.request('audit.run', { workspaceKey: first.workspaceKey })
+  const { report } = await finished(first.worker)
+  assert.ok(report)
+  const previous = { ...report, generatedAt: '2026-05-20T12:00:00Z', score: { ...report.score, value: 12 } }
+  const { worker, host, workspaceKey } = await setup(t, {
+    stored: { savedAt: iso, latest: report, previous },
+  })
+  const migrated = await worker.request('state.get', {})
+  assert.equal(migrated.kind === 'repo' && migrated.previous?.score, 12)
+  assert.deepEqual(
+    migrated.kind === 'repo' && migrated.history?.points.map(({ generatedAt }) => generatedAt),
+    [previous.generatedAt, report.generatedAt],
+  )
+  await worker.request('audit.run', { workspaceKey })
+  const next = await finished(worker)
+  assert.equal(next.history?.points.length, 3)
+  const saved = host.data().storage[`audit:${workspaceKey}`] as { history?: unknown[] } | undefined
+  assert.equal(saved && 'previous' in saved, false)
+  assert.equal(saved?.history?.length, 2)
+})
+
+test('a change of target repository starts a new history', async (t) => {
+  const { worker, host, workspaceKey } = await setup(t, {
+    remoteUrl: 'git@github.com:acme/widget.git',
+    fetch: async () => new Response(null, { status: 404 }),
+  })
+  await worker.request('state.get', {})
+  for (let audit = 0; audit < 2; audit += 1) {
+    await worker.request('audit.run', { workspaceKey })
+    await finished(worker)
+  }
+  const widget = await finished(worker)
+  assert.equal(widget.history?.points.length, 2)
+  await worker.request('target.override', { workspaceKey, fullName: 'acme/other' })
+  await worker.request('audit.run', { workspaceKey })
+  const other = await finished(worker)
+  assert.equal(other.report?.repo?.fullName, 'acme/other')
+  assert.equal(other.history?.points.length, 1)
+  const saved = host.data().storage[`audit:${workspaceKey}`] as { history?: unknown[] } | undefined
+  assert.deepEqual(saved?.history, [])
 })
