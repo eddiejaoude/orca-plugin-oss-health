@@ -38,11 +38,15 @@ const citationSignals: readonly { label: string; pattern: RegExp }[] = [
  * or by one project name that is capitalised or in backticks ("Citing JAX", "Citing `napari`").
  * Keywords are lower case, capitalised or upper case; a lower-case word after them ("Citing sources")
  * is not a project name.
+ *
+ * README text is untrusted, so the pattern must stay linear: the emoji prefix is an alternative to the
+ * plain prefix rather than following it, and a dot in a project name needs a letter or digit after it,
+ * so it never competes with the trailing punctuation.
  */
 const citationHeading = new RegExp(
-  String.raw`^[^\p{L}]*(?::[\w+-]+:[^\p{L}]*)?(?:[Cc]itations?|CITATIONS?|(?:[Cc]iting|CITING|[Cc]ite|CITE|[Hh]ow\s+[Tt]o\s+[Cc]ite|HOW\s+TO\s+CITE)(?:\s+(?:[Uu]s|(?:[Tt]his|[Oo]ur)\s+${citedWork}|` +
+  String.raw`^(?:[^\p{L}]*|[^\p{L}:]*:[\w+-]+:[^\p{L}]*)(?:[Cc]itations?|CITATIONS?|(?:[Cc]iting|CITING|[Cc]ite|CITE|[Hh]ow\s+[Tt]o\s+[Cc]ite|HOW\s+TO\s+CITE)(?:\s+(?:[Uu]s|(?:[Tt]his|[Oo]ur)\s+${citedWork}|` +
     '`[^`]+`' +
-    String.raw`|\p{Lu}[\p{L}\p{N}._-]*))?)[\s:.*_]*$`,
+    String.raw`|\p{Lu}[\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*))?)[\s:.*_]*$`,
   'u',
 )
 
@@ -73,7 +77,8 @@ export const citation = fileRule(
     if (exact) {
       const text = readContent(ctx, exact)
       if (text === null) return outcome('pass', `${citationPath} found; content not checked.`, [exact])
-      if (isTemplate(text)) {
+      // YAML comments may quote BibTeX, whose `{{…}}` titles are not template placeholders.
+      if (isTemplate(text.replace(/^[ \t]*#.*$/gm, ''))) {
         return outcome('warn', `${citationPath} is empty or still contains template placeholders.`, [exact])
       }
       return outcome('pass', `${citationPath} found.`, [exact])

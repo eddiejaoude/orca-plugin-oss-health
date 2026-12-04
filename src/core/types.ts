@@ -117,8 +117,8 @@ export interface Worktree {
   listing: FileListing
   /**
    * UTF-8 contents of the README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, SUPPORT and CHANGELOG files
-   * found in the listing, and the root `package.json`, keyed by path, each capped at 256 KiB. A file that
-   * could not be read is missing here.
+   * found in the listing, and the root `package.json` and `CITATION.cff`, keyed by path, each capped at
+   * 256 KiB. A file that could not be read is missing here.
    */
   contents: Record<string, string>
 }

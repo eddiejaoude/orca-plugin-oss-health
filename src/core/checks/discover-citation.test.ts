@@ -28,11 +28,46 @@ test('warns when a readable CITATION.cff is empty or still holds placeholders', 
   for (const text of [
     '',
     '# Generated skeleton\n',
+    '#comment without a space\n#another\n',
     'cff-version: 1.2.0\nauthors:\n  - name: [INSERT AUTHOR]',
   ]) {
     const outcome = run(emptySnapshot({ files: { 'CITATION.cff': text } }))
     assert.equal(outcome.status, 'warn', JSON.stringify(text))
     assert.match(outcome.evidence.join(' '), /empty or still contains template placeholders/)
+  }
+})
+
+test('passes a valid CITATION.cff that quotes a BibTeX title in YAML comments', () => {
+  const spack = [
+    '# If you use this software, cite it as below. BibTeX:',
+    '# @inproceedings{Gamblin_The_Spack_Package_2015,',
+    '#     title = {{The Spack Package Manager: Bringing Order to HPC Software Chaos}},',
+    '# }',
+    'cff-version: 1.2.0',
+    'message: If you use this software, please cite it as below.',
+    'title: The Spack Package Manager',
+    'authors:',
+    '  - family-names: Gamblin',
+    '    given-names: Todd',
+  ].join('\n')
+  assert.equal(run(emptySnapshot({ files: { 'CITATION.cff': spack } })).status, 'pass')
+})
+
+test('matches hostile README headings in linear time', () => {
+  const size = 256 * 1024
+  const headings = [
+    `# ${':1'.repeat(size / 2)}`,
+    `${':1'.repeat(size / 2)}\n---`,
+    `# :${'1'.repeat(size)}`,
+    `# Citing A${'_'.repeat(size)}!`,
+    `# Citing A${'.a'.repeat(size / 2)}!`,
+    `# ${'*'.repeat(size)}x`,
+  ]
+  for (const heading of headings) {
+    const start = performance.now()
+    run(emptySnapshot({ files: { 'README.md': heading } }))
+    const elapsed = performance.now() - start
+    assert.ok(elapsed < 100, `${heading.slice(0, 12)}…: ${elapsed.toFixed(0)} ms`)
   }
 })
 
